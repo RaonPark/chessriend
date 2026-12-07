@@ -17,6 +17,10 @@
 | `GetGameAnalysisUseCase` | `getAnalysis(gameId)`, `findAnalysis(gameId)`, `findSummaries(gameIds)` | 분석 조회(strict / nullable) + 목록용 요약 일괄 조회 |
 | `ManageFolderUseCase` | `getFolders`, `createFolder(name, gameIds)`, `renameFolder`, `deleteFolder`, `addGames`/`removeGames`, `findFoldersOfGames(gameIds)` | 폴더 관리 + 목록의 폴더 태그 |
 | `RunGameAnalysisUseCase` | `runAnalysis(gameId): Flow<AnalysisProgress>` | 백엔드 Stockfish 분석 실행(진행률 스트림) |
+| `GeneratePuzzlesUseCase` | `generateForGame(gameId): Int` (`suspend`) | 분석된 게임에서 전술 퍼즐 생성(게임 퍼즐 통째로 교체) |
+| `SchedulePuzzleGenerationUseCase` | `schedule(gameId)` | 퍼즐 생성을 백그라운드 큐에 예약(분석 저장 직후 호출, 즉시 반환) |
+| `GetPuzzleUseCase` | `getRandom(filter: PuzzleFilter)`, `count(theme, visitorId)`, `countByTheme(visitorId)` | 무작위 퍼즐(직전 퍼즐 회피·테마 필터·방문자가 푼 퍼즐 제외) + 전체/안 푼 퍼즐 수 |
+| `RecordPuzzleAttemptUseCase` | `record(attempt)` (`suspend`) | 풀이 결과 기록 — 방문자·퍼즐당 첫 결과만 남김 |
 | `SaveGameAnalysisUseCase` | `saveAnalysis(gameId, analysis): GameAnalysisData` (`suspend`) | 분석 결과 저장 |
 
 > 가져오기 조건은 `GameFetchCriteria`(username, since/until, max, timeCategory, rated, color, vs), 목록 검색 조건은 도메인 `GameSearchCriteria`를 사용한다.
@@ -29,7 +33,10 @@
 | `GameAnalysisRepository` | `save(gameId, analysis)`, `findByGameId`, `findByGameIds(ids)`, `existsByGameId`, `deleteByGameId` | `persistence/GameAnalysisPersistenceAdapter` |
 | `FolderRepository` | `insert`, `findById`, `existsByName(name, excludeId)`, `findAllWithCounts`, `rename`, `delete`, `addGames`/`removeGames`, `findFoldersByGameIds` | `persistence/FolderPersistenceAdapter` |
 | `ChessGameClient` | `fetchGames(criteria): Flow<Game>`, `source: GameSource` | `client/LichessClient`, `client/ChessComClient` |
-| `ChessRules` | `parsePgn(pgn): ParsedPgn`, `reconstructFens(sans)`, `analyzeMove(fen, san): MoveContext?` | `chess/ChesslibAdapter` |
+| `ChessRules` | `parsePgn(pgn): ParsedPgn`, `reconstructFens(sans)`, `analyzeMove(fen, san): MoveContext?`, `applyUci(fen, uci): String?`, `isGameOver(fen)` | `chess/ChesslibAdapter` |
+| `PuzzleRepository` | `replaceForGame(gameId, puzzles)`(+ 생성 완료 표시, 같은 수의 퍼즐은 ID 유지), `findRandom(filter)`, `existsById(id)`, `count(theme, visitorId): PuzzleCount`, `countByTheme(visitorId)`, `findGameIdsPendingGeneration()` | `persistence/PuzzlePersistenceAdapter` |
+| `PuzzleAttemptRepository` | `recordFirst(attempt): Boolean` — 이미 기록이 있으면 무시(false) | `persistence/PuzzlePersistenceAdapter` |
+| `PuzzleThemeTagger` | `tag(fenBeforeLastMove, lastMove, solution): Set<PuzzleTheme>`, `zugzwangProbes(fen, solution): List<ZugzwangProbe>` | `chess/ChesslibPuzzleThemeTagger` |
 | `ChessEngine` | `evaluate(fen, depth): EvalScore` (`suspend`) | `engine/StockfishEngineAdapter` |
 
 ## 주요 흐름

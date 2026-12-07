@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chessriend — 퍼즐 화면 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+  @custom-variant dark (&:where(.dark, .dark *));
+  @theme {
+    --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", sans-serif;
+  }
+</style>
+<style>
+  /* 보드 (react-chessboard 기본 색과 같음) */
+  .board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); border-radius: 6px; overflow: hidden; user-select: none; }
+  .sq { position: relative; }
+  .sq.l { background: #f0d9b5; }
+  .sq.d { background: #b58863; }
+  .sq .hl { position: absolute; inset: 0; }
+  .hl.last { background: rgba(255, 191, 64, 0.55); }
+  .hl.wrong { background: rgba(220, 38, 38, 0.55); }
+  .hl.hint { box-shadow: inset 0 0 0 4px rgb(16 185 129); }
+  .sq .pc { position: absolute; inset: 0; }
+  .sq .pc svg { width: 100%; height: 100%; }
+  .coord { position: absolute; font-weight: 600; line-height: 1; z-index: 1; }
+  .coord.r { top: 4%; left: 5%; }
+  .coord.f { bottom: 4%; right: 6%; }
+  .sq.l .coord { color: #b58863; }
+  .sq.d .coord { color: #f0d9b5; }
+  /* 칸 위 정답/오답 표시 */
+  .mk { position: absolute; top: 3%; right: 3%; width: 36%; height: 36%; border-radius: 9999px; display: flex; align-items: center; justify-content: center; color: #fff; z-index: 3; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+  .mk.good { background: #10b981; }
+  .mk.bad { background: #ef4444; }
+  .mk svg { width: 68%; height: 68%; }
+  .scroll-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+  .scroll-thin::-webkit-scrollbar-thumb { background: rgba(180, 120, 40, 0.35); border-radius: 9999px; }
+</style>
+</head>
+<body class="min-h-screen bg-amber-50 font-sans dark:bg-gray-900">
+
+<!-- 검토용 컨트롤 (실제 화면 아님) -->
+<div class="sticky top-0 z-50 border-b-2 border-dashed border-indigo-300 bg-indigo-50/95 backdrop-blur dark:border-indigo-700 dark:bg-indigo-950/95">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-6 py-3">
+    <span class="rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white">시안 검토용</span>
+    <div id="variantTabs" class="flex flex-wrap gap-1"></div>
+    <span class="h-5 w-px bg-indigo-200 dark:bg-indigo-800"></span>
+    <div id="stateTabs" class="flex flex-wrap gap-1"></div>
+    <button id="darkToggle" type="button" class="ml-auto rounded-md border border-indigo-300 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900">다크 모드</button>
+  </div>
+  <div class="mx-auto max-w-6xl px-6 pb-3">
+    <p id="variantDesc" class="text-sm text-indigo-900 dark:text-indigo-100"></p>
+    <p class="mt-1 text-xs text-indigo-600/80 dark:text-indigo-300/70">공통: "흑으로 두세요"·테마 칩·"최선의 수를 찾아보세요" 제거 · 내 차례 색이 아래 · 정답/오답은 칸 위 ✓/✗ · 테마 태그는 마우스를 올리면 설명</p>
+  </div>
+</div>
+
+<!-- 앱 헤더 (실제와 같음) -->
+<header class="border-b border-amber-200 bg-amber-900 dark:border-amber-800 dark:bg-gray-950">
+  <div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+    <span class="flex items-center gap-2 text-xl font-bold text-amber-50"><span class="text-2xl">&#9822;</span>Chessriend</span>
+    <nav class="flex gap-6 text-sm font-medium">
+      <span class="text-amber-400">내 게임</span>
+      <span class="text-amber-200">퍼즐</span>
+      <span class="text-amber-400">가져오기</span>
+      <span class="text-amber-400">설정</span>
+    </nav>
+  </div>
+</header>
+
+<main class="mx-auto max-w-6xl px-6 py-8">
+  <div id="stage"></div>
+</main>
+
+<script>
+const PIECES = {"wP":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><path d=\"m 22.5,9 c -2.21,0 -4,1.79 -4,4 0,0.89 0.29,1.71 0.78,2.38 C 17.33,16.5 16,18.59 16,21 c 0,2.03 0.94,3.84 2.41,5.03 C 15.41,27.09 11,31.58 11,39.5 H 34 C 34,31.58 29.59,27.09 26.59,26.03 28.06,24.84 29,23.03 29,21 29,18.59 27.67,16.5 25.72,15.38 26.21,14.71 26.5,13.89 26.5,13 c 0,-2.21 -1.79,-4 -4,-4 z\" style=\"opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path></svg>","wR":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,36 L 12,32 L 33,32 L 33,36 L 12,36 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 11,14 L 11,9 L 15,9 L 15,11 L 20,11 L 20,9 L 25,9 L 25,11 L 30,11 L 30,9 L 34,9 L 34,14\" style=\"stroke-linecap:butt\"></path><path d=\"M 34,14 L 31,17 L 14,17 L 11,14\"></path><path d=\"M 31,17 L 31,29.5 L 14,29.5 L 14,17\" style=\"stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 31,29.5 L 32.5,32 L 12.5,32 L 14,29.5\"></path><path d=\"M 11,14 L 34,14\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path></g></svg>","wN":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 9.5 25.5 A 0.5 0.5 0 1 1 8.5,25.5 A 0.5 0.5 0 1 1 9.5 25.5 z\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 15 15.5 A 0.5 1.5 0 1 1  14,15.5 A 0.5 1.5 0 1 1  15 15.5 z\" transform=\"matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)\" style=\"fill:#000000;stroke:#000000\"></path></g></svg>","wB":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-rule:evenodd;fill-opacity:1;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><g style=\"fill:#ffffff;stroke:#000000;stroke-linecap:butt\"><path d=\"M 9,36 C 12.39,35.03 19.11,36.43 22.5,34 C 25.89,36.43 32.61,35.03 36,36 C 36,36 37.65,36.54 39,38 C 38.32,38.97 37.35,38.99 36,38.5 C 32.61,37.53 25.89,38.96 22.5,37.5 C 19.11,38.96 12.39,37.53 9,38.5 C 7.65,38.99 6.68,38.97 6,38 C 7.35,36.54 9,36 9,36 z\"></path><path d=\"M 15,32 C 17.5,34.5 27.5,34.5 30,32 C 30.5,30.5 30,30 30,30 C 30,27.5 27.5,26 27.5,26 C 33,24.5 33.5,14.5 22.5,10.5 C 11.5,14.5 12,24.5 17.5,26 C 17.5,26 15,27.5 15,30 C 15,30 14.5,30.5 15,32 z\"></path><path d=\"M 25 8 A 2.5 2.5 0 1 1  20,8 A 2.5 2.5 0 1 1  25 8 z\"></path></g><path d=\"M 17.5,26 L 27.5,26 M 15,30 L 30,30 M 22.5,15.5 L 22.5,20.5 M 20,18 L 25,18\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path></g></svg>","wQ":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:#ffffff;stroke:#000000;stroke-width:1.5;stroke-linejoin:round\"><path d=\"M 9,26 C 17.5,24.5 30,24.5 36,26 L 38.5,13.5 L 31,25 L 30.7,10.9 L 25.5,24.5 L 22.5,10 L 19.5,24.5 L 14.3,10.9 L 14,25 L 6.5,13.5 L 9,26 z\"></path><path d=\"M 9,26 C 9,28 10.5,28 11.5,30 C 12.5,31.5 12.5,31 12,33.5 C 10.5,34.5 11,36 11,36 C 9.5,37.5 11,38.5 11,38.5 C 17.5,39.5 27.5,39.5 34,38.5 C 34,38.5 35.5,37.5 34,36 C 34,36 34.5,34.5 33,33.5 C 32.5,31 32.5,31.5 33.5,30 C 34.5,28 36,28 36,26 C 27.5,24.5 17.5,24.5 9,26 z\"></path><path d=\"M 11.5,30 C 15,29 30,29 33.5,30\" style=\"fill:none\"></path><path d=\"M 12,33.5 C 18,32.5 27,32.5 33,33.5\" style=\"fill:none\"></path><circle cx=\"6\" cy=\"12\" r=\"2\"></circle><circle cx=\"14\" cy=\"9\" r=\"2\"></circle><circle cx=\"22.5\" cy=\"8\" r=\"2\"></circle><circle cx=\"31\" cy=\"9\" r=\"2\"></circle><circle cx=\"39\" cy=\"12\" r=\"2\"></circle></g></svg>","wK":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22.5,11.63 L 22.5,6\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 20,8 L 25,8\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 22.5,25 C 22.5,25 27,17.5 25.5,14.5 C 25.5,14.5 24.5,12 22.5,12 C 20.5,12 19.5,14.5 19.5,14.5 C 18,17.5 22.5,25 22.5,25\" style=\"fill:#ffffff;stroke:#000000;stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 12.5,37 C 18,40.5 27,40.5 32.5,37 L 32.5,30 C 32.5,30 41.5,25.5 38.5,19.5 C 34.5,13 25,16 22.5,23.5 L 22.5,27 L 22.5,23.5 C 20,16 10.5,13 6.5,19.5 C 3.5,25.5 12.5,30 12.5,30 L 12.5,37\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 12.5,30 C 18,27 27,27 32.5,30\" style=\"fill:none;stroke:#000000\"></path><path d=\"M 12.5,33.5 C 18,30.5 27,30.5 32.5,33.5\" style=\"fill:none;stroke:#000000\"></path><path d=\"M 12.5,37 C 18,34 27,34 32.5,37\" style=\"fill:none;stroke:#000000\"></path></g></svg>","bP":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><path d=\"m 22.5,9 c -2.21,0 -4,1.79 -4,4 0,0.89 0.29,1.71 0.78,2.38 C 17.33,16.5 16,18.59 16,21 c 0,2.03 0.94,3.84 2.41,5.03 C 15.41,27.09 11,31.58 11,39.5 H 34 C 34,31.58 29.59,27.09 26.59,26.03 28.06,24.84 29,23.03 29,21 29,18.59 27.67,16.5 25.72,15.38 26.21,14.71 26.5,13.89 26.5,13 c 0,-2.21 -1.79,-4 -4,-4 z\" style=\"opacity:1;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path></svg>","bR":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:#000000;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12.5,32 L 14,29.5 L 31,29.5 L 32.5,32 L 12.5,32 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,36 L 12,32 L 33,32 L 33,36 L 12,36 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 14,29.5 L 14,16.5 L 31,16.5 L 31,29.5 L 14,29.5 z \" style=\"stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 14,16.5 L 11,14 L 34,14 L 31,16.5 L 14,16.5 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 11,14 L 11,9 L 15,9 L 15,11 L 20,11 L 20,9 L 25,9 L 25,11 L 30,11 L 30,9 L 34,9 L 34,14 L 11,14 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,35.5 L 33,35.5 L 33,35.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 13,31.5 L 32,31.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 14,29.5 L 31,29.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 14,16.5 L 31,16.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 11,14 L 34,14\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path></g></svg>","bN":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 9.5 25.5 A 0.5 0.5 0 1 1 8.5,25.5 A 0.5 0.5 0 1 1 9.5 25.5 z\" style=\"fill:#ffffff;stroke:#ffffff\"></path><path d=\"M 15 15.5 A 0.5 1.5 0 1 1  14,15.5 A 0.5 1.5 0 1 1  15 15.5 z\" transform=\"matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)\" style=\"fill:#ffffff;stroke:#ffffff\"></path><path d=\"M 24.55,10.4 L 24.1,11.85 L 24.6,12 C 27.75,13 30.25,14.49 32.5,18.75 C 34.75,23.01 35.75,29.06 35.25,39 L 35.2,39.5 L 37.45,39.5 L 37.5,39 C 38,28.94 36.62,22.15 34.25,17.66 C 31.88,13.17 28.46,11.02 25.06,10.5 L 24.55,10.4 z \" style=\"fill:#ffffff;stroke:none\"></path></g></svg>","bB":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-rule:evenodd;fill-opacity:1;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><g style=\"fill:#000000;stroke:#000000;stroke-linecap:butt\"><path d=\"M 9,36 C 12.39,35.03 19.11,36.43 22.5,34 C 25.89,36.43 32.61,35.03 36,36 C 36,36 37.65,36.54 39,38 C 38.32,38.97 37.35,38.99 36,38.5 C 32.61,37.53 25.89,38.96 22.5,37.5 C 19.11,38.96 12.39,37.53 9,38.5 C 7.65,38.99 6.68,38.97 6,38 C 7.35,36.54 9,36 9,36 z\"></path><path d=\"M 15,32 C 17.5,34.5 27.5,34.5 30,32 C 30.5,30.5 30,30 30,30 C 30,27.5 27.5,26 27.5,26 C 33,24.5 33.5,14.5 22.5,10.5 C 11.5,14.5 12,24.5 17.5,26 C 17.5,26 15,27.5 15,30 C 15,30 14.5,30.5 15,32 z\"></path><path d=\"M 25 8 A 2.5 2.5 0 1 1  20,8 A 2.5 2.5 0 1 1  25 8 z\"></path></g><path d=\"M 17.5,26 L 27.5,26 M 15,30 L 30,30 M 22.5,15.5 L 22.5,20.5 M 20,18 L 25,18\" style=\"fill:none;stroke:#ffffff;stroke-linejoin:miter\"></path></g></svg>","bQ":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:#000000;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round\"><path d=\"M 9,26 C 17.5,24.5 30,24.5 36,26 L 38.5,13.5 L 31,25 L 30.7,10.9 L 25.5,24.5 L 22.5,10 L 19.5,24.5 L 14.3,10.9 L 14,25 L 6.5,13.5 L 9,26 z\" style=\"stroke-linecap:butt;fill:#000000\"></path><path d=\"m 9,26 c 0,2 1.5,2 2.5,4 1,1.5 1,1 0.5,3.5 -1.5,1 -1,2.5 -1,2.5 -1.5,1.5 0,2.5 0,2.5 6.5,1 16.5,1 23,0 0,0 1.5,-1 0,-2.5 0,0 0.5,-1.5 -1,-2.5 -0.5,-2.5 -0.5,-2 0.5,-3.5 1,-2 2.5,-2 2.5,-4 -8.5,-1.5 -18.5,-1.5 -27,0 z\"></path><path d=\"M 11.5,30 C 15,29 30,29 33.5,30\"></path><path d=\"m 12,33.5 c 6,-1 15,-1 21,0\"></path><circle cx=\"6\" cy=\"12\" r=\"2\"></circle><circle cx=\"14\" cy=\"9\" r=\"2\"></circle><circle cx=\"22.5\" cy=\"8\" r=\"2\"></circle><circle cx=\"31\" cy=\"9\" r=\"2\"></circle><circle cx=\"39\" cy=\"12\" r=\"2\"></circle><path d=\"M 11,38.5 A 35,35 1 0 0 34,38.5\" style=\"fill:none;stroke:#000000;stroke-linecap:butt\"></path><g style=\"fill:none;stroke:#ffffff\"><path d=\"M 11,29 A 35,35 1 0 1 34,29\"></path><path d=\"M 12.5,31.5 L 32.5,31.5\"></path><path d=\"M 11.5,34.5 A 35,35 1 0 0 33.5,34.5\"></path><path d=\"M 10.5,37.5 A 35,35 1 0 0 34.5,37.5\"></path></g></g></svg>","bK":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22.5,11.63 L 22.5,6\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\" id=\"path6570\"></path><path d=\"M 22.5,25 C 22.5,25 27,17.5 25.5,14.5 C 25.5,14.5 24.5,12 22.5,12 C 20.5,12 19.5,14.5 19.5,14.5 C 18,17.5 22.5,25 22.5,25\" style=\"fill:#000000;fill-opacity:1;stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 12.5,37 C 18,40.5 27,40.5 32.5,37 L 32.5,30 C 32.5,30 41.5,25.5 38.5,19.5 C 34.5,13 25,16 22.5,23.5 L 22.5,27 L 22.5,23.5 C 20,16 10.5,13 6.5,19.5 C 3.5,25.5 12.5,30 12.5,30 L 12.5,37\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 20,8 L 25,8\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 32,29.5 C 32,29.5 40.5,25.5 38.03,19.85 C 34.15,14 25,18 22.5,24.5 L 22.5,26.6 L 22.5,24.5 C 20,18 10.85,14 6.97,19.85 C 4.5,25.5 13,29.5 13,29.5\" style=\"fill:none;stroke:#ffffff\"></path><path d=\"M 12.5,30 C 18,27 27,27 32.5,30 M 12.5,33.5 C 18,30.5 27,30.5 32.5,33.5 M 12.5,37 C 18,34 27,34 32.5,37\" style=\"fill:none;stroke:#ffffff\"></path></g></svg>"};
+const FILES = 'abcdefgh';
+
+/* ---------- 예시 퍼즐 (실제 생성된 퍼즐 · 대국자 이름/시계/게임 길이는 가짜) ---------- */
+const FEN = {
+  start: '6k1/1R5p/3K2p1/p1r5/1b6/6B1/6PP/8 b - - 1 38',
+  wrong: '6k1/1R5p/3K2p1/2r5/pb6/6B1/6PP/8 w - - 0 39',
+  final: '6k1/1r5p/2K3p1/p7/1b6/6B1/6PP/8 w - - 0 40',
+  actual: '6k1/1R5p/3K2p1/p7/1b6/6B1/2r3PP/8 w - - 2 39',
+  best: '6k1/1R5p/3K2p1/pr6/1b6/6B1/6PP/8 w - - 2 39',
+};
+const GAME = {
+  me: { name: '나', rating: 1188, color: 'b', clock: '0:41' },
+  opp: { name: 'knight_rider', rating: 1165, color: 'w', clock: '1:12' },
+  speed: '블리츠 3+2',
+  date: '2026년 10월 31일',
+  actual: '38...Rc2+',
+  line: '38...Rb5+ 39.Kc6 Rxb7',
+  totalMoves: 52,
+  themes: [
+    { label: '디스커버드 체크', desc: '기물이 비키면서 뒤에 있던 기물이 체크해요' },
+    { label: '디스커버드 어택', desc: '기물이 비키면서 뒤의 원거리 기물이 공격선을 열어요' },
+  ],
+};
+const HISTORY = [['d4', 'Re2+'], ['Kd3', 'Rxa2'], ['d5', 'Rd2+'], ['Kc4', 'Rc2+'], ['Kb5', 'Rc5+'], ['Kb6', 'Rxd5'], ['Kc6', 'Rc5+']]; // 31~37수
+
+const STATES = {
+  solving: { label: '풀이 중', fen: FEN.start, marks: { c6: 'last', d6: 'last' }, marker: null, failed: false, finished: false, hintUsed: false, done: 0 },
+  wrong: { label: '틀렸을 때', fen: FEN.wrong, marks: { a5: 'wrong', a4: 'wrong' }, marker: { sq: 'a4', type: 'bad' }, failed: true, finished: false, hintUsed: false, done: 0 },
+  hint: { label: '힌트 사용', fen: FEN.start, marks: { c6: 'last', d6: 'last', c5: 'hint' }, marker: null, failed: false, finished: false, hintUsed: true, done: 0 },
+  solved: { label: '한 번에 정답', fen: FEN.final, marks: { b5: 'last', b7: 'last' }, marker: { sq: 'b7', type: 'good' }, failed: false, finished: true, hintUsed: false, done: 2 },
+  failed: { label: '실패로 끝남', fen: FEN.final, marks: { b5: 'last', b7: 'last' }, marker: { sq: 'b7', type: 'good' }, failed: true, finished: true, hintUsed: true, done: 2 },
+};
+
+/* ---------- 공용 조각 ---------- */
+const ICONS = {
+  bulb: '<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  skip: '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
+  check: '<polyline points="20 6 9 17 4 12"/>',
+  x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  retry: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
+  next: '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
+  list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
+  board: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  first: '<polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/>',
+  prev: '<polyline points="15 18 9 12 15 6"/>',
+  fwd: '<polyline points="9 18 15 12 9 6"/>',
+  last: '<polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/>',
+};
+function icon(name, cls = 'h-4 w-4', width = 2) {
+  return `<svg viewBox="0 0 24 24" class="${cls}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+}
+
+function parseFen(fen) {
+  const map = {};
+  fen.split(' ')[0].split('/').forEach((row, i) => {
+    let f = 0;
+    for (const ch of row) {
+      if (/\d/.test(ch)) f += Number(ch);
+      else { map[FILES[f] + (8 - i)] = (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toUpperCase(); f++; }
+    }
+  });
+  return map;
+}
+
+/** 보드 — 내 차례 색(이 퍼즐은 흑)이 아래 */
+function board({ fen, size = 560, orientation = GAME.me.color === 'w' ? 'white' : 'black', marks = {}, marker = null, coords = true, cls = '' }) {
+  const pos = parseFen(fen);
+  const files = orientation === 'white' ? [...FILES] : [...FILES].reverse();
+  const ranks = orientation === 'white' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
+  const fontSize = Math.max(9, Math.round(size / 48));
+  let cells = '';
+  ranks.forEach((r, ri) => files.forEach((f, fi) => {
+    const sq = f + r;
+    const dark = (FILES.indexOf(f) + r) % 2 === 1;
+    cells += `<div class="sq ${dark ? 'd' : 'l'}">`
+      + (marks[sq] ? `<div class="hl ${marks[sq]}"></div>` : '')
+      + (coords && fi === 0 ? `<span class="coord r" style="font-size:${fontSize}px">${r}</span>` : '')
+      + (coords && ri === 7 ? `<span class="coord f" style="font-size:${fontSize}px">${f}</span>` : '')
+      + (pos[sq] ? `<div class="pc">${PIECES[pos[sq]]}</div>` : '')
+      + (marker && marker.sq === sq ? `<span class="mk ${marker.type}">${icon(marker.type === 'good' ? 'check' : 'x', '', 3.5)}</span>` : '')
+      + '</div>';
+  }));
+  return `<div class="board shrink-0 ${cls}" style="width:${size}px;height:${size}px">${cells}</div>`;
+}
+
+function plies(s) {
+  const list = [];
+  HISTORY.forEach(([w, b], i) => {
+    list.push({ no: 31 + i, side: 'w', san: w, kind: 'game' });
+    list.push({ no: 31 + i, side: 'b', san: b, kind: 'game' });
+  });
+  list.push({ no: 38, side: 'w', san: 'Kd6', kind: 'mistake' });
+  if (s.finished) {
+    list.push({ no: 38, side: 'b', san: 'Rb5+', kind: 'puzzle' }, { no: 39, side: 'w', san: 'Kc6', kind: 'puzzle' }, { no: 39, side: 'b', san: 'Rxb7', kind: 'puzzle' });
+  }
+  list[list.length - 1].current = true;
+  return list;
+}
+const MISTAKE_SYMBOL = '<span class="font-bold text-red-600 dark:text-red-400">??</span>';
+
+function plyTone(p) {
+  return p.kind === 'puzzle' ? 'font-semibold text-amber-800 dark:text-amber-300'
+    : p.kind === 'mistake' ? 'font-semibold text-gray-900 dark:text-gray-100'
+    : 'text-gray-700 dark:text-gray-300';
+}
+
+/** 2열 기보 (지금 화면과 같은 형태) */
+function moveTable(s, { maxH = 'max-h-72' } = {}) {
+  const rows = new Map();
+  plies(s).forEach((p) => { const r = rows.get(p.no) || { no: p.no }; r[p.side] = p; rows.set(p.no, r); });
+  const cell = (p) => {
+    if (!p) return '<span class="px-2 py-1 text-gray-300 dark:text-gray-600">…</span>';
+    const cur = p.current ? 'bg-amber-100 dark:bg-amber-900/40' : '';
+    const hov = s.finished ? 'cursor-pointer hover:bg-amber-50 dark:hover:bg-gray-700' : '';
+    return `<span class="px-2 py-1 ${plyTone(p)} ${cur} ${hov}">${p.san}${p.kind === 'mistake' ? MISTAKE_SYMBOL : ''}</span>`;
+  };
+  let html = `<div class="${maxH} scroll-thin overflow-y-auto text-sm"><ol class="divide-y divide-amber-50 dark:divide-gray-700/60">`;
+  html += '<li class="px-3 py-1 text-xs text-gray-400 dark:text-gray-500">⋯ 1–30수</li>';
+  for (const r of rows.values()) {
+    html += `<li class="grid grid-cols-[2.5rem_1fr_1fr] items-center"><span class="px-2 py-1 text-right text-xs tabular-nums text-amber-600/70 dark:text-gray-500">${r.no}.</span>${cell(r.w)}${cell(r.b)}</li>`;
+  }
+  return html + '</ol></div>';
+}
+
+/** 한 줄 기보 (최근 수만) */
+function moveStrip(s, { take = 9, dark = false } = {}) {
+  const all = plies(s);
+  const ps = all.slice(-take);
+  const num = dark ? 'text-amber-200/50' : 'text-gray-400 dark:text-gray-500';
+  const parts = ps.map((p, i) => {
+    const prefix = p.side === 'w' ? `<span class="${num}">${p.no}.</span>` : i === 0 ? `<span class="${num}">${p.no}...</span>` : '';
+    const cur = p.current ? (dark ? 'rounded bg-amber-400/20 px-1' : 'rounded bg-amber-100 px-1 dark:bg-amber-900/40') : '';
+    const tone = dark ? (p.kind === 'puzzle' ? 'font-semibold text-amber-300' : p.kind === 'mistake' ? 'font-semibold text-amber-50' : 'text-amber-100/80') : plyTone(p);
+    const symbol = dark ? '<span class="font-bold text-red-400">??</span>' : MISTAKE_SYMBOL;
+    return `<span class="${tone} ${cur}">${prefix}${p.san}${p.kind === 'mistake' ? symbol : ''}</span>`;
+  });
+  return `<span class="${num}">⋯</span> ` + parts.join(' ');
+}
+
+function themeTag(t, { up = true, dark = false } = {}) {
+  const tag = dark
+    ? 'bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'
+    : 'bg-amber-100 text-amber-900 hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-200 dark:hover:bg-amber-900/70';
+  return `<span class="group relative inline-flex">
+    <span class="cursor-help rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${tag}">${t.label}</span>
+    <span class="pointer-events-none invisible absolute ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} left-0 z-30 w-56 rounded-lg border border-amber-200 bg-white p-3 text-left text-xs leading-relaxed text-gray-700 opacity-0 shadow-lg transition group-hover:visible group-hover:opacity-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200">
+      <span class="mb-1 block font-semibold text-amber-700 dark:text-amber-400">${t.label}</span>${t.desc}
+    </span>
+  </span>`;
+}
+const themeTags = (opts) => GAME.themes.map((t) => themeTag(t, opts)).join('');
+
+const PRIMARY = 'inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-800 px-4 py-2 text-sm font-semibold text-amber-50 transition hover:bg-amber-900 dark:bg-amber-700 dark:hover:bg-amber-600';
+const SECONDARY = 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-white px-4 py-2 text-sm font-medium text-amber-800 transition hover:bg-amber-100 dark:border-gray-600 dark:bg-gray-800 dark:text-amber-300 dark:hover:bg-gray-700';
+const GHOST = 'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-amber-700 transition hover:bg-amber-100 dark:text-amber-400 dark:hover:bg-gray-800';
+const LINK = 'inline-flex items-center gap-1 text-sm font-medium text-amber-700 hover:underline dark:text-amber-400';
+
+const hintBadge = '<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">힌트 사용</span>';
+const failPill = `<span class="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-900/40 dark:text-red-300">${icon('x', 'h-3 w-3', 3)}실패</span>`;
+const missedBadge = '<span class="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-700 dark:bg-orange-900/40 dark:text-orange-300">실전에서 놓친 수</span>';
+
+function dots(s, { vertical = false, dark = false } = {}) {
+  const on = dark ? 'bg-amber-300' : 'bg-amber-600 dark:bg-amber-400';
+  const off = dark ? 'bg-white/20' : 'bg-amber-200 dark:bg-gray-600';
+  return `<span class="flex ${vertical ? 'flex-col' : ''} gap-1" title="내 수 ${s.done}/2">${[0, 1].map((i) => `<span class="h-2 w-2 rounded-full ${i < s.done ? on : off}"></span>`).join('')}</span>`;
+}
+
+function verdict(s) {
+  return s.failed
+    ? { title: '실패', sub: '한 번에 풀지 못했어요', circle: 'bg-red-500', icon: 'x', text: 'text-red-700 dark:text-red-400' }
+    : { title: '정답', sub: '한 번에 풀었어요', circle: 'bg-emerald-500', icon: 'check', text: 'text-emerald-700 dark:text-emerald-400' };
+}
+
+/* ---------- 시안 A: 집중형 ---------- */
+function A(s) {
+  const v = verdict(s);
+  const tools = `
+    <div class="flex items-center justify-center gap-2">
+      <button class="${SECONDARY}">${icon('bulb')}힌트</button>
+      <button class="${SECONDARY}">${icon('eye')}정답 보기</button>
+      <button class="${GHOST}">건너뛰기${icon('skip')}</button>
+    </div>`;
+  const result = `
+    <div class="rounded-xl border border-amber-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+      <div class="flex items-center gap-3">
+        <span class="flex h-10 w-10 items-center justify-center rounded-full ${v.circle} text-white">${icon(v.icon, 'h-5 w-5', 3)}</span>
+        <div>
+          <p class="text-lg font-bold ${v.text}">${v.title}</p>
+          <p class="text-xs text-gray-500 dark:text-gray-400">실전에서는 놓친 수예요 · 실전: ${GAME.actual}</p>
+        </div>
+        <span class="ml-auto">${s.hintUsed ? hintBadge : ''}</span>
+      </div>
+      <dl class="mt-4 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
+        <dt class="text-xs text-gray-500 dark:text-gray-400">정답 수순</dt><dd class="font-mono text-gray-900 dark:text-gray-100">${GAME.line}</dd>
+        <dt class="text-xs text-gray-500 dark:text-gray-400">전술 테마</dt><dd class="flex flex-wrap gap-1.5">${themeTags()}</dd>
+      </dl>
+      <div class="mt-5 flex flex-wrap items-center gap-2">
+        <button class="${PRIMARY}">다음 퍼즐${icon('next')}</button>
+        <button class="${SECONDARY}">${icon('retry')}다시 풀기</button>
+        <a class="${LINK} ml-auto">원본 게임에서 보기 →</a>
+      </div>
+    </div>`;
+  return `
+    <div class="mx-auto flex w-[600px] flex-col gap-3">
+      <div class="flex h-6 items-center justify-between text-xs text-amber-800/70 dark:text-gray-400">
+        <span>vs ${GAME.opp.name} (${GAME.opp.rating}) · ${GAME.speed} · ${GAME.date}</span>
+        <span class="flex items-center gap-2">${s.hintUsed && !s.finished ? hintBadge : ''}${s.failed && !s.finished ? failPill : ''}${dots(s)}</span>
+      </div>
+      ${board({ fen: s.fen, size: 600, marks: s.marks, marker: s.marker, cls: 'shadow-md' })}
+      <div class="flex items-center gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800">
+        <div class="scroll-thin flex-1 overflow-x-auto whitespace-nowrap">${moveStrip(s)}</div>
+        <button class="text-amber-700 hover:text-amber-900 dark:text-amber-400" title="전체 기보">${icon('list')}</button>
+      </div>
+      ${s.finished ? result : tools}
+    </div>`;
+}
+
+/* ---------- 시안 B: 사이드 패널형 ---------- */
+function B(s) {
+  const v = verdict(s);
+  const feedback = s.finished
+    ? `<div class="space-y-3 border-t px-4 py-4 ${s.failed ? 'border-red-200 bg-red-50/60 dark:border-red-900/60 dark:bg-red-950/30' : 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900/60 dark:bg-emerald-950/30'}">
+        <div class="flex items-center gap-2">
+          <span class="flex h-7 w-7 items-center justify-center rounded-full ${v.circle} text-white">${icon(v.icon, 'h-4 w-4', 3)}</span>
+          <span class="text-base font-bold ${v.text}">${v.title}</span>
+          <span class="ml-auto">${s.hintUsed ? hintBadge : ''}</span>
+        </div>
+        <p class="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">${missedBadge}실전: ${GAME.actual}</p>
+        <p class="font-mono text-sm text-gray-900 dark:text-gray-100">${GAME.line}</p>
+        <div class="flex flex-wrap gap-1.5">${themeTags()}</div>
+        <a class="${LINK}">원본 게임에서 보기 →</a>
+      </div>`
+    : s.failed
+      ? `<div class="flex items-center gap-2 border-t border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+          <span class="flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white">${icon('x', 'h-3.5 w-3.5', 3)}</span>실패 — 계속 찾아볼 수 있어요
+        </div>`
+      : '';
+  const actions = s.finished
+    ? `<button class="${SECONDARY}">${icon('retry')}다시 풀기</button><button class="${PRIMARY} flex-1">다음 퍼즐${icon('next')}</button>`
+    : `<button class="${SECONDARY} flex-1">${icon('bulb')}힌트</button><button class="${SECONDARY} flex-1">${icon('eye')}정답 보기</button><button class="${GHOST}" title="건너뛰기">${icon('skip')}</button>`;
+  return `
+    <div class="flex justify-center gap-6">
+      ${board({ fen: s.fen, size: 600, marks: s.marks, marker: s.marker, cls: 'shadow-md' })}
+      <aside class="flex h-[600px] w-[340px] flex-col overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <div class="flex items-center justify-between border-b border-amber-100 px-4 py-3 dark:border-gray-700">
+          <div class="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+            <span class="font-semibold text-gray-800 dark:text-gray-100">vs ${GAME.opp.name}</span> (${GAME.opp.rating})<br />${GAME.speed} · ${GAME.date}
+          </div>
+          <div class="flex items-center gap-2">${s.hintUsed && !s.finished ? hintBadge : ''}${dots(s)}</div>
+        </div>
+        <div class="min-h-0 flex-1">${moveTable(s, { maxH: 'h-full' })}</div>
+        ${feedback}
+        <div class="flex gap-2 border-t border-amber-100 p-3 dark:border-gray-700">${actions}</div>
+      </aside>
+    </div>`;
+}
+
+/* ---------- 시안 C: 복기 화면형 (대국자 바) ---------- */
+function playerBar(p, { active = false } = {}) {
+  const swatch = p.color === 'w' ? 'border-gray-400 bg-white' : 'border-gray-900 bg-gray-900 dark:border-gray-500';
+  const ping = active
+    ? '<span class="relative flex h-2.5 w-2.5"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-60"></span><span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-600 dark:bg-amber-400"></span></span>'
+    : '';
+  return `
+    <div class="flex items-center justify-between rounded-lg px-3 py-2 ${active ? 'bg-amber-100 ring-1 ring-amber-300 dark:bg-amber-900/40 dark:ring-amber-700' : 'bg-white dark:bg-gray-800'}">
+      <div class="flex items-center gap-2">
+        <span class="h-3.5 w-3.5 rounded-sm border ${swatch}"></span>
+        <span class="font-semibold text-gray-900 dark:text-gray-100">${p.name}</span>
+        <span class="text-sm text-gray-500 dark:text-gray-400">${p.rating}</span>
+        ${ping}
+      </div>
+      <span class="rounded-md px-2 py-0.5 font-mono text-sm ${active ? 'bg-amber-800 text-amber-50 dark:bg-amber-700' : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'}">${p.clock}</span>
+    </div>`;
+}
+function C(s) {
+  const v = verdict(s);
+  const navBtn = (name) => `<button class="flex h-9 w-11 items-center justify-center rounded-lg border border-amber-200 bg-white text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-35 dark:border-gray-700 dark:bg-gray-800 dark:text-amber-300" ${s.finished ? '' : 'disabled title="풀고 나면 수를 넘겨 볼 수 있어요"'}>${icon(name)}</button>`;
+  const iconBtn = (name, label) => `<button class="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-amber-800 transition hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-gray-800">${icon(name)}${label}</button>`;
+  const side = s.finished
+    ? `<div class="rounded-xl border border-amber-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <div class="flex items-center gap-2">
+          <span class="flex h-7 w-7 items-center justify-center rounded-full ${v.circle} text-white">${icon(v.icon, 'h-4 w-4', 3)}</span>
+          <span class="text-base font-bold ${v.text}">${v.title}</span>
+          <span class="text-xs text-gray-500 dark:text-gray-400">${v.sub}</span>
+          <span class="ml-auto">${s.hintUsed ? hintBadge : ''}</span>
+        </div>
+        <div class="mt-3 space-y-2 text-sm">
+          <p class="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">${missedBadge}실전: ${GAME.actual}</p>
+          <p class="font-mono text-gray-900 dark:text-gray-100">${GAME.line}</p>
+          <div class="flex flex-wrap gap-1.5">${themeTags()}</div>
+        </div>
+        <div class="mt-4 flex items-center gap-2">
+          <button class="${PRIMARY}">다음 퍼즐${icon('next')}</button>
+          <button class="${SECONDARY}">${icon('retry')}다시 풀기</button>
+          <a class="${LINK} ml-auto">원본 게임 →</a>
+        </div>
+      </div>`
+    : s.failed
+      ? `<p class="flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-red-400">${failPill}계속 찾아볼 수 있어요</p>`
+      : '';
+  return `
+    <div class="grid grid-cols-[560px_1fr] gap-6">
+      <div class="flex flex-col gap-2">
+        ${playerBar(GAME.opp)}
+        ${board({ fen: s.fen, size: 560, marks: s.marks, marker: s.marker })}
+        ${playerBar(GAME.me, { active: !s.finished })}
+        <div class="mt-1 flex items-center gap-1.5">
+          ${navBtn('first')}${navBtn('prev')}${navBtn('fwd')}${navBtn('last')}
+          <span class="ml-auto flex items-center">${s.finished ? '' : iconBtn('bulb', '힌트') + iconBtn('eye', '정답') + iconBtn('skip', '건너뛰기')}</span>
+        </div>
+      </div>
+      <div class="flex flex-col gap-3">
+        <div class="overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+          <div class="flex border-b border-amber-100 text-sm dark:border-gray-700">
+            <span class="border-b-2 border-amber-700 px-4 py-2 font-semibold text-amber-900 dark:border-amber-400 dark:text-amber-200">기보</span>
+            <span class="px-4 py-2 text-gray-500 dark:text-gray-400">경기 정보</span>
+            <span class="ml-auto flex items-center gap-2 px-4">${s.hintUsed && !s.finished ? hintBadge : ''}${dots(s)}</span>
+          </div>
+          ${moveTable(s, { maxH: s.finished ? 'max-h-[300px]' : 'max-h-[560px]' })}
+        </div>
+        ${side}
+      </div>
+    </div>`;
+}
+
+/* ---------- 시안 D: 몰입형 (다크 우드) ---------- */
+function D(s) {
+  const v = verdict(s);
+  const glow = s.finished
+    ? (s.failed ? 'shadow-[0_0_0_3px_rgba(239,68,68,.55),0_0_40px_rgba(239,68,68,.25)]' : 'shadow-[0_0_0_3px_rgba(16,185,129,.6),0_0_40px_rgba(16,185,129,.3)]')
+    : s.failed ? 'shadow-[0_0_0_3px_rgba(239,68,68,.55),0_0_40px_rgba(239,68,68,.25)]' : 'shadow-[0_25px_50px_-12px_rgba(0,0,0,.7)]';
+  const railBtn = (name, label, primary = false) => `
+    <button class="group flex flex-col items-center gap-1">
+      <span class="flex h-12 w-12 items-center justify-center rounded-full transition ${primary ? 'bg-amber-500 text-stone-900 hover:bg-amber-400' : 'bg-white/10 text-amber-100 hover:bg-white/20'}">${icon(name, 'h-5 w-5')}</span>
+      <span class="text-[11px] text-amber-100/70 group-hover:text-amber-100">${label}</span>
+    </button>`;
+  const rail = `
+    <div class="flex w-20 flex-col items-center gap-5 pt-2">
+      ${dots(s, { vertical: false, dark: true })}
+      ${s.hintUsed ? '<span class="rounded-full bg-emerald-400/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">힌트 사용</span>' : ''}
+      ${s.failed ? `<span class="inline-flex items-center gap-1 rounded-full bg-red-500/20 px-2 py-0.5 text-[11px] font-semibold text-red-300">${icon('x', 'h-3 w-3', 3)}실패</span>` : ''}
+      ${railBtn('bulb', '힌트')}${railBtn('eye', '정답')}${railBtn('skip', '건너뛰기')}${railBtn('list', '기보')}
+    </div>`;
+  const panel = `
+    <div class="flex w-72 flex-col gap-4 rounded-2xl bg-white/5 p-5 ring-1 ring-white/10 backdrop-blur">
+      <div class="flex items-center gap-3">
+        <span class="flex h-11 w-11 items-center justify-center rounded-full ${v.circle} text-white">${icon(v.icon, 'h-6 w-6', 3)}</span>
+        <div>
+          <p class="text-xl font-bold ${s.failed ? 'text-red-300' : 'text-emerald-300'}">${v.title}</p>
+          <p class="text-xs text-amber-100/60">${v.sub}</p>
+        </div>
+      </div>
+      ${s.hintUsed ? '<span class="self-start rounded-full bg-emerald-400/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">힌트 사용</span>' : ''}
+      <div class="space-y-1 text-sm">
+        <p class="text-xs text-amber-100/50">정답 수순</p>
+        <p class="font-mono text-amber-50">${GAME.line}</p>
+        <p class="text-xs text-orange-300/90">실전에서 놓친 수 · 실전: ${GAME.actual}</p>
+      </div>
+      <div class="flex flex-wrap gap-1.5">${themeTags({ dark: true })}</div>
+      <div class="mt-auto flex flex-col gap-2">
+        <button class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-stone-900 transition hover:bg-amber-400">다음 퍼즐${icon('next')}</button>
+        <div class="flex gap-2">
+          <button class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-sm text-amber-100 hover:bg-white/20">${icon('retry')}다시 풀기</button>
+          <button class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-sm text-amber-100 hover:bg-white/20">원본 게임</button>
+        </div>
+      </div>
+    </div>`;
+  return `
+    <div class="overflow-hidden rounded-3xl bg-gradient-to-br from-stone-900 via-stone-900 to-amber-950 px-10 py-10">
+      <div class="flex items-stretch justify-center gap-8">
+        <div class="flex flex-col items-center gap-4">
+          <div class="rounded-xl bg-[#5b3a1f] p-3 ring-1 ring-black/40 ${glow} transition">
+            ${board({ fen: s.fen, size: 560, marks: s.marks, marker: s.marker, cls: '' })}
+          </div>
+          <div class="w-[584px] truncate text-center text-sm">${moveStrip(s, { take: 10, dark: true })}</div>
+        </div>
+        ${s.finished ? panel : rail}
+      </div>
+    </div>`;
+}
+
+/* ---------- 시안 E: 이야기형 (내 게임 속 그 순간) ---------- */
+function E(s) {
+  const v = verdict(s);
+  const total = GAME.totalMoves;
+  const ticks = Array.from({ length: total }, (_, i) => {
+    const no = i + 1;
+    const cls = no < 38 ? 'bg-amber-300 dark:bg-amber-700' : no === 38 ? 'bg-red-500' : 'bg-amber-100 dark:bg-gray-700';
+    return `<span class="h-${no === 38 ? '6' : '3'} flex-1 rounded-sm ${cls}"></span>`;
+  }).join('');
+  const flow = `
+    <div class="rounded-xl border border-amber-200 bg-white px-5 py-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+      <div class="flex items-center justify-between text-sm">
+        <span class="text-gray-600 dark:text-gray-300"><b class="text-gray-900 dark:text-gray-100">${GAME.opp.name}</b> ${GAME.opp.rating} <span class="text-gray-400">vs</span> <b class="text-gray-900 dark:text-gray-100">${GAME.me.name}</b> ${GAME.me.rating} <span class="text-gray-400">· ${GAME.speed} · ${GAME.date}</span></span>
+        <a class="${LINK}">원본 게임 →</a>
+      </div>
+      <div class="relative mt-5">
+        <span class="absolute -top-5 text-xs font-semibold text-red-600 dark:text-red-400" style="left:calc(${(37.5 / total) * 100}% - 1.6rem)">38.Kd6??</span>
+        <div class="flex items-end gap-[2px]">${ticks}</div>
+      </div>
+      <div class="mt-1 flex justify-between text-[11px] text-gray-400 dark:text-gray-500"><span>1수</span><span>${total}수</span></div>
+    </div>`;
+  const tools = `
+    <div class="flex items-center gap-2">
+      <button class="${SECONDARY}">${icon('bulb')}힌트</button>
+      <button class="${SECONDARY}">${icon('eye')}정답 보기</button>
+      <button class="${GHOST}">건너뛰기${icon('skip')}</button>
+      <span class="ml-auto flex items-center gap-2">${s.hintUsed && !s.finished ? hintBadge : ''}${s.failed && !s.finished ? failPill : ''}${dots(s)}</span>
+    </div>`;
+  const mini = (fen, marks, title, badge) => `
+    <div class="flex flex-col items-center gap-2">
+      ${board({ fen, size: 196, marks, coords: false, cls: 'shadow-sm' })}
+      <div class="text-center">
+        ${badge}
+        <p class="mt-1 font-mono text-sm font-semibold text-gray-900 dark:text-gray-100">${title}</p>
+      </div>
+    </div>`;
+  const compare = `
+    <div class="self-start rounded-xl border border-amber-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+      <div class="flex items-center gap-2">
+        <span class="flex h-7 w-7 items-center justify-center rounded-full ${v.circle} text-white">${icon(v.icon, 'h-4 w-4', 3)}</span>
+        <span class="text-base font-bold ${v.text}">${v.title}</span>
+        <span class="text-xs text-gray-500 dark:text-gray-400">${v.sub}</span>
+        <span class="ml-auto">${s.hintUsed ? hintBadge : ''}</span>
+      </div>
+      <p class="mt-4 text-xs font-semibold text-gray-500 dark:text-gray-400">그때 나는</p>
+      <div class="mt-2 flex justify-around gap-3">
+        ${mini(FEN.actual, { c5: 'last', c2: 'last' }, GAME.actual, '<span class="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-700 dark:bg-orange-900/40 dark:text-orange-300">실전</span>')}
+        ${mini(FEN.best, { c5: 'last', b5: 'last' }, '38...Rb5+', '<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">정답</span>')}
+      </div>
+      <p class="mt-4 font-mono text-sm text-gray-900 dark:text-gray-100">${GAME.line}</p>
+      <div class="mt-2 flex flex-wrap gap-1.5">${themeTags()}</div>
+      <div class="mt-4 flex gap-2">
+        <button class="${PRIMARY} flex-1">다음 퍼즐${icon('next')}</button>
+        <button class="${SECONDARY}">${icon('retry')}다시 풀기</button>
+      </div>
+    </div>`;
+  return `
+    <div class="flex flex-col gap-5">
+      ${flow}
+      <div class="grid grid-cols-[560px_1fr] gap-6">
+        <div class="flex flex-col gap-3">
+          ${board({ fen: s.fen, size: 560, marks: s.marks, marker: s.marker, cls: 'shadow-md' })}
+          ${s.finished ? '' : tools}
+        </div>
+        ${s.finished ? compare : `
+          <div class="self-start overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+            <p class="border-b border-amber-100 px-4 py-2 text-xs font-semibold text-gray-500 dark:border-gray-700 dark:text-gray-400">이 순간까지</p>
+            ${moveTable(s, { maxH: 'max-h-[500px]' })}
+          </div>`}
+      </div>
+    </div>`;
+}
+
+/* ---------- 검토 컨트롤 ---------- */
+const VARIANTS = {
+  A: { name: 'A 집중형', render: A, desc: '보드만 크게. 기보는 보드 아래 한 줄(최근 수), 버튼도 보드 아래. 풀고 나면 같은 자리에 결과 카드.' },
+  B: { name: 'B 사이드 패널형', render: B, desc: '리체스처럼 오른쪽 패널 하나에 기보·피드백·버튼을 모음. 보드와 패널 높이가 같아 화면이 흔들리지 않음.' },
+  C: { name: 'C 복기 화면형', render: C, desc: '내 게임 복기 화면과 같은 구성(대국자 바·그 순간 시계·기보 탭·◀▶). 내 차례는 아래 대국자 바의 깜빡이는 점으로. 풀고 나면 ◀▶가 풀림.' },
+  D: { name: 'D 몰입형', render: D, desc: '어두운 나무 배경에 보드만 띄우고, 버튼은 옆 아이콘 레일. 정답/오답은 보드 테두리 빛으로도 알려 줌. 풀고 나면 레일 자리에 결과 패널.' },
+  E: { name: 'E 이야기형', render: E, desc: '"내 게임 속 그 순간"을 강조. 위에 게임 흐름 막대(어디서 나온 장면인지), 풀고 나면 실전에서 둔 수 vs 정답을 작은 보드 두 개로 비교.' },
+};
+let current = { variant: 'A', state: 'solving' };
+function readHash() {
+  const [hv, hs] = location.hash.slice(1).split('-');
+  if (VARIANTS[hv]) current.variant = hv;
+  if (STATES[hs]) current.state = hs;
+}
+readHash();
+window.addEventListener('hashchange', () => { readHash(); render(); });
+
+const tab = (active) => `rounded-md px-2.5 py-1 text-xs font-medium transition ${active ? 'bg-indigo-600 text-white' : 'text-indigo-700 hover:bg-indigo-100 dark:text-indigo-200 dark:hover:bg-indigo-900'}`;
+
+function render() {
+  document.getElementById('variantTabs').innerHTML = Object.entries(VARIANTS)
+    .map(([k, v]) => `<button type="button" data-variant="${k}" class="${tab(k === current.variant)}">${v.name}</button>`).join('');
+  document.getElementById('stateTabs').innerHTML = Object.entries(STATES)
+    .map(([k, v]) => `<button type="button" data-state="${k}" class="${tab(k === current.state)}">${v.label}</button>`).join('');
+  document.getElementById('variantDesc').textContent = VARIANTS[current.variant].desc;
+  document.getElementById('stage').innerHTML = VARIANTS[current.variant].render(STATES[current.state]);
+  // 기보·한 줄 기보는 마지막 수가 보이게 (Tailwind 스타일이 붙은 뒤에)
+  const scrollToEnd = () => {
+    document.querySelectorAll('#stage .overflow-y-auto').forEach((el) => { el.scrollTop = el.scrollHeight; });
+    document.querySelectorAll('#stage .overflow-x-auto').forEach((el) => { el.scrollLeft = el.scrollWidth; });
+  };
+  [50, 250, 800].forEach((ms) => setTimeout(scrollToEnd, ms));
+  history.replaceState(null, '', `#${current.variant}-${current.state}`);
+}
+document.addEventListener('click', (e) => {
+  const v = e.target.closest('[data-variant]');
+  const st = e.target.closest('[data-state]');
+  if (v) { current.variant = v.dataset.variant; render(); }
+  if (st) { current.state = st.dataset.state; render(); }
+});
+document.addEventListener('keydown', (e) => {
+  const keys = Object.keys(VARIANTS);
+  if (/^[1-5]$/.test(e.key)) { current.variant = keys[Number(e.key) - 1]; render(); }
+});
+document.getElementById('darkToggle').addEventListener('click', () => document.documentElement.classList.toggle('dark'));
+render();
+</script>
+</body>
+</html>

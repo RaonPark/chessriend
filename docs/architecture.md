@@ -71,6 +71,33 @@ GET /api/games/import?source=LICHESS&username=magnus
 8.                        (4~7 반복, 게임마다 실시간 전달)
 ```
 
+### 흐름 예시: "분석 후 전술 퍼즐 생성" (백그라운드)
+
+```
+분석 저장 (RunGameAnalysisService / SaveGameAnalysisService)
+  → SchedulePuzzleGenerationUseCase.schedule(gameId)     ← 즉시 반환 (분석 응답은 기다리지 않음)
+
+[PuzzleGenerationWorker]   Channel 큐 → 단일 코루틴이 게임을 하나씩 처리
+  └ 서버 시작 시(ApplicationReadyEvent) 생성 표시 없는 분석 게임 백필
+[GeneratePuzzlesService]
+  1. 상대 mistake/blunder 직후 내 차례 포지션 → ChessEngine.evaluate (MultiPV 2)
+  2. PuzzleRules.canStart (내 승률 ≥ 70% + 유일수/1수 메이트) → 유일수가 이어지는 동안 라인 연장
+  3. PuzzleThemeTagger.tag (보드 기하로 테마 판정) + 추크츠방(널 무브를 엔진으로 비교)
+  4. PuzzleRepository.replaceForGame (게임 퍼즐 교체 + 생성 완료 표시, 같은 수의 퍼즐은 ID 유지)
+
+(헤더 X-Visitor-Id: 브라우저 익명 방문자 UUID)
+GET  /api/puzzles/random?theme=FORK&exclude=12   → 이 방문자가 안 푼 무작위 퍼즐 (테마 필터 — 현재 화면에선 안 씀, 직전 퍼즐 회피)
+GET  /api/puzzles/random?includeSolved=true      → 푼 퍼즐도 포함 (다 풀고 "다시 풀기")
+GET  /api/puzzles/themes                          → 테마별 전체/안 푼 퍼즐 수 (현재 화면에선 안 씀)
+POST /api/puzzles/{id}/attempts                   → 결과 기록 (SOLVED/FAILED/REVEALED, 첫 결과만)
+```
+
+- 퍼즐은 게임에 종속된다(`puzzles.game_id` FK `ON DELETE CASCADE`). 별도 애그리게이트가 아니라 `game/domain/puzzle/` 하위 패키지로 둔다.
+- 전술 테마는 엔진이 알려주지 않으므로 체스 규칙 어댑터(`ChesslibPuzzleThemeTagger`, 리체스 lichess-puzzler 규칙 이식)가 판정한다. 도메인은 테마 enum(`PuzzleTheme`)만 안다.
+- **풀이 기록(`puzzle_attempts`)은 방문자 단위**다. 아직 로그인이 없어서 프론트가 localStorage 에 만든 UUID(`VisitorId`)를 헤더로 보낸다. 인증이 아니라 "이 브라우저가 푼 퍼즐"을 구분하는 표식일 뿐이라, 브라우저 데이터를 지우면 처음부터 다시 나온다. 로그인이 생기면 이 ID 를 사용자에 묶으면 된다.
+  - 결과는 정해지는 순간(첫 오답 = FAILED) 한 번만 기록한다(PK `visitor_id, puzzle_id` + `ON CONFLICT DO NOTHING`). 그래서 틀린 뒤 건너뛰어도 다시 나오지 않는다.
+  - 재분석으로 퍼즐을 다시 만들어도 같은 수(`game_id, move_index`)의 퍼즐은 UPSERT 로 ID 를 유지해 기록이 사라지지 않는다. 퍼즐이 지워지면 기록도 CASCADE 로 지워진다.
+
 ### SSE (Server-Sent Events) 스트리밍
 
 게임 import는 **end-to-end 스트리밍** 구조:
@@ -123,6 +150,7 @@ frontend/src/
 ├── app/                # 앱 셸 (providers, router, Layout)
 ├── features/           # 기능 단위 폴더
 │   ├── game/           # 게임 목록·가져오기·복기(보드·기보·분석·메모)·폴더
+│   ├── puzzle/         # 전술 퍼즐 (내 게임에서 상대가 실수한 순간 풀기 — 보드 + 패널)
 │   └── settings/       # 브라우저별 사용자 설정 (헤더 다이얼로그, localStorage — 테마·엔진 최선수 화살표)
 ├── shared/             # 공유 코드
 │   ├── api/            # API 클라이언트 (apiFetch, ApiError)

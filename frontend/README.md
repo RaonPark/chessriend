@@ -40,6 +40,11 @@ src/
 │   ├── utils/              # 분석 요약·cp loss·기보 기호·화살표·수 번호·필터·시간 분류 등
 │   ├── constants.ts        # ANALYSIS_DEPTH 등
 │   └── index.ts            # 배럴 export
+├── features/puzzle/        # 전술 퍼즐: 내 게임에서 상대가 실수한 순간 풀기
+│   ├── api/                # puzzleApi(무작위·테마별 수·결과 기록), React Query 훅·뮤테이션, 쿼리키
+│   ├── components/         # PuzzlePage · PuzzleSolver(보드 + 패널) · PuzzleBoard(✓/✗ 표시) · PuzzleMoveList(기보) · ThemeTag(설명 툴팁) · PuzzleIcons
+│   ├── types/puzzle.ts     # Puzzle, PuzzleTheme, PuzzleOutcome 등
+│   └── utils/              # puzzleSession(풀이 상태 머신) · puzzleTimeline(기보 재생) · puzzleThemes(한글 이름·설명) · puzzleFormat
 ├── features/settings/      # 브라우저별 설정 (헤더 "설정" 다이얼로그)
 │   ├── components/         # SettingsDialog
 │   ├── hooks/              # useThemeSync (테마 → <html class="dark">)
@@ -47,6 +52,7 @@ src/
 │   └── utils/              # theme (resolveTheme, applyTheme)
 ├── shared/                 # 공용
 │   ├── api/apiClient.ts    # fetch 래퍼 + ApiError
+│   ├── api/visitorId.ts    # 브라우저 익명 방문자 ID (X-Visitor-Id 헤더)
 │   ├── components/         # Dropdown, ConfirmDialog, ContextMenu(우클릭 메뉴), LoadingSpinner, ErrorMessage, ChessKing
 │   ├── hooks/useConfirm.ts # Promise 기반 확인 다이얼로그
 │   └── types/api.ts        # PagedResponse 등
@@ -61,7 +67,8 @@ src/
 |------|----------|------|
 | `/` | → `/games` 리다이렉트 | |
 | `/games` | `GameListPage` | LNB(내 폴더·오프닝별) + 필터 + 목록·페이지네이션·일괄 삭제/폴더에 추가 |
-| `/games/:id` | `GameDetailPage` → `GameViewer` | 애칭 + 대국자 바·보드 + 기보·메모 / 경기 정보 탭 |
+| `/games/:id` | `GameDetailPage` → `GameViewer` | 애칭 + 대국자 바·보드 + 기보·메모 / 경기 정보 탭. `?move=N`(0-based ply)이면 그 수에서 연다(퍼즐 → 원본 게임) |
+| `/puzzles` | `PuzzlePage` | 전술 퍼즐 — 무작위 퍼즐 풀기 (보드 + 오른쪽 패널) |
 | `/import` | `ImportPage` | 온라인 가져오기 + PGN 붙여넣기 |
 
 설정은 페이지가 아니라 헤더의 **"설정" 다이얼로그**(`SettingsDialog`)다 — 복기 중에도 보드 상태를 잃지 않고 열 수 있다.
@@ -102,6 +109,9 @@ src/
   - `GET /api/games/{id}/analysis/run` — 백엔드 분석 진행률/결과
   - `GET /api/games/import?source=...` — 가져오기 스트림
 - `folderApi.ts`: 폴더 목록·생성·이름 변경·삭제·게임 넣기/빼기.
+- `shared/api/visitorId.ts`: 로그인 전이라 브라우저마다 익명 UUID 를 localStorage(`chessriend-visitor-id`)에 만들어 두고 `visitorHeaders()`로 `X-Visitor-Id` 헤더를 붙인다(퍼즐 API가 사용). 인증이 아니라 "이 브라우저가 푼 퍼즐" 구분용.
+  - 저장된 값이 UUID 가 아니면 새로 만든다. localStorage 를 못 쓰면 그 탭에서만 메모리 ID 를 쓴다.
+  - `crypto.randomUUID`가 없는 환경(http 배포)에선 `getRandomValues`로 v4 UUID 를 만든다.
 - `queries.ts`(`useGames`, `useGame`, `useFolders`, `useOpeningCounts`), `mutations.ts`(삭제·주석·분석·애칭/메모 저장, 폴더 변경).
 
 ---
@@ -143,6 +153,25 @@ src/
 
 ---
 
+## 전술 퍼즐 (`features/puzzle/`)
+
+| 파일 | 역할 |
+|------|------|
+| `components/PuzzlePage` | 무작위 퍼즐 로드(테마 필터 없이 `theme: null`). "다음 퍼즐"은 `seq`를 올리고 방금 퍼즐을 `exclude`로 넘긴다. 결과가 정해지면 `useRecordPuzzleAttempt`로 기록. 상태: 퍼즐 없음 / **다 풀었음**("푼 퍼즐 다시 풀기" → `includeSolved=true`, "안 푼 퍼즐만 풀기"로 복귀) / 오류 |
+| `components/PuzzleSolver` | 퍼즐 한 개 — **보드 + 패널(B안)**. lg 이상에서 `grid-cols-[minmax(0,640px)_340px]`, 패널은 `lg:absolute lg:inset-0`으로 보드 높이에 맞춘다(좁은 화면은 세로로 쌓이고 기보 `max-h-64`). 패널: 헤더(vs 상대 (레이팅) / 닉네임·시간 분류·날짜, "힌트 사용" 배지, 내 수 진행 점 `role=img` "내 수 n/m") → 기보 → 틀렸으면 `FailedBar`("실패"만, `role=status`) / 끝나면 결과 카드 → 버튼(힌트·정답 보기·건너뛰기 아이콘 / 다시 풀기·다음 퍼즐). 결과 카드: 왼쪽 아이콘(`OutcomeIcon`, 실패 줄과 같은 크기·간격) + 오른쪽 한 열에 정답/실패(`role=status`), 실전에서 찾은/놓친 수·실전 수, 정답 수순, 전술 테마 `ThemeTag`, 원본 게임 링크 — 글자 시작점이 모두 같다. 보드 칸 표시: 틀린 수 → `bad`, 내 수(상대 응수 전·풀었을 때) → `good`. 상대 응수·틀린 수 되돌리기·정답 재생은 타이머로 진행. 결과(`outcomeOf`)가 처음 정해지는 순간 `onResult(outcome, hintUsed)`를 한 번 부른다(첫 오답이면 그 즉시 FAILED). 풀고 나면 기보 클릭·`←`/`→`로 지난 포지션 보기 |
+| `components/PuzzleMoveList` | 2열 기보(`aria-label="기보"`) — 게임 수순 + 상대의 실수(기보 기호 `?`/`??`) + 퍼즐에서 둔 수(amber 굵게). 테두리 없이 패널 안 남은 높이를 채운다(`className`으로 크기 제한). 보는 수는 `data-current`로 강조하고, 기보 상자 안에서만 스크롤해 보이게 한다(`ResizeObserver`로 실패/결과 블록이 붙어 영역이 줄어도 다시 맞춤, 페이지는 스크롤하지 않음). `onSelect`가 있을 때만(풀고 난 뒤) 수가 버튼이 된다 |
+| `components/ThemeTag` | 테마 태그 버튼 — 마우스를 올리거나 포커스하면 설명 툴팁(`role="tooltip"`, `pointer-events-none`이라 아래 버튼 클릭을 가리지 않음). 화면 밖으로 나가지 않게 위/아래·왼/오른쪽 방향을 고른다 |
+| `components/PuzzleBoard` | react-chessboard 래퍼 — 클릭/드래그, 둘 수 있는 칸(`moveHints` 공용), 직전 수(amber)·틀린 수(red)·힌트 칸(emerald 테두리). `marker`(`{ square, type: 'good' \| 'bad' }`)를 주면 `squareRenderer`로 그 칸 오른쪽 위에 ✓(emerald)/✗(red) 원형 배지. 래퍼 `data-marker`("bad:f6")로 테스트에서 확인. 승급은 퀸 자동 |
+| `components/PuzzleIcons` | 퍼즐 화면 선 아이콘(힌트·눈·건너뛰기·다시·다음·체크·엑스) — `currentColor`, `aria-hidden` |
+| `utils/puzzleSession` | 순수 `useReducer` 상태 머신: `playing → opponent → … → solved`, `wrong → playing`, `revealing → revealed`. 출발·도착 칸이 맞으면 정답(승급 기물은 정답 것), 어떤 메이트든 정답, 불법 수는 무시. 첫 오답에서 `failed = true`, 실제로 둔 수는 `played`(UCI). `outcomeOf`: 틀린 적 있음 → FAILED, 안 틀리고 정답 보기 → REVEALED, 안 틀리고 풀기 → SOLVED(힌트 허용), 진행 중 → null |
+| `utils/puzzleTimeline` | 기보 만들기 — 게임 수순(`history` SAN)을 시작 포지션부터 재생해 수마다 FEN·칸을 붙이고, 퍼즐에서 둔 수를 퍼즐 FEN 부터 이어 붙인다. 재생에 실패하면 그 뒤 게임 수는 FEN 없이 표시만(상대의 실수는 항상 퍼즐 FEN). `stepPly`는 FEN 있는 수만 건너 이동 |
+| `utils/puzzleThemes` | 테마 18개의 한글 이름·설명. 체크메이트는 내 수 개수로 "N수 메이트". 설명 원고·판정 기준은 `docs/puzzle-themes.md` |
+| `utils/puzzleFormat` | 정답 수순 표기(`2.Nc7+ Ke7 3.Nxa8`), 대국 날짜 |
+
+> 테마는 풀기 전에 보여주지 않는다(답을 알려주는 셈이라). 기보도 풀기 전엔 클릭이 안 된다(미리 수를 눌러 보는 걸 막으려고). jsdom 에선 react-chessboard 가 포지션 전환 때 칸 크기를 못 재 throw 하므로 퍼즐 화면 테스트는 보드를 대역으로 바꾼다. 대역은 받은 옵션을 남겨 두고 `onPieceDrop`으로 실제 수를 둬서 ✓/✗(`data-marker`)·실패·정답 흐름을 확인하고, 수 판정 세부는 `puzzleSession` 테스트가 맡는다. 테마 API·`usePuzzleThemes`·서버 테마 필터는 남아 있지만 화면에서는 쓰지 않는다(B안에서 테마 칩 제거).
+
+---
+
 ## 타입 / 유틸
 
 - **타입**: `features/game/types/game.ts`(`GameSource`, `TimeCategory`, `MoveClassification`, `GameAnalysis`, `MoveEvaluation`, `VariationResponse` 등), 공용 `shared/types/api.ts`(`PagedResponse<T>`).
@@ -150,7 +179,7 @@ src/
 - **`utils/cpLoss.ts` / `analysisStats.ts`**: 수별 cp loss(±1000 제한, 수 직후 `mate 0`은 둔 쪽 승) / 백·흑 분류 개수·평균 cp loss — 백엔드 `GameAnalysisSummary`와 같은 규칙.
 - **`utils/moveSymbols.ts`**: 기보 기호(`!!` `??` `?` `?!`)·이름·색.
 - **`utils/outcome.ts`**: `getOwnerOutcome`(소유자 기준 승/패/무), `getResultLabel`, `getPlayerBadge`(대국자 바 결과 배지).
-- 기타: `arrows.ts`(화살표 색·최선수 화살표·중복 제거), `moveHints.ts`(둘 수 있는 칸), `moveNumber.ts`(`2...Bc5`), `gameFilters.ts`(필터 값·LNB 선택), `timeCategory.ts`(시간 분류 한글 이름).
+- 기타: `arrows.ts`(화살표 색·최선수 화살표·중복 제거), `moveHints.ts`(둘 수 있는 칸 — 점·링은 `backgroundImage`. `background` 단축 속성을 쓰면 지울 때 칸 색까지 지워진다), `moveNumber.ts`(`2...Bc5`), `gameFilters.ts`(필터 값·LNB 선택), `timeCategory.ts`(시간 분류 한글 이름).
 
 ---
 

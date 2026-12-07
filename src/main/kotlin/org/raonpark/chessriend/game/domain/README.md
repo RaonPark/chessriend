@@ -9,7 +9,7 @@
 
 | 파일 | 역할 |
 | --- | --- |
-| `Game.kt` | 핵심 애그리게이트(엔티티). `id`, 소스, 플레이어, `moves`, 결과, 시간통제, 오프닝, PGN, `annotations`, `note`(애칭·메모). `totalMoves`/`lastPosition` 계산 프로퍼티, `movesBy/moveAt` 헬퍼 |
+| `Game.kt` | 핵심 애그리게이트(엔티티). `id`, 소스, 플레이어, `moves`, 결과, 시간통제, 오프닝, PGN, `annotations`, `note`(애칭·메모). `totalMoves`/`lastPosition` 계산 프로퍼티, `movesBy/moveAt` 헬퍼, `ownerColor()`(소유자 이름으로 내 색, 모르면 null — 퍼즐 생성용) |
 | `Move.kt` | 단일 수: `number`, `color`, `san`, `fen`, `timeSpent?`, `comment?` |
 | `MoveClock.kt` | `MoveClock(remaining, spent?)` + `PgnClocks.parseMainline(pgn)`: 원본 PGN의 본선 `[%clk h:mm:ss(.f)]`를 수 순서대로 읽음(변형선·NAG·결과 토큰 무시). `Game.moveClocks()`가 쓴 시간 = 직전 내 시계(첫 수는 초기 시간) − 남은 시계 + 증가 시간으로 계산, 시계 개수 ≠ 수 개수면 모두 null |
 | `Player.kt` | `Player`(이름·레이팅) + `Players`(백/흑 쌍, `byColor()`) |
@@ -27,6 +27,12 @@
 | `analysis/MoveClassifier.kt` | **object(순수 함수)**. 기대 승률(Win%) 손실 기반 Blunder/Mistake/Inaccuracy 분류 + Brilliant(희생) 판정. lichess 승률 계수·Brilliant 임계값(승률 손실 < 2.0%p, 수 직후 둔 쪽 승률 ≥ 25%, 희생 순손실 ≥ 2). `evalAfterMoveToCp`: 수 직후 `mate 0`(부호 없음)은 방금 둔 쪽이 메이트시킨 것으로 해석 |
 | `analysis/GameAnalysisSummary.kt` | 분석 → 백·흑별 분류 개수 + 평균 cp loss(±1000cp 제한). 게임 목록의 "분석됨" 요약 |
 | `analysis/AnalysisProgress.kt` | `sealed interface`: `Progress(current, total)` / `Completed(analysis)`. SSE 스트림 이벤트 |
+| `puzzle/Puzzle.kt` | 전술 퍼즐 — 상대 실수(mistake/blunder) 직후 내 차례 포지션 + 정답 UCI 라인(항상 내 수로 끝, 홀수 길이) + 실전 수·찾음 여부 + `themes`. 게임에 종속(DB CASCADE) |
+| `puzzle/PuzzleRules.kt` | **object(순수 함수)**. 퍼즐 생성 규칙: 기회 = 상대 mistake/blunder, 시작 조건(최선수 내 승률 ≥ 70%, 1·2순위 Win% 차 ≥ 20%p 유일수 또는 1수 메이트), 이어가기(내 차례마다 유일수일 때, 내 수 최대 3개), 추크츠방 판정(널 무브 시 상대 승률 +15%p, 상대 합법 수 ≤ 15일 때만 확인) |
+| `puzzle/PuzzleTheme.kt` | 전술 테마 enum 18개(체크메이트·더블/디스커버드 체크·디스커버드 어택·포크·지켜지지 않은 기물·절대/상대 핀·스큐어·X-ray·트래핑·유인(디코이 통합)·디플렉션·정리 희생·간섭·사잇수·조용한 수·추크츠방). 선언 순서 = 화면 표시 순서 |
+| `puzzle/PuzzleWithGame.kt` | 퍼즐 + 출처 게임 (출제 화면용) |
+| `puzzle/PuzzleAttempt.kt` | 풀이 기록 `PuzzleAttempt(visitorId, puzzleId, outcome, hintUsed, attemptedAt)` + `PuzzleOutcome`(SOLVED: 한 번도 안 틀림, 힌트 허용 / FAILED: 한 번이라도 틀림 / REVEALED: 안 틀리고 정답 보기) + `PuzzleCount(total, remaining)` + 출제 조건 `PuzzleFilter(theme, excludeId, unsolvedBy)` |
+| `VisitorId.kt` | 브라우저 익명 방문자 ID(UUID). 로그인 전이라 풀이 기록 주인을 구분하는 용도일 뿐 인증이 아니다. `parse`는 표준 8-4-4-4-12 형식만 허용(그 외 400) |
 | `analysis/PieceKind.kt` | enum(PAWN…KING). 분석 로직과 chesslib 결합도 분리용 |
 
 ## 주요 흐름

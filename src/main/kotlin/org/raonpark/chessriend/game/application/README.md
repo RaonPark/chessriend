@@ -14,7 +14,11 @@
 | `RunGameAnalysisService.kt` | `RunGameAnalysisUseCase` | **분석 오케스트레이션**(아래) |
 | `GetGameAnalysisService.kt` | `GetGameAnalysisUseCase` | `getAnalysis`(없으면 예외) / `findAnalysis`(없으면 null) 두 계약 + `findSummaries`(목록용 `GameAnalysisSummary` 일괄) |
 | `FolderService.kt` | `ManageFolderUseCase` | 폴더 생성(+게임 넣기)·이름 변경·삭제(이름 중복 → `DuplicateFolderNameException` 409, 없음 → `FolderNotFoundException` 404), 게임 넣기/빼기, 게임별 폴더 조회 |
-| `SaveGameAnalysisService.kt` | `SaveGameAnalysisUseCase` | 게임 존재 확인 후 `GameAnalysisRepository`에 위임 저장 |
+| `SaveGameAnalysisService.kt` | `SaveGameAnalysisUseCase` | 게임 존재 확인 후 `GameAnalysisRepository`에 위임 저장 → 퍼즐 생성 예약 |
+| `GeneratePuzzlesService.kt` | `GeneratePuzzlesUseCase` | **전술 퍼즐 생성**(아래) |
+| `PuzzleGenerationWorker.kt` | `SchedulePuzzleGenerationUseCase` | `Channel` 큐 + 단일 코루틴이 게임을 하나씩 생성(대기 중 중복 예약 무시, 한 게임 실패해도 계속). 서버 시작 시(`ApplicationReadyEvent`) 생성 표시 없는 분석 게임을 백필(`chess.puzzle.backfill-on-startup`, 테스트 프로필은 false) |
+| `GetPuzzleService.kt` | `GetPuzzleUseCase` | 직전 퍼즐 제외 무작위(그것뿐이면 직전 퍼즐 제외만 풀고 테마·안 푼 조건은 유지) + 출처 게임 묶기, 테마별 전체/안 푼 수(없는 테마 0) |
+| `RecordPuzzleAttemptService.kt` | `RecordPuzzleAttemptUseCase` | 퍼즐 존재 확인(없으면 `PuzzleNotFoundException` 404) 후 첫 결과만 기록 |
 
 ## 주요 흐름 — `RunGameAnalysisService`
 
@@ -25,6 +29,16 @@
 3. `ChessRules.analyzeMove`로 희생 컨텍스트 계산 → `GameAnalyzer`/`MoveClassifier`로 수별 분류
 4. `GameAnalysisRepository.save` 후 `AnalysisProgress.Completed(analysis)` emit
 5. 긴 루프에서 `ensureActive()`로 취소 신호를 확인(취소 시 즉시 중단)
+
+## 주요 흐름 — `GeneratePuzzlesService` (전술 퍼즐)
+
+분석 저장(`RunGameAnalysisService`/`SaveGameAnalysisService`) 직후 `SchedulePuzzleGenerationUseCase.schedule` → 워커가 백그라운드에서 호출. 분석 응답은 퍼즐 생성을 기다리지 않는다.
+
+1. 소유자 색(`Game.ownerColor`)이 없으면 퍼즐 0개(생성 완료 표시만)
+2. 저장된 분석에서 **상대의 mistake/blunder** 를 찾고, 그 직후 내 차례 포지션을 엔진으로 재평가(MultiPV 2)
+3. `PuzzleRules.canStart`(내 승률 ≥ 70% + 유일수/1수 메이트) 통과 시 최선수 → 상대 최선 응수 → 내 차례가 또 유일수면 이어간다(내 수 최대 3개, 게임 끝나면 종료). 탈락 사유는 DEBUG 로그(`puzzle candidate rejected`)
+4. 테마: `PuzzleThemeTagger.tag`(보드 기하) + 추크츠방(`zugzwangProbes` 후보마다 실제 차례 vs 널 무브를 엔진으로 비교)
+5. 실전 수 분류가 실수 계열이 아니면 `foundInGame` → `PuzzleRepository.replaceForGame`
 
 ## 데이터 접근
 
