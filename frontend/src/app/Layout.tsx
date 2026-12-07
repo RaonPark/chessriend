@@ -5,6 +5,7 @@ import { useThemeSync } from '@/features/settings/hooks/useThemeSync'
 
 const NAV_ITEMS = [
   { to: '/games', label: '내 게임' },
+  { to: '/puzzles', label: '퍼즐' },
   { to: '/import', label: '가져오기' },
 ]
 
