@@ -69,6 +69,20 @@ class ChesslibAdapterTest : DescribeSpec({
             ctx.isAtRisk shouldBe false
         }
 
+        // 실제 경기 352246785944584192의 31...Rxf3 / 32...Rxh3: g2 폰이 Qg6-g2-Kg1로 킹에 핀 → 룩을 잡을 수 없다
+        it("Rxf3 : 되잡을 폰이 퀸에게 킹으로 핀되어 룩이 안전 → isAtRisk=false") {
+            val ctx = adapter.analyzeMove("8/1pp3pk/p3p1qp/2P5/1P1QPr2/P2P1P1P/6P1/2R3K1 b - - 0 31", "Rxf3")!!
+
+            ctx.piece shouldBe PieceKind.ROOK
+            ctx.captured shouldBe PieceKind.PAWN
+            ctx.isAtRisk shouldBe false
+        }
+
+        it("Rxh3 : 같은 핀으로 g2 폰이 h3 룩을 잡을 수 없음 → isAtRisk=false") {
+            val ctx = adapter.analyzeMove("8/1pp3pk/p3p1qp/2P5/1P1QP3/P2P1r1P/2R3P1/6K1 b - - 1 32", "Rxh3")!!
+            ctx.isAtRisk shouldBe false
+        }
+
         it("Qxh5 : 같은 포지션에서 핀이 없으면(룩 제거) 폰이 퀸을 잡음 → isAtRisk") {
             val ctx = adapter.analyzeMove("r3r3/p4pkp/4p1p1/1p4Qn/2pq4/5P2/PPP1B3/1K6 w - - 0 29", "Qxh5")!!
             ctx.isAtRisk shouldBe true
