@@ -192,6 +192,30 @@ class ChesslibAdapter : ChessRules {
         }
     }
 
+    override fun applyUci(fen: String, uci: String): String? {
+        return try {
+            val board = Board().apply { loadFromFen(fen) }
+            val target = uci.trim().lowercase()
+            val move = board.legalMoves().firstOrNull { it.toString().lowercase() == target } ?: return null
+            board.doMove(move)
+            board.fen
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            log.debug(e) { "UCI 수 적용 실패: uci=$uci fen=$fen" }
+            null
+        }
+    }
+
+    override fun isGameOver(fen: String): Boolean {
+        return try {
+            Board().apply { loadFromFen(fen) }.legalMoves().isEmpty()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            log.debug(e) { "FEN 해석 실패: fen=$fen" }
+            true
+        }
+    }
+
     /**
      * 정적 교환 평가: 차례인 쪽이 [square]의 기물을 합법 수로 잡기 시작해, 양쪽이 가장 싼 기물로 잡고 되잡을 때
      * 차례인 쪽이 얻는 가치 (중간에 멈출 수 있으므로 0 이상). [board]는 수를 두고 되돌려 원상태로 남긴다.

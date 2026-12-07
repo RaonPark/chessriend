@@ -12,6 +12,7 @@ import org.raonpark.chessriend.game.domain.analysis.AnalysisProgress
 import org.raonpark.chessriend.game.domain.analysis.GameAnalyzer
 import org.raonpark.chessriend.game.domain.analysis.PositionEval
 import org.raonpark.chessriend.game.port.`in`.RunGameAnalysisUseCase
+import org.raonpark.chessriend.game.port.`in`.SchedulePuzzleGenerationUseCase
 import org.raonpark.chessriend.game.port.out.ChessEngine
 import org.raonpark.chessriend.game.port.out.ChessRules
 import org.raonpark.chessriend.game.port.out.GameAnalysisRepository
@@ -25,7 +26,7 @@ private val log = KotlinLogging.logger {}
 /**
  * 게임 전체 분석 오케스트레이션:
  * 1) 게임 조회 → 2) SAN 재생으로 FEN 재구성 → 3) 각 포지션 엔진 평가(진행률 emit) →
- * 4) 희생 컨텍스트 + 분류 계산 → 5) 저장 → 6) 완료 emit.
+ * 4) 희생 컨텍스트 + 분류 계산 → 5) 저장 → 6) 퍼즐 생성 예약(백그라운드) → 7) 완료 emit.
  */
 @Service
 class RunGameAnalysisService(
@@ -34,6 +35,7 @@ class RunGameAnalysisService(
     private val chessRules: ChessRules,
     private val gameAnalysisRepository: GameAnalysisRepository,
     private val engineProperties: ChessEngineProperties,
+    private val schedulePuzzleGenerationUseCase: SchedulePuzzleGenerationUseCase,
 ) : RunGameAnalysisUseCase {
 
     override fun runAnalysis(gameId: Long): Flow<AnalysisProgress> = flow {
@@ -69,6 +71,8 @@ class RunGameAnalysisService(
         )
         gameAnalysisRepository.save(gameId, analysis)
         log.info { "game analysis computed: gameId=$gameId depth=$depth evals=${evaluations.size}" }
+        // 전술 퍼즐은 엔진을 더 돌려야 해서 백그라운드로 — 완료 응답을 기다리게 하지 않는다
+        schedulePuzzleGenerationUseCase.schedule(gameId)
 
         emit(AnalysisProgress.Completed(analysis))
     }

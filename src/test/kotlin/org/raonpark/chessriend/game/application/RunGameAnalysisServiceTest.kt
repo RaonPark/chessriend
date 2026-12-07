@@ -8,12 +8,14 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.raonpark.chessriend.game.adapter.out.engine.ChessEngineProperties
 import org.raonpark.chessriend.game.domain.*
 import org.raonpark.chessriend.game.domain.analysis.AnalysisProgress
 import org.raonpark.chessriend.game.domain.analysis.PositionEval
+import org.raonpark.chessriend.game.port.`in`.SchedulePuzzleGenerationUseCase
 import org.raonpark.chessriend.game.port.out.ChessEngine
 import org.raonpark.chessriend.game.port.out.ChessRules
 import org.raonpark.chessriend.game.port.out.GameAnalysisRepository
@@ -31,7 +33,9 @@ class RunGameAnalysisServiceTest : DescribeSpec({
     val analysisRepository = mockk<GameAnalysisRepository>()
     val props = ChessEngineProperties(depth = 18)
 
-    val service = RunGameAnalysisService(gameRepository, chessEngine, chessRules, analysisRepository, props)
+    val puzzleScheduler = mockk<SchedulePuzzleGenerationUseCase>(relaxed = true)
+
+    val service = RunGameAnalysisService(gameRepository, chessEngine, chessRules, analysisRepository, props, puzzleScheduler)
 
     fun game(id: Long) = Game(
         id = id,
@@ -83,6 +87,8 @@ class RunGameAnalysisServiceTest : DescribeSpec({
             completed.analysis.evaluations.size shouldBe 2 // 수 2개
 
             coVerify(exactly = 1) { analysisRepository.save(eq(1L), any()) }
+            // 저장 후 퍼즐 생성은 백그라운드로 예약만 한다
+            verify(exactly = 1) { puzzleScheduler.schedule(1L) }
         }
     }
 })

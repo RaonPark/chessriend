@@ -2,8 +2,10 @@ package org.raonpark.chessriend.game.adapter.out.chess
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.string.shouldStartWith
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import org.raonpark.chessriend.game.domain.Color
 import org.raonpark.chessriend.game.domain.analysis.PieceKind
@@ -180,6 +182,36 @@ class ChesslibAdapterTest : DescribeSpec({
             shouldThrow<IllegalArgumentException> {
                 adapter.parsePgn("""[White "A"]${"\n"}[Black "B"]${"\n"}[Result "*"]${"\n"}${"\n"}*""")
             }
+        }
+    }
+
+    describe("applyUci") {
+        val start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
+        it("합법 수를 두면 다음 포지션 FEN 을 돌려준다") {
+            adapter.applyUci(start, "e2e4").shouldNotBeNull() shouldStartWith "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b"
+        }
+
+        it("프로모션 수(5글자 UCI)도 둔다") {
+            adapter.applyUci("8/P7/8/8/8/8/8/k6K w - - 0 1", "a7a8q").shouldNotBeNull() shouldStartWith "Q7/8/8/8/8/8/8/k6K b"
+        }
+
+        it("불법 수·해석 불가 FEN 이면 null") {
+            adapter.applyUci(start, "e2e5") shouldBe null
+            adapter.applyUci("not a fen", "e2e4") shouldBe null
+        }
+    }
+
+    describe("isGameOver") {
+        it("체크메이트·스테일메이트면 true") {
+            // 바보 메이트 (백이 메이트당함)
+            adapter.isGameOver("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3") shouldBe true
+            // 흑 킹 a8, 백 퀸 b6 → 스테일메이트
+            adapter.isGameOver("k7/8/1Q6/8/8/8/8/7K b - - 0 1") shouldBe true
+        }
+
+        it("둘 수 있는 수가 있으면 false") {
+            adapter.isGameOver("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1") shouldBe false
         }
     }
 })

@@ -68,3 +68,6 @@ class EngineUnavailableException(message: String, cause: Throwable? = null) :
  */
 class EngineTimeoutException(message: String) :
     EngineException(message)
+
+class PuzzleNotFoundException(puzzleId: Long) :
+    NotFoundException("Puzzle not found: $puzzleId")
