@@ -30,13 +30,15 @@ export function getLegalTargets(fen: string, square: string): LegalTarget[] {
 }
 
 // amber 체스 테마 (amber-500 기반)
+// 점·링은 background 단축 속성이 아니라 backgroundImage 로 — 단축 속성을 지우면 React 가 칸의 backgroundColor
+// 까지 지워 점이 있던 칸이 색을 잃는다(나무색 칸이 빈 칸처럼 보임). 이미지 레이어라 칸 색·강조색 위에 겹친다.
 const SELECTED_STYLE: CSSProperties = { backgroundColor: 'rgba(245, 158, 11, 0.5)' }
 const MOVE_DOT_STYLE: CSSProperties = {
-  background: 'radial-gradient(circle, rgba(0, 0, 0, 0.2) 25%, transparent 27%)',
+  backgroundImage: 'radial-gradient(circle, rgba(0, 0, 0, 0.2) 25%, transparent 27%)',
   cursor: 'pointer',
 }
 const CAPTURE_RING_STYLE: CSSProperties = {
-  background: 'radial-gradient(circle, transparent 58%, rgba(0, 0, 0, 0.2) 60%)',
+  backgroundImage: 'radial-gradient(circle, transparent 58%, rgba(0, 0, 0, 0.2) 60%)',
   cursor: 'pointer',
 }
 
