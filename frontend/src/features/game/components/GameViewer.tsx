@@ -21,6 +21,8 @@ import { ANALYSIS_DEPTH } from '../constants'
 
 interface GameViewerProps {
   game: GameDetailResponse
+  /** 처음 보여줄 수 (0-based ply, 그 수를 둔 직후). 없으면 시작 포지션 */
+  initialMoveIndex?: number
   onSaveAnnotations?: () => void
   isSaving?: boolean
   onDelete: () => void
@@ -36,11 +38,12 @@ const RIGHT_TABS: { id: RightTab; label: string }[] = [
 
 type AnalysisSaveMessage = { kind: 'success' | 'error'; text: string }
 
-export function GameViewer({ game, onSaveAnnotations, isSaving, onDelete, isDeleting }: GameViewerProps) {
+export function GameViewer({ game, initialMoveIndex, onSaveAnnotations, isSaving, onDelete, isDeleting }: GameViewerProps) {
   const { id: gameId, moves, annotations, ownerUsername } = game
   const blackName = game.black.name
   const [tab, setTab] = useState<RightTab>('moves')
   const loadMoves = useBoardStore((s) => s.loadMoves)
+  const goToMove = useBoardStore((s) => s.goToMove)
   const loadAnnotations = useBoardStore((s) => s.loadAnnotations)
   const currentFen = useBoardStore((s) => s.currentFen)
   const currentIndex = useBoardStore((s) => s.currentIndex)
@@ -100,7 +103,8 @@ export function GameViewer({ game, onSaveAnnotations, isSaving, onDelete, isDele
 
   useEffect(() => {
     loadMoves(moves)
-  }, [moves, loadMoves])
+    if (initialMoveIndex != null) goToMove(initialMoveIndex)
+  }, [moves, loadMoves, initialMoveIndex, goToMove])
 
   // dirty 상태가 아닐 때만 서버 annotations를 로드 (refetch로 인한 유실 방지)
   useEffect(() => {
