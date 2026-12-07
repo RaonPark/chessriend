@@ -21,6 +21,8 @@ adapter/
 | `GameController.kt` | `/api/games` — 목록(검색 조건: 결과·상대 레이팅·오프닝·폴더 등, 분석 요약·폴더 태그 포함)/상세/PGN생성/주석/애칭·메모(`PUT /{id}/note`)/삭제 + `GET /openings`(오프닝별 게임 수) + `GET /import`(SSE, `text/event-stream`) |
 | `GameAnalysisController.kt` | `/api/games/{gameId}/analysis` — 저장/조회 + `GET /run`(SSE: `progress`/`complete`) |
 | `FolderController.kt` | `/api/folders` — 목록(게임 수)/생성(201)/이름 변경/삭제(204) + `/{id}/games` 넣기·빼기. DTO(`CreateFolderRequest`, `FolderResponse` 등) 포함 |
+| `PuzzleController.kt` | `/api/puzzles` — 방문자는 `X-Visitor-Id` 헤더(UUID, 형식이 틀리면 400). `GET /random?exclude=&theme=&includeSolved=`(무작위 퍼즐 + 테마 기준 전체/안 푼 수. 헤더가 있고 `includeSolved=false`면 푼 퍼즐 제외, 없으면 `puzzle: null` 200, 알 수 없는 테마 400) + `GET /themes`(전체/안 푼 수 + 모든 테마별 수) + `POST /{id}/attempts`(결과 기록 204, 헤더 필수, 모르는 outcome 400, 없는 퍼즐 404) |
+| `PuzzleResponse.kt` | `RandomPuzzleResponse(puzzle, totalCount, remainingCount)`, `PuzzleResponse`(테마는 선언 순서 이름 배열, `moveNumber`, `history` = 퍼즐 순간까지 게임 수순 SAN), `PuzzleGameResponse`, `PuzzleThemeCountsResponse`(테마별 `count`·`remaining`), `PuzzleAttemptRequest(outcome, hintUsed)` |
 | `GameResponse.kt` | 게임 요청/응답 DTO 모음 (`GameResponse`, `GameDetailResponse`, `PagedGameResponse`, `AnnotationRequest`, `BoardArrowDto`, `AnalysisSummaryResponse`, `GameNoteRequest/Response`, `OpeningCountResponse`, `GameAnalysis*`, `CreateGameFromPgnRequest` 등) |
 
 - 컨트롤러는 `suspend fun`으로 DTO를 직접 반환(또는 스트리밍은 `Flow<ServerSentEvent<Any>>`). **`Mono`/`ResponseEntity`/try-catch 금지** — 예외는 `shared`의 `GlobalExceptionHandler`가 매핑.
@@ -34,6 +36,7 @@ adapter/
 | `R2dbcGameRepository.kt` | `CoroutineCrudRepository` + 커스텀(`existsBySourceGameId`, `deleteAllByIdIn`) — 단순 CRUD |
 | `GamePersistenceAdapter.kt` | 복잡 쿼리: `GameSearchCriteria` → jOOQ 조건(소유자 쪽 판별, 상대 레이팅 `CASE`, 폴더 서브쿼리), 페이지네이션, 오프닝별 집계 → `DatabaseClient`로 실행(`bindQuery`). Domain↔Entity·JSONB 직렬화(Jackson) |
 | `GameAnalysisPersistenceAdapter.kt` | `game_analyses` UPSERT(`onConflict(GAME_ID).doUpdate()`), 조회/일괄 조회(`IN`)/존재/삭제 |
+| `PuzzlePersistenceAdapter.kt` | `puzzles` + `puzzle_generations`(게임별 생성 완료 표시 — 0개여도 남겨 백필 재처리 방지). 정답은 공백 구분 UCI, 테마는 `VARCHAR[]` — 필터 `:theme = ANY(themes)`, 테마별 수 `unnest` 집계, 모르는 테마 이름은 무시. 게임 삭제 시 FK CASCADE. 재생성은 `ON CONFLICT (game_id, move_index) DO UPDATE` — 같은 수의 퍼즐은 ID가 유지돼 풀이 기록이 남고, 사라진 수의 퍼즐만 삭제. `puzzle_attempts`(방문자·퍼즐 PK)도 담당: 기록은 `INSERT ... SELECT FROM puzzles ... ON CONFLICT DO NOTHING`(첫 결과만), 안 푼 퍼즐은 `NOT EXISTS`, 안 푼 수는 `count(*) FILTER (WHERE NOT EXISTS ...)` |
 | `FolderPersistenceAdapter.kt` | `folders`/`game_folders`. 게임 넣기는 `INSERT ... SELECT ... ON CONFLICT DO NOTHING`(없는·중복 게임 무시), 유니크 위반 → `DuplicateFolderNameException` |
 
 **jOOQ → R2DBC 패턴**(`GamePersistenceAdapter.bindQuery`):
@@ -77,14 +80,17 @@ StockfishEngineAdapter → StockfishEnginePool → UciStockfishProcess × N → 
 
 | 파일 | 내용 |
 | --- | --- |
+| `ChesslibPuzzleThemeTagger.kt` | `PuzzleThemeTagger` 구현. 리체스 lichess-puzzler `cook.py` 규칙을 옮김(포크·스큐어·X-ray·디플렉션·정리 희생·간섭·사잇수·유인·트래핑·조용한 수 등) + 직접 정의한 상대 핀. 추크츠방 후보(상대 체크 아님·합법 수 ≤ 15)와 널 무브 FEN 제공 |
+| `PuzzleLine.kt` | 테마 판정용 라인(상대 실수 + 정답 수순의 수·보드 복사본) + `Geometry`(공격자·방어·X-ray 수비·나쁜 자리·절대 핀 줄·갇힘·물질 차) |
 | `ChesslibAdapter.kt` | `ChessRules` 구현. `parsePgn`(메인라인 + 1단계 변형선 추출), `reconstructFens`(SAN→FEN, 부분 재생 허용), `analyzeMove`(**합법 수만으로** 목적지 정적 교환 평가(SEE) → 순손실 ≥ `SACRIFICE_MIN_LOSS`(2)면 `isAtRisk`. 킹에 핀된 기물은 공격자에서 제외) |
 
 도메인을 chesslib에서 격리하기 위한 유일한 지점 — chesslib 타입은 이 패키지 밖으로 새어나가지 않는다.
 
 ## 데이터 접근 요약
 
-- jOOQ 사용: `GamePersistenceAdapter`, `GameAnalysisPersistenceAdapter`, `FolderPersistenceAdapter` (동적 WHERE·페이지네이션·집계·UPSERT).
+- jOOQ 사용: `GamePersistenceAdapter`, `GameAnalysisPersistenceAdapter`, `FolderPersistenceAdapter`, `PuzzlePersistenceAdapter` (동적 WHERE·페이지네이션·집계·UPSERT).
 - R2DBC 사용: `R2dbcGameRepository`(CRUD), `DatabaseClient`(jOOQ 실행). 전부 논블로킹.
+- `bindQuery`(jOOQ → `DatabaseClient`)는 **인라인 파라미터를 바인딩하지 않는다** — `selectOne()`의 `1`처럼 SQL에 직접 들어간 값까지 바인딩하면 자리 수가 어긋난다(`IndexOutOfBoundsException`).
 - `Dispatchers.IO`는 **엔진 프로세스 I/O에서만** 사용(DB 접근엔 사용하지 않음).
 
 ## 변경 시 주의사항

@@ -6,7 +6,9 @@ import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.verify
 import org.raonpark.chessriend.game.domain.*
+import org.raonpark.chessriend.game.port.`in`.SchedulePuzzleGenerationUseCase
 import org.raonpark.chessriend.game.port.out.GameAnalysisRepository
 import org.raonpark.chessriend.game.port.out.GameRepository
 import org.raonpark.chessriend.shared.exception.GameNotFoundException
@@ -18,7 +20,8 @@ class SaveGameAnalysisServiceTest : DescribeSpec({
 
     val gameRepository = mockk<GameRepository>()
     val analysisRepository = mockk<GameAnalysisRepository>()
-    val service = SaveGameAnalysisService(gameRepository, analysisRepository)
+    val puzzleScheduler = mockk<SchedulePuzzleGenerationUseCase>(relaxed = true)
+    val service = SaveGameAnalysisService(gameRepository, analysisRepository, puzzleScheduler)
 
     fun game(id: Long) = Game(
         id = id,
@@ -50,6 +53,7 @@ class SaveGameAnalysisServiceTest : DescribeSpec({
             shouldThrow<GameNotFoundException> {
                 service.saveAnalysis(999L, analysis)
             }
+            verify(exactly = 0) { puzzleScheduler.schedule(999L) }
         }
 
         it("게임이 있으면 분석을 저장하고 반환한다") {
@@ -60,6 +64,15 @@ class SaveGameAnalysisServiceTest : DescribeSpec({
 
             result shouldBe analysis
             coVerify(exactly = 1) { analysisRepository.save(1L, analysis) }
+        }
+
+        it("저장한 뒤 그 게임의 전술 퍼즐 생성을 예약한다") {
+            coEvery { gameRepository.findById(2L) } returns game(2L)
+            coEvery { analysisRepository.save(2L, analysis) } returns analysis
+
+            service.saveAnalysis(2L, analysis)
+
+            verify(exactly = 1) { puzzleScheduler.schedule(2L) }
         }
     }
 })

@@ -57,6 +57,16 @@ describe('buildMoveHintStyles', () => {
       { to: 'd5', isCapture: true, isPromotion: false },
     ])
     expect(Object.keys(styles).sort()).toEqual(['d5', 'e4', 'e5'])
-    expect(styles.e5.background).not.toEqual(styles.d5.background)
+    expect(styles.e5.backgroundImage).not.toEqual(styles.d5.backgroundImage)
+  })
+
+  it('background 단축 속성을 쓰지 않는다 — 지울 때 칸의 backgroundColor 까지 지워지지 않게', () => {
+    const styles = buildMoveHintStyles('e4', [
+      { to: 'e5', isCapture: false, isPromotion: false },
+      { to: 'd5', isCapture: true, isPromotion: false },
+    ])
+    for (const style of Object.values(styles)) {
+      expect(style).not.toHaveProperty('background')
+    }
   })
 })

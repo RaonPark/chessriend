@@ -1,0 +1,138 @@
+import { useCallback, useMemo, useState, type CSSProperties } from 'react'
+import { Chessboard } from 'react-chessboard'
+import { buildMoveHintStyles, getLegalTargets } from '@/features/game/utils/moveHints'
+import type { SquarePair } from '../utils/puzzleSession'
+import { CheckIcon, CrossIcon } from './PuzzleIcons'
+
+/** 칸 위 정답(✓)/오답(✗) 표시 */
+export interface SquareMarker {
+  square: string
+  type: 'good' | 'bad'
+}
+
+interface PuzzleBoardProps {
+  fen: string
+  orientation: 'white' | 'black'
+  /** 내 차례라 수를 둘 수 있는지 */
+  interactive: boolean
+  /** 마지막으로 둔 수 (상대 실수·정답 수) */
+  lastMove: SquarePair | null
+  /** 방금 둔 틀린 수 */
+  wrongMove: SquarePair | null
+  /** 힌트로 알려줄 기물 칸 */
+  hintSquare: string | null
+  /** 방금 둔 수의 정답/오답 표시 */
+  marker?: SquareMarker | null
+  onMove: (from: string, to: string, promotion?: string) => void
+}
+
+// 마지막 수: amber, 틀린 수: red, 힌트: emerald (amber 체스 테마 위에서 구분되도록)
+const LAST_MOVE_STYLE: CSSProperties = { backgroundColor: 'rgba(245, 158, 11, 0.35)' }
+const WRONG_MOVE_STYLE: CSSProperties = { backgroundColor: 'rgba(239, 68, 68, 0.5)' }
+const HINT_STYLE: CSSProperties = { boxShadow: 'inset 0 0 0 4px rgba(16, 185, 129, 0.85)' }
+
+/**
+ * 퍼즐 보드 — 클릭(기물 선택 → 칸 클릭)과 드래그로 둔다. 프로모션은 퀸으로 자동 승격
+ * (정답이 다른 기물로 승격해도 출발·도착 칸이 같으면 정답 처리).
+ */
+export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove, hintSquare, marker = null, onMove }: PuzzleBoardProps) {
+  // 선택은 선택 당시 FEN과 묶어서 보관 → 포지션이 바뀌면 자동 해제
+  const [selection, setSelection] = useState<{ fen: string; square: string } | null>(null)
+  const selectedSquare = interactive && selection?.fen === fen ? selection.square : null
+
+  const targets = useMemo(
+    () => (selectedSquare ? getLegalTargets(fen, selectedSquare) : []),
+    [fen, selectedSquare],
+  )
+
+  const squareStyles = useMemo(() => {
+    const styles: Record<string, CSSProperties> = {}
+    const highlight = wrongMove ?? lastMove
+    if (highlight) {
+      const style = wrongMove ? WRONG_MOVE_STYLE : LAST_MOVE_STYLE
+      styles[highlight.from] = style
+      styles[highlight.to] = style
+    }
+    if (hintSquare) styles[hintSquare] = { ...styles[hintSquare], ...HINT_STYLE }
+    // 선택·이동 가능 칸 표시가 가장 위
+    for (const [square, style] of Object.entries(buildMoveHintStyles(selectedSquare, targets))) {
+      styles[square] = { ...styles[square], ...style }
+    }
+    return styles
+  }, [lastMove, wrongMove, hintSquare, selectedSquare, targets])
+
+  const selectSquare = useCallback(
+    (square: string | null) => setSelection(square ? { fen, square } : null),
+    [fen],
+  )
+
+  const handleSquareClick = useCallback(
+    (square: string) => {
+      if (!interactive) return
+      const target = targets.find((t) => t.to === square)
+      if (selectedSquare && target) {
+        onMove(selectedSquare, square, target.isPromotion ? 'q' : undefined)
+        selectSquare(null)
+        return
+      }
+      if (square === selectedSquare) {
+        selectSquare(null)
+        return
+      }
+      selectSquare(getLegalTargets(fen, square).length > 0 ? square : null)
+    },
+    [interactive, targets, selectedSquare, onMove, selectSquare, fen],
+  )
+
+  return (
+    <div className="aspect-square w-full" data-marker={marker ? `${marker.type}:${marker.square}` : undefined}>
+      <Chessboard
+        options={{
+          position: fen,
+          boardOrientation: orientation,
+          allowDragging: interactive,
+          allowDrawingArrows: false,
+          boardStyle: {
+            borderRadius: '8px',
+            boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
+          },
+          darkSquareStyle: { backgroundColor: '#b58863' },
+          lightSquareStyle: { backgroundColor: '#f0d9b5' },
+          squareStyles,
+          // 기본 칸 렌더링(칸 스타일 + 기물)에 정답/오답 표시만 얹는다
+          squareRenderer: ({ square, children }) => (
+            <div style={{ width: '100%', height: '100%', position: 'relative', ...squareStyles[square] }}>
+              {children}
+              {marker?.square === square && <MarkerBadge type={marker.type} />}
+            </div>
+          ),
+          onSquareClick: ({ square }) => handleSquareClick(square),
+          onPieceDrag: ({ square }) => {
+            if (interactive && square) selectSquare(square)
+          },
+          onPieceDrop: ({ sourceSquare, targetSquare }) => {
+            selectSquare(null)
+            if (!interactive || !sourceSquare || !targetSquare) return false
+            const target = getLegalTargets(fen, sourceSquare).find((t) => t.to === targetSquare)
+            if (!target) return false
+            onMove(sourceSquare, targetSquare, target.isPromotion ? 'q' : undefined)
+            return true
+          },
+        }}
+      />
+    </div>
+  )
+}
+
+function MarkerBadge({ type }: { type: SquareMarker['type'] }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`pointer-events-none absolute right-[4%] top-[4%] z-10 flex h-[34%] w-[34%] items-center justify-center rounded-full text-white shadow-md ${
+        type === 'good' ? 'bg-emerald-500' : 'bg-red-500'
+      }`}
+    >
+      {type === 'good' ? <CheckIcon className="h-[70%] w-[70%]" strokeWidth={3.5} /> : <CrossIcon className="h-[70%] w-[70%]" strokeWidth={3.5} />}
+    </span>
+  )
+}

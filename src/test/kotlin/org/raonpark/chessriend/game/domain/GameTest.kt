@@ -78,4 +78,20 @@ class GameTest : DescribeSpec({
             game.moveAt(10, Color.WHITE) shouldBe null
         }
     }
+
+    describe("ownerColor") {
+        it("소유자가 백 이름과 같으면 WHITE, 흑 이름과 같으면 BLACK") {
+            game.ownerColor() shouldBe Color.WHITE
+            game.copy(ownerUsername = "Hikaru").ownerColor() shouldBe Color.BLACK
+        }
+
+        it("대소문자·앞뒤 공백을 무시한다") {
+            game.copy(ownerUsername = "  hIKARU ").ownerColor() shouldBe Color.BLACK
+        }
+
+        it("소유자가 비었거나 어느 쪽과도 맞지 않으면 null") {
+            game.copy(ownerUsername = "").ownerColor() shouldBe null
+            game.copy(ownerUsername = "Fabiano").ownerColor() shouldBe null
+        }
+    }
 })

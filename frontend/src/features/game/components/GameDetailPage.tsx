@@ -1,4 +1,4 @@
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { LoadingSpinner } from '@/shared/components/LoadingSpinner'
 import { ErrorMessage } from '@/shared/components/ErrorMessage'
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
@@ -15,6 +15,9 @@ import { GameNicknameHeader } from './GameNote'
 export function GameDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  // ?move=N — 그 수(0-based ply)를 둔 직후 포지션으로 열기 (퍼즐 → "원본 게임에서 보기")
+  const [searchParams] = useSearchParams()
+  const initialMoveIndex = parseMoveParam(searchParams.get('move'))
   const { data: game, isLoading, error, refetch } = useGame(id!)
   const deleteMutation = useDeleteGame()
   const annotationMutation = useUpdateAnnotations(id!)
@@ -60,6 +63,7 @@ export function GameDetailPage() {
         // 대국자 바·보드·탭(기보·메모 / 경기 정보) — 경기 정보와 삭제는 "경기 정보" 탭에 있음
         <GameViewer
           game={game}
+          initialMoveIndex={initialMoveIndex}
           onSaveAnnotations={handleSaveAnnotations}
           isSaving={annotationMutation.isPending}
           onDelete={handleDelete}
@@ -85,4 +89,9 @@ export function GameDetailPage() {
       <ConfirmDialog {...dialogProps} />
     </div>
   )
+}
+
+function parseMoveParam(raw: string | null): number | undefined {
+  if (raw == null || !/^-?\d+$/.test(raw)) return undefined
+  return Number(raw)
 }

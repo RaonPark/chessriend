@@ -1,0 +1,125 @@
+package org.raonpark.chessriend.game.adapter.`in`.web
+
+import org.raonpark.chessriend.game.domain.VisitorId
+import org.raonpark.chessriend.game.domain.puzzle.PuzzleAttempt
+import org.raonpark.chessriend.game.domain.puzzle.PuzzleCount
+import org.raonpark.chessriend.game.domain.puzzle.PuzzleOutcome
+import org.raonpark.chessriend.game.domain.puzzle.PuzzleTheme
+import org.raonpark.chessriend.game.domain.puzzle.PuzzleWithGame
+import java.time.Instant
+
+data class RandomPuzzleResponse(
+    /** 낼 퍼즐이 없으면 null — 퍼즐이 아예 없거나(totalCount 0), 다 풀었거나(remainingCount 0) */
+    val puzzle: PuzzleResponse?,
+    /** 저장된 퍼즐 수 (테마를 골랐으면 그 테마 퍼즐 수) */
+    val totalCount: Long,
+    /** 그중 이 방문자가 아직 안 푼 수 */
+    val remainingCount: Long,
+)
+
+data class PuzzleResponse(
+    val id: String,
+    /** 시작 포지션 (상대 실수 직후, 내 차례) */
+    val fen: String,
+    /** 푸는 쪽 — WHITE | BLACK (보드 방향) */
+    val color: String,
+    /** 상대의 실수 (UCI / SAN) */
+    val lastMove: String,
+    val lastMoveSan: String,
+    /** 상대 실수 분류 — mistake | blunder */
+    val opponentClassification: String,
+    /** 정답 UCI 수열. 내 수 → 상대 응수 → … → 내 수 (짝수 인덱스가 내 수) */
+    val solution: List<String>,
+    /** 실전에서 내가 둔 수 (SAN) */
+    val playedSan: String,
+    val foundInGame: Boolean,
+    /** 전술 테마 (PuzzleTheme 이름, 선언 순서). 풀고 나서 공개 */
+    val themes: List<String>,
+    /** 실전에서 둔 내 수의 메인라인 인덱스 (0-based ply) — 원본 게임의 그 자리로 이동용 */
+    val moveIndex: Int,
+    /** 실전에서 둔 내 수의 수번 (예: 23...f4 의 23) */
+    val moveNumber: Int,
+    /** 퍼즐 순간까지의 게임 수순 (SAN, 첫 수부터 상대의 실수까지) — 기보 표시용 */
+    val history: List<String>,
+    val game: PuzzleGameResponse,
+) {
+    companion object {
+        fun from(item: PuzzleWithGame): PuzzleResponse {
+            val (puzzle, game) = item
+            val opponentColor = puzzle.color.opposite()
+            return PuzzleResponse(
+                id = requireNotNull(puzzle.id) { "Puzzle id required" }.toString(),
+                fen = puzzle.fen,
+                color = puzzle.color.name,
+                lastMove = puzzle.lastMove,
+                lastMoveSan = puzzle.lastMoveSan,
+                opponentClassification = puzzle.opponentClassification,
+                solution = puzzle.solution,
+                playedSan = puzzle.playedSan,
+                foundInGame = puzzle.foundInGame,
+                themes = puzzle.themes.sortedBy { it.ordinal }.map { it.name },
+                moveIndex = puzzle.moveIndex,
+                moveNumber = puzzle.moveIndex / 2 + 1,
+                history = game.moves.take(puzzle.moveIndex).map { it.san },
+                game = PuzzleGameResponse(
+                    id = requireNotNull(game.id) { "Game id required" }.toString(),
+                    source = game.source.name,
+                    opponent = game.players.byColor(opponentColor).let { PlayerResponse(it.name, it.rating) },
+                    timeCategory = game.timeControl.category.name,
+                    playedAt = game.playedAt,
+                    nickname = game.note.nickname,
+                ),
+            )
+        }
+    }
+}
+
+/** 퍼즐이 나온 게임 — 출제 화면의 "누구와의 게임" 안내용 */
+data class PuzzleGameResponse(
+    val id: String,
+    val source: String,
+    val opponent: PlayerResponse,
+    val timeCategory: String,
+    val playedAt: Instant,
+    val nickname: String?,
+)
+
+data class PuzzleThemeCountsResponse(
+    /** 저장된 전체 퍼즐 수 */
+    val totalCount: Long,
+    /** 그중 이 방문자가 아직 안 푼 수 */
+    val remainingCount: Long,
+    /** 모든 테마의 퍼즐 수 (PuzzleTheme 선언 순서, 없는 테마는 0) */
+    val themes: List<PuzzleThemeCount>,
+) {
+    companion object {
+        fun from(total: PuzzleCount, counts: Map<PuzzleTheme, PuzzleCount>): PuzzleThemeCountsResponse =
+            PuzzleThemeCountsResponse(
+                totalCount = total.total,
+                remainingCount = total.remaining,
+                themes = PuzzleTheme.entries.map {
+                    val count = counts[it] ?: PuzzleCount(total = 0, remaining = 0)
+                    PuzzleThemeCount(theme = it.name, count = count.total, remaining = count.remaining)
+                },
+            )
+    }
+}
+
+/** 테마 하나의 퍼즐 수 — 전체([count])와 방문자가 안 푼 수([remaining]) */
+data class PuzzleThemeCount(val theme: String, val count: Long, val remaining: Long)
+
+/** 퍼즐 결과 기록 요청 */
+data class PuzzleAttemptRequest(
+    /** SOLVED(한 번에 풂) | FAILED(틀림) | REVEALED(정답 보기) */
+    val outcome: String,
+    val hintUsed: Boolean = false,
+) {
+    fun toDomain(puzzleId: Long, visitorId: VisitorId, now: Instant): PuzzleAttempt = PuzzleAttempt(
+        visitorId = visitorId,
+        puzzleId = puzzleId,
+        outcome = PuzzleOutcome.entries.find { it.name == outcome.trim().uppercase() }
+            ?: throw IllegalArgumentException("알 수 없는 퍼즐 결과입니다: $outcome"),
+        hintUsed = hintUsed,
+        attemptedAt = now,
+    )
+}

@@ -4,7 +4,7 @@ import org.raonpark.chessriend.game.domain.ParsedPgn
 import org.raonpark.chessriend.game.domain.analysis.MoveContext
 
 /**
- * 체스 규칙 처리 포트 — SAN 재생을 통한 FEN 재구성 + 희생 판정 + PGN 파싱.
+ * 체스 규칙 처리 포트 — SAN 재생을 통한 FEN 재구성 + 희생 판정 + PGN 파싱 + UCI 수 적용(퍼즐 라인).
  * 도메인을 체스 라이브러리(chesslib)로부터 격리한다. 구현은 adapter/out/chess.
  */
 interface ChessRules {
@@ -27,4 +27,12 @@ interface ChessRules {
      * 파싱/적용 실패 시 null.
      */
     fun analyzeMove(fenBefore: String, san: String): MoveContext?
+
+    /**
+     * [fen] 에서 UCI 수([uci], 예: "e2e4", "e7e8q")를 둔 뒤의 FEN. 합법 수가 아니거나 해석 실패 시 null.
+     */
+    fun applyUci(fen: String, uci: String): String?
+
+    /** 차례인 쪽이 둘 수 있는 합법 수가 없는지(체크메이트·스테일메이트). 해석 실패 시 true(더 진행하지 않음). */
+    fun isGameOver(fen: String): Boolean
 }
