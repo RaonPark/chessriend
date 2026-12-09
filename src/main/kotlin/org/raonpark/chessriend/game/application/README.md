@@ -55,4 +55,4 @@
 - **포트에만 의존**: 구현 어댑터를 직접 주입하지 말 것.
 - **취소 전파**: `CancellationException`을 삼키지 말고 rethrow, 장기 루프엔 `ensureActive()`.
 - **import `max` 시맨틱**: 제한은 **중복 제거 후** 적용된다(가져온 게임 수가 아니라 신규 저장 기준). 변경 시 의도 확인.
-- 새 UseCase 추가 시 `docs/{브랜치}_작업내역.md`에 What/Why 기록(`.claude/rules/docs.md`).
+- 새 UseCase 추가 시 `docs/work-logs/{영역}/{브랜치}_작업내역.md`에 What/Why 기록(`.claude/rules/docs.md`).
