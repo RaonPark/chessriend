@@ -23,35 +23,51 @@
 
 ```
 frontend/src/
-├── app/                    # 앱 진입점, 라우터 설정, 전역 프로바이더
-│   ├── App.tsx
-│   ├── router.tsx
-│   └── providers.tsx       # QueryClientProvider, RouterProvider 등
-├── features/               # 도메인별 feature 모듈 (핵심)
-│   ├── game/
-│   │   ├── api/            # React Query hooks + API 함수
-│   │   ├── components/     # feature 전용 컴포넌트
-│   │   ├── hooks/          # feature 전용 커스텀 훅
-│   │   ├── stores/         # Zustand store (필요 시)
-│   │   ├── types/          # feature 전용 타입
-│   │   └── index.ts        # public API (barrel export)
-│   ├── analysis/           # (같은 구조)
-│   └── review/             # (같은 구조)
-├── shared/                 # feature 간 공유 코드
-│   ├── api/                # API client (fetch wrapper), 공통 타입
-│   ├── components/         # 공통 UI 컴포넌트 (Button, Modal, Layout 등)
-│   ├── hooks/              # 공통 커스텀 훅
-│   ├── types/              # 공통 타입/인터페이스
-│   └── utils/              # 유틸 함수
-└── main.tsx                # ReactDOM 렌더링 진입점
+├── main.tsx                   # ReactDOM 렌더링 진입점
+├── App.tsx
+├── app/                       # Layout.tsx, router.tsx, providers.tsx
+├── assets/                    # 이미지 등 정적 자원
+├── shared/                    # 2개 이상 feature가 공유하는 코드만
+│   ├── api/                   # apiClient, visitorId
+│   ├── components/            # 공용 UI (Dropdown, ConfirmDialog, ContextMenu, LoadingSpinner, ErrorMessage 등)
+│   ├── hooks/                 # 공용 훅 (useConfirm)
+│   └── types/                 # 공용 API 타입 (PagedResult 등)
+├── features/
+│   └── {feature}/             # game/, puzzle/, settings/
+│       ├── index.ts           # 외부 공개 API (다른 feature는 여기만 import). settings/에는 아직 없음
+│       ├── constants.ts       # feature 여러 곳에서 쓰는 설정값만 (필요할 때)
+│       ├── api/               # {feature}Api.ts, queries.ts, mutations.ts, queryKeys.ts
+│       ├── components/        # 화면·도메인 컴포넌트 (+ __tests__/)
+│       ├── hooks/             # 커스텀 훅 (+ __tests__/)
+│       ├── stores/            # Zustand 스토어 (+ __tests__/)
+│       ├── types/             # 도메인 TS 타입
+│       └── utils/             # 순수 유틸 함수 (+ __tests__/)
+└── test/                      # Vitest setup, test-utils, MSW mocks
 ```
 
 ### 모듈 경계 규칙
 
 - **feature → shared**: 허용
-- **feature → 다른 feature**: 금지 (반드시 `index.ts` barrel export를 통해서만 접근)
+- **feature → 다른 feature**: 금지 (반드시 그 feature의 `index.ts`를 통해서만 접근)
 - **shared → feature**: 금지
 - **app → feature, shared**: 허용
+- **`shared/` 승격 기준**: 2개 이상 feature에서 재사용될 때만 옮긴다. 한 feature 전용이면 그 feature 안에 둔다
+- **`api/` 구성**: HTTP 호출(`*Api.ts`), 쿼리 키(`queryKeys.ts`), 조회 훅(`queries.ts`), 변경 훅(`mutations.ts`)으로 나눈다
+
+### 현재 경계 위반 (정리 예정)
+
+feature → 다른 feature 내부 경로 import가 7곳 있다. 새 위반은 늘리지 않는다.
+
+| 가져다 쓰는 곳 | 가져오는 것 |
+|---|---|
+| `puzzle/components/PuzzleBoard.tsx` | `game/utils/moveHints` |
+| `puzzle/components/PuzzleMoveList.tsx` | `game/utils/moveSymbols` |
+| `puzzle/components/PuzzleSolver.tsx` | `game/utils/moveNumber`, `game/utils/timeCategory` |
+| `puzzle/utils/puzzleFormat.ts` | `game/utils/moveNumber` |
+| `puzzle/types/puzzle.ts` | `game/types/game` |
+| `game/components/GameViewer.tsx` | `settings/stores/settingsStore` |
+
+정리 순서: 함께 쓰는 체스 유틸은 `shared/`로 옮기고, 게임 타입과 `settingsStore`는 각 feature의 `index.ts`에서 export한다. 위반이 0이 되면 ESLint `no-restricted-imports`로 막는다.
 
 ---
 
@@ -318,19 +334,24 @@ function useGameImport() {
 - **`any` 사용 금지** — `unknown`으로 대체 후 타입 가드 사용
 - **`as` 타입 단언 최소화** — 타입 가드 또는 제네릭으로 해결
 - **`interface` vs `type`**: API 응답/Props는 `interface`, 유니온/유틸리티는 `type`
-- **`enum` 사용 금지** — `as const` 객체 또는 union type 사용
+- **`enum` 사용 금지** — union type 사용. `tsconfig.app.json`의 `erasableSyntaxOnly: true` 때문에 `enum`은 컴파일 오류다
+- **백엔드 enum에 대응하는 union은 값을 1:1로 맞춘다** — 대응 목록은 `.claude/rules/be-fe-sync.md`
+- **union마다 라벨·설정을 매기는 객체는 `Record<Union, …>`** — 항목이 빠지면 컴파일 오류가 난다
+- **상수는 관련 함수와 같은 파일에** — feature 여러 곳에서 쓰는 설정값만 `features/{feature}/constants.ts`
 
 ```typescript
-// Good: union type
-type GameSource = 'LICHESS' | 'CHESS_COM'
-type GameResult = 'WHITE_WIN' | 'BLACK_WIN' | 'DRAW'
+// Good: union type (features/game/types/game.ts)
+type GameSource = 'LICHESS' | 'CHESS_COM' | 'PGN'
 
-// Good: as const
-const TIME_CATEGORIES = ['ULTRABULLET', 'BULLET', 'BLITZ', 'RAPID', 'CLASSICAL', 'CORRESPONDENCE'] as const
-type TimeCategory = typeof TIME_CATEGORIES[number]
+// Good: Record로 누락 방지 (features/game/utils/timeCategory.ts)
+const TIME_CATEGORY_LABELS: Record<TimeCategory, string> = {
+  ULTRABULLET: '울트라불릿',
+  // …
+  OTHER: '기타',
+}
 
 // Bad: enum
-enum GameSource { LICHESS, CHESS_COM }
+enum GameSource { LICHESS, CHESS_COM, PGN }
 ```
 
 ---
@@ -339,12 +360,13 @@ enum GameSource { LICHESS, CHESS_COM }
 
 ### 구조
 
-테스트 파일은 소스 파일 옆에 위치한다.
+테스트 파일은 대상 폴더 아래 `__tests__/`에 둔다. 작성 패턴은 [`TESTING.md`](./TESTING.md).
 
 ```
 features/game/components/
 ├── GameList.tsx
-├── GameList.test.tsx
+└── __tests__/
+    └── GameList.test.tsx
 ```
 
 ### 규칙

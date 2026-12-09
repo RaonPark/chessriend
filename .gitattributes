@@ -1,3 +1,5 @@
 /gradlew text eol=lf
+# 셸 스크립트(.claude/hooks 등)는 LF 고정 — Windows(core.autocrlf=true)에서 CRLF 로 풀리면 Git Bash 가 실행하지 못한다
+*.sh text eol=lf
 *.bat text eol=crlf
 *.jar binary

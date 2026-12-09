@@ -10,6 +10,8 @@ paths:
 - `suspend fun` returning domain/DTO directly — Why: Spring Boot 4.x 코루틴 네이티브 지원
 - `Flow<T>` for streaming (Spring auto-converts to Flux)
 - NO `Mono<T>`, `ResponseEntity` wrapping, try/catch in controllers
+  - 유일한 예외: `shared/exception/GlobalExceptionHandler`는 상태 코드를 정해야 해서 `ResponseEntity<ErrorResponse>`를 쓴다. 이 파일을 고칠 때 `kotlin-conventions` 훅의 `ResponseEntity` 경고는 무시한다(다른 곳으로 옮기지 말 것)
+- 오래 걸리는 작업은 SSE: `fun xxx(...): Flow<ServerSentEvent<Any>>` + `produces = [MediaType.TEXT_EVENT_STREAM_VALUE]` (예: `GET /api/games/import`, `GET /api/games/{gameId}/analysis/run`). `suspend`가 아닌 일반 `fun`이 `Flow`를 반환한다
 
 ```kotlin
 // ✅
@@ -41,17 +43,17 @@ fun getGame(id: Long): ResponseEntity<GameDetailResponse>
 
 | Exception | HTTP Status |
 |-----------|-------------|
-| `NotFoundException` (↳ `GameNotFoundException`, `GameAnalysisNotFoundException`) | 404 |
+| `NotFoundException` (↳ `GameNotFoundException`, `GameAnalysisNotFoundException`, `FolderNotFoundException`, `PuzzleNotFoundException`) | 404 |
 | `ExternalApiUserNotFoundException` | 404 |
-| `IllegalArgumentException`, `UnsupportedGameSourceException` | 400 |
-| `ConflictException` | 409 |
+| `IllegalArgumentException` (`require()` 실패 포함 — 예: `VisitorId.parse`), `UnsupportedGameSourceException` | 400 |
+| `ConflictException` (↳ `DuplicateFolderNameException`) | 409 |
 | `ExternalApiRateLimitException` | 429 |
 | `ExternalApiException` | 502 |
 | `EngineException` (↳ `EngineUnavailableException`) | 503 |
 | `EngineTimeoutException` | 504 |
 | `Exception` (catch-all) | 500 |
 
-> 매핑 정의: `shared/exception/GlobalExceptionHandler.kt`. 예외 추가 시 핸들러도 함께 추가(없으면 catch-all 500).
+> 매핑 정의: `shared/exception/GlobalExceptionHandler.kt`, 예외 클래스: `shared/exception/Exceptions.kt`. 새 예외는 위 상위 클래스(`NotFoundException`/`ConflictException`/`ExternalApiException`/`EngineException`)를 상속하면 핸들러 추가 없이 매핑된다. 새 상위 분류를 만들 때만 핸들러를 추가한다(없으면 catch-all 500).
 
 ```kotlin
 // ❌ NEVER
