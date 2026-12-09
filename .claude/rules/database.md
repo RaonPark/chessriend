@@ -8,12 +8,16 @@ paths:
 
 ## Query Strategy
 
-- Simple CRUD → `CoroutineCrudRepository` methods
-- Complex queries (dynamic WHERE, pagination, JOIN) → **jOOQ DSL** + R2DBC execution
-  - Why: 스키마 변경 시 컴파일 타임에 잡기 위함. raw SQL은 런타임에야 터짐
-- Code generation: `./gradlew generateJooq` after Flyway migration (`generateJooq` mustRunAfter `flywayMigrate`)
+- **읽기·쓰기 모두 jOOQ DSL + R2DBC `DatabaseClient`** 로 실행한다 (2026-12-09 결정, `docs/code-structure-rules.md` 1-4)
+  - Why: 스키마 변경을 컴파일 타임에 잡기 위함(raw SQL은 런타임에야 터짐). 쓰기 대부분이 UPSERT·`INSERT … SELECT`·컬럼 일부 수정이라 Spring Data로는 `@Query` 문자열 없이 표현할 수 없다. R2DBC에는 JPA의 연관관계·변경 감지가 없어 엔티티를 따로 둘 이점도 적다
+- Spring Data `CoroutineCrudRepository`와 `@Table` 엔티티는 만들지 않는다
+  - 남은 예외: `games`의 `R2dbcGameRepository` + `GameEntity`(저장·단건 조회·`existsBySourceGameId`·삭제). jOOQ로 바꿀 예정이니 여기에 Repository 메서드를 더 늘리지 않는다
+- 다른 컨텍스트의 테이블은 읽기만 한다 (`architecture.md`)
+- Code generation: `./gradlew generateJooq` after Flyway migration (`generateJooq` mustRunAfter `flywayMigrate`, jOOQ 3.19)
   - Generated package: `org.raonpark.chessriend.jooq` / path: `build/generated-src/jooq/main/` (gitignored)
   - 테이블 참조 import 예: `org.raonpark.chessriend.jooq.tables.references.GAMES`
+- ID: Snowflake — INSERT 전에 `snowflakeIdGenerator.nextId()`로 만든다(DB 시퀀스 없음). 남아 있는 Spring Data 엔티티(`GameEntity`)는 `Persistable<Long>` + `isNewEntity`로 INSERT/UPDATE를 구분한다(jOOQ로 바꾸면 필요 없음)
+- 동시 갱신: `@Version` 대신 단일 쿼리 원자 처리 — `insertInto(...).onConflict(KEY).doUpdate()`(UPSERT), `onConflictDoNothing()`(중복 무시). 여러 쓰기를 한 단위로 묶을 때만 `@Transactional`
 
 ## jOOQ DSL → R2DBC Execution Pattern
 
@@ -46,7 +50,7 @@ bindQuery(finalQuery).map { row, _ -> toEntity(row) }.all().asFlow()
 databaseClient.sql("SELECT * FROM games WHERE source = :source")
 ```
 
-> 실제 구현: `game/adapter/out/persistence/GamePersistenceAdapter.kt`(`bindQuery`).
+> 실제 구현: `bindQuery`는 어댑터마다 `private fun`으로 들어 있다(`GamePersistenceAdapter`·`GameAnalysisPersistenceAdapter`·`FolderPersistenceAdapter`·`PuzzlePersistenceAdapter`). 새 어댑터도 같은 형태를 따르고, 바인딩 규칙(JSONB·null)을 바꾸면 네 곳을 함께 고친다.
 
 ## JSONB
 

@@ -23,11 +23,11 @@ paths:
 3. **프론트엔드 실행**: `cd frontend && pnpm dev` (포트 5173)
 4. **시작 URL**: `http://localhost:5173`
 
-위 세 가지 중 하나라도 안 떠 있으면 시나리오 실행 전에 띄우거나 사용자에게 확인.
+위 1~3 중 하나라도 안 떠 있으면 시나리오 실행 전에 띄우거나 사용자에게 확인.
 
 ## 시나리오 프롬프트 골격
 
-`docs/playwright-scenarios.md`에 시나리오별 프롬프트가 있다. 새 시나리오 작성 시 다음 7개 섹션을 채운다:
+`docs/playwright-scenarios.md`에 시나리오별 프롬프트가 있다. 새 시나리오 작성 시 다음 8개 섹션을 채운다:
 
 1. **목표** — 한 줄
 2. **시작 상태** — URL / 로그인 필요 여부 / 사전 데이터
@@ -60,4 +60,7 @@ paths:
 시나리오 프롬프트가 다른 값을 명시해도 아래는 **현 구현 기준**으로 진행한다. 시나리오 문구를 곧이곧대로 따르려다 막히면 멈추고 사용자에게 확인.
 
 - **가져올 경기 수 옵션**: `/import` 페이지에는 **10 / 50 / 100 / 200** 4가지 버튼만 존재. 그 외 숫자(예: "5게임")가 시나리오에 적혀 있으면 **가장 가까운 옵션(보통 10)** 으로 진행하고 보고서에 명시.
-- **PGN 가져오기 API**: `GET /api/games/import?source={LICHESS|CHESS_COM}&username={name}&max={n}` — `POST`가 아니라 **GET + 쿼리스트링**. 네트워크 필터링 시 메서드 가정 주의.
+- **PGN 가져오기 API**: `GET /api/games/import?source={LICHESS|CHESS_COM}&username={name}&max={n}` (선택: `since`·`until`·`timeCategory`·`rated`·`color`·`vs`) — `POST`가 아니라 **GET + 쿼리스트링**이고 응답은 **SSE(`text/event-stream`)**. 브라우저는 EventSource로 받으므로 진행 중에는 응답이 끝나지 않는다. 네트워크 필터링 시 메서드·완료 시점 가정 주의.
+- **엔진 일괄 분석 API**: `GET /api/games/{gameId}/analysis/run` — 이것도 SSE. 결과 저장은 `POST /api/games/{gameId}/analysis`.
+- **화면 경로**: `/games`(목록) · `/games/:id`(복기, `?move=N`이면 그 수에서 열림) · `/puzzles`(전술 퍼즐) · `/import`
+- **퍼즐 풀이 기록**은 방문자별이다: 요청 헤더 `X-Visitor-Id`(브라우저 localStorage `chessriend-visitor-id`의 UUID). 새 브라우저 컨텍스트에서는 "푼 퍼즐"이 비어 있는 게 정상.

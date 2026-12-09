@@ -89,8 +89,8 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-r2dbc:2.0.4")
     testImplementation("io.kotest:kotest-runner-junit5:6.1.4")
     testImplementation("io.kotest:kotest-assertions-core:6.1.4")
-    // kotest-extensions-spring 1.3.0은 Kotest 5.x 전용, 6.x 미지원
-    // Spring 통합 테스트는 @SpringBootTest + constructor injection으로 대체
+    // Kotest 6부터 Spring 확장은 본체와 같은 그룹·버전으로 배포된다 (5.x 시절 io.kotest.extensions:1.3.0 아님)
+    testImplementation("io.kotest:kotest-extensions-spring:6.1.4")
     testImplementation("io.mockk:mockk:1.14.9")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.3.2")
