@@ -38,17 +38,17 @@ game/
 ├── domain/               # 엔티티, 값 객체 (순수 비즈니스 로직)
 │   ├── analysis/         # 수 분류(MoveClassifier)·게임 분석 요약
 │   └── puzzle/           # 퍼즐 출제 규칙·전술 테마
-├── application/          # UseCase 구현 (*Service, PuzzleGenerationWorker)
+├── application/          # UseCase 구현 (*Service, PuzzleGenerationWorker, OpeningClassifier·OpeningReclassificationWorker)
 ├── port/
 │   ├── in/               # UseCase 인터페이스
-│   └── out/              # Repository, ChessGameClient, ChessEngine, ChessRules, PuzzleThemeTagger
+│   └── out/              # Repository, ChessGameClient, ChessEngine, ChessRules, PuzzleThemeTagger, OpeningBook
 └── adapter/
     ├── in/web/           # REST Controller + DTO(*Response.kt)
     └── out/
         ├── persistence/  # jOOQ DSL + R2DBC DatabaseClient
         ├── client/       # lichess / chess.com API 클라이언트
         ├── engine/       # Stockfish UCI 프로세스 풀
-        └── chess/        # chesslib 기반 체스 규칙·퍼즐 테마 판정
+        └── chess/        # chesslib 기반 체스 규칙·퍼즐 테마 판정, 리체스 오프닝 표(resources/openings)
 ```
 
 Shared code: `shared/` (`config/`, `exception/`, `id/` Snowflake ID, `domain/`)

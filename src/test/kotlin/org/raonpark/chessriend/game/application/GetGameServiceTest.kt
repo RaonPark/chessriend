@@ -107,12 +107,18 @@ class GetGameServiceTest : DescribeSpec({
         }
     }
 
-    describe("getOpeningCounts") {
-        it("저장소의 오프닝별 게임 수를 그대로 돌려준다") {
-            val counts = listOf(OpeningCount("Sicilian Defense", 14), OpeningCount("Ruy Lopez", 9))
-            coEvery { gameRepository.countByOpening() } returns counts
+    describe("getOpeningGroups") {
+        it("저장소의 오프닝 이름별 게임 수를 패밀리 → 변화로 묶어 돌려준다") {
+            coEvery { gameRepository.countByOpening() } returns listOf(
+                OpeningCount("Sicilian Defense: Open", 2),
+                OpeningCount("Ruy Lopez: Exchange Variation", 1),
+                OpeningCount("Sicilian Defense", 1),
+            )
 
-            service.getOpeningCounts() shouldBe counts
+            service.getOpeningGroups() shouldBe listOf(
+                OpeningFamilyCount("Sicilian Defense", 3, listOf(OpeningVariationCount("Open", 2), OpeningVariationCount(null, 1))),
+                OpeningFamilyCount("Ruy Lopez", 1, listOf(OpeningVariationCount("Exchange Variation", 1))),
+            )
         }
     }
 

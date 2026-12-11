@@ -166,9 +166,20 @@ export interface FolderResponse {
   gameCount: number
 }
 
-/** LNB "오프닝별" 묶음 */
-export interface OpeningCount {
-  name: string
+/**
+ * LNB "오프닝별" 한 패밀리 — 오프닝 이름 "패밀리: 바리에이션, 하위 바리에이션"의 앞 두 단계로 묶은 게임 수.
+ * 패밀리·바리에이션 모두 게임 많은 순, 같으면 이름 순 (백엔드 정렬 그대로)
+ */
+export interface OpeningFamily {
+  family: string
+  count: number
+  /** 마지막 항목이 `variation: null`(기본형)일 수 있다 */
+  variations: OpeningVariation[]
+}
+
+export interface OpeningVariation {
+  /** null = 바리에이션 이름 없이 패밀리 이름만 붙은 게임(기본형) */
+  variation: string | null
   count: number
 }
 
@@ -192,8 +203,12 @@ export interface GameFilter {
   outcome?: GameOutcomeFilter
   /** 상대 레이팅 구간 */
   ratingBand?: RatingBand
-  /** 오프닝 이름 (LNB 오프닝별) */
-  opening?: string
+  /** 오프닝 패밀리 (LNB 오프닝별). 바리에이션·기본형은 패밀리와 함께만 보낸다 */
+  openingFamily?: string
+  /** 패밀리 안의 한 바리에이션 (하위 바리에이션 포함) */
+  openingVariation?: string
+  /** 바리에이션 이름 없는 게임(기본형)만 */
+  openingBase?: boolean
   /** 폴더 (LNB 내 폴더) */
   folderId?: string
 }

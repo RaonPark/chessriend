@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | `ImportGameUseCase` | `importGames(source, criteria): Flow<Game>` | 외부 API에서 게임 가져와 저장(스트리밍) |
 | `CreateGameFromPgnUseCase` | `createFromPgn(command): Game` (`suspend`) | PGN 붙여넣기로 게임 생성. `CreateGameFromPgnCommand` 입력 |
-| `GetGameUseCase` | `getGame`, `getGames(page, size, criteria: GameSearchCriteria)`, `getOpeningCounts`, `deleteGame`/`deleteGames`/`deleteAllGames`, `updateAnnotations`, `updateNote(id, nickname, memo)` | 조회·검색·페이징·삭제·주석·애칭/메모 갱신 |
+| `GetGameUseCase` | `getGame`, `getGames(page, size, criteria: GameSearchCriteria)`, `getOpeningGroups`(패밀리 → 변화 2단계 게임 수), `deleteGame`/`deleteGames`/`deleteAllGames`, `updateAnnotations`, `updateNote(id, nickname, memo)` | 조회·검색·페이징·삭제·주석·애칭/메모 갱신 |
 | `GetGameAnalysisUseCase` | `getAnalysis(gameId)`, `findAnalysis(gameId)`, `findSummaries(gameIds)` | 분석 조회(strict / nullable) + 목록용 요약 일괄 조회 |
 | `ManageFolderUseCase` | `getFolders`, `createFolder(name, gameIds)`, `renameFolder`, `deleteFolder`, `addGames`/`removeGames`, `findFoldersOfGames(gameIds)` | 폴더 관리 + 목록의 폴더 태그 |
 | `RunGameAnalysisUseCase` | `runAnalysis(gameId): Flow<AnalysisProgress>` | 백엔드 Stockfish 분석 실행(진행률 스트림) |
@@ -29,7 +29,7 @@
 
 | 인터페이스 | 대표 메서드 | 구현 어댑터 |
 | --- | --- | --- |
-| `GameRepository` | `save`, `findById`, `findAll(offset, limit, criteria): Flow<Game>`, `count(criteria)`, `countByOpening`, `existsBySourceGameId`, `updateAnnotations`, `updateNote`, `delete*` | `persistence/GamePersistenceAdapter` |
+| `GameRepository` | `save`, `findById`, `findAll(offset, limit, criteria): Flow<Game>`, `count(criteria)`, `countByOpening`, `existsBySourceGameId`, `updateAnnotations`, `updateNote`, `updateOpening(id, opening)`, `delete*` | `persistence/GamePersistenceAdapter` |
 | `GameAnalysisRepository` | `save(gameId, analysis)`, `findByGameId`, `findByGameIds(ids)`, `existsByGameId`, `deleteByGameId` | `persistence/GameAnalysisPersistenceAdapter` |
 | `FolderRepository` | `insert`, `findById`, `existsByName(name, excludeId)`, `findAllWithCounts`, `rename`, `delete`, `addGames`/`removeGames`, `findFoldersByGameIds` | `persistence/FolderPersistenceAdapter` |
 | `ChessGameClient` | `fetchGames(criteria): Flow<Game>`, `source: GameSource` | `client/LichessClient`, `client/ChessComClient` |
@@ -38,6 +38,7 @@
 | `PuzzleAttemptRepository` | `recordFirst(attempt): Boolean` — 이미 기록이 있으면 무시(false) | `persistence/PuzzlePersistenceAdapter` |
 | `PuzzleThemeTagger` | `tag(fenBeforeLastMove, lastMove, solution): Set<PuzzleTheme>`, `zugzwangProbes(fen, solution): List<ZugzwangProbe>` | `chess/ChesslibPuzzleThemeTagger` |
 | `ChessEngine` | `evaluate(fen, depth): EvalScore` (`suspend`) | `engine/StockfishEngineAdapter` |
+| `OpeningBook` | `lookup(fen): Opening?` — 포지션(FEN 앞 3필드: 배치·차례·캐슬링)에 이름 붙은 오프닝, 없으면 null | `chess/LichessOpeningBook` |
 
 ## 주요 흐름
 

@@ -22,7 +22,11 @@ class ImportGameServiceTest : DescribeSpec({
         io.mockk.every { source } returns GameSource.LICHESS
     }
     val gameRepository = mockk<GameRepository>()
-    val service = ImportGameService(listOf(lichessClient), gameRepository)
+    // 기본: 표 판정이 게임을 그대로 돌려준다 (판정 자체는 OpeningClassifierTest)
+    val openingClassifier = mockk<OpeningClassifier> {
+        io.mockk.every { classify(any<Game>()) } answers { firstArg() }
+    }
+    val service = ImportGameService(listOf(lichessClient), gameRepository, openingClassifier)
 
     val criteria = GameFetchCriteria(username = "testuser")
 
@@ -55,6 +59,21 @@ class ImportGameServiceTest : DescribeSpec({
             result.size shouldBe 1
             result[0].id shouldBe 1L
             coVerify(exactly = 1) { gameRepository.save(game) }
+        }
+
+        it("가져온 게임의 오프닝을 표로 판정해 저장한다") {
+            val game = createGame("game-opening").copy(opening = Opening(eco = null, name = "Kings Pawn Opening 1...e5"))
+            val classified = game.copy(opening = Opening(eco = "C20", name = "King's Pawn Game"))
+
+            io.mockk.every { lichessClient.fetchGames(criteria) } returns flowOf(game)
+            coEvery { gameRepository.existsBySourceGameId("game-opening") } returns false
+            io.mockk.every { openingClassifier.classify(game) } returns classified
+            coEvery { gameRepository.save(classified) } returns classified.copy(id = 9L)
+
+            val result = service.importGames(GameSource.LICHESS, criteria).toList()
+
+            result.single().opening shouldBe Opening(eco = "C20", name = "King's Pawn Game")
+            coVerify(exactly = 1) { gameRepository.save(classified) }
         }
 
         it("이미 존재하는 게임은 skip한다") {

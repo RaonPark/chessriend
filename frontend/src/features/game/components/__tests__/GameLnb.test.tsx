@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { renderWithProviders } from '@/test/test-utils'
@@ -11,7 +11,20 @@ const FOLDERS = [
   { id: 'f1', name: '시실리안 연구', gameCount: 12 },
   { id: 'f2', name: '블리츠 패배 복기', gameCount: 7 },
 ]
-const OPENINGS = Array.from({ length: 10 }, (_, i) => ({ name: `Opening ${i + 1}`, count: 20 - i }))
+// 백엔드 정렬 그대로 (게임 많은 순, 기본형은 바리에이션 목록 맨 끝)
+const OPENINGS = [
+  {
+    family: 'Italian Game',
+    count: 13,
+    variations: [
+      { variation: 'Two Knights Defense', count: 7 },
+      { variation: 'Giuoco Pianissimo', count: 4 },
+      { variation: null, count: 2 },
+    ],
+  },
+  { family: 'Modern Defense', count: 3, variations: [{ variation: null, count: 3 }] },
+  ...Array.from({ length: 8 }, (_, i) => ({ family: `Opening ${i + 1}`, count: 2, variations: [{ variation: 'Main Line', count: 2 }] })),
+]
 
 function renderLnb(selection: LnbSelection = { type: 'all' }, selectedGameIds: string[] = []) {
   server.use(
@@ -24,24 +37,74 @@ function renderLnb(selection: LnbSelection = { type: 'all' }, selectedGameIds: s
 }
 
 describe('GameLnb', () => {
-  it('모든 게임 / 내 폴더(게임 수) / 오프닝별을 보여주고, 오프닝은 8개까지 보이다가 더보기로 펼친다', async () => {
+  it('모든 게임 / 내 폴더(게임 수) / 오프닝별을 보여주고, 오프닝 패밀리는 8개까지 보이다가 더보기로 펼친다', async () => {
     renderLnb()
     expect(screen.getByRole('button', { name: '모든 게임' })).toHaveAttribute('aria-current', 'true')
     expect(await screen.findByRole('button', { name: /시실리안 연구\s*12/ })).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: /Opening 8/ })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Opening 9/ })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Italian Game\s*13/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Opening 6\s*2/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Opening 7\s*2/ })).not.toBeInTheDocument()
+    // 처음에는 바리에이션이 접혀 있다
+    expect(screen.queryByRole('group', { name: 'Italian Game 바리에이션' })).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: '더보기' }))
-    expect(screen.getByRole('button', { name: /Opening 10/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Opening 8\s*2/ })).toBeInTheDocument()
   })
 
-  it('폴더·오프닝을 누르면 선택을 알린다', async () => {
+  it('폴더를 누르면 선택을 알린다', async () => {
     const { onSelect } = renderLnb()
     await userEvent.click(await screen.findByRole('button', { name: /블리츠 패배 복기\s*7/ }))
     expect(onSelect).toHaveBeenCalledWith({ type: 'folder', id: 'f2', name: '블리츠 패배 복기' })
+  })
 
-    await userEvent.click(screen.getByRole('button', { name: /Opening 1\b/ }))
-    expect(onSelect).toHaveBeenCalledWith({ type: 'opening', name: 'Opening 1' })
+  it('오프닝 패밀리를 누르면 그 패밀리 전체를 고르고 바리에이션을 펼친다 (기본형은 맨 끝)', async () => {
+    const { onSelect } = renderLnb()
+    await userEvent.click(await screen.findByRole('button', { name: /Italian Game\s*13/ }))
+
+    expect(onSelect).toHaveBeenCalledWith({ type: 'opening', family: 'Italian Game' })
+    const variations = within(screen.getByRole('group', { name: 'Italian Game 바리에이션' })).getAllByRole('button')
+    expect(variations.map((b) => b.textContent)).toEqual(['Two Knights Defense 7', 'Giuoco Pianissimo 4', '기본형 2'])
+  })
+
+  it('▸ 버튼은 고르지 않고 바리에이션만 펼치고 접는다', async () => {
+    const { onSelect } = renderLnb()
+    const toggle = await screen.findByRole('button', { name: 'Italian Game 바리에이션 펼치기' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+    await userEvent.click(toggle)
+    expect(screen.getByRole('group', { name: 'Italian Game 바리에이션' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Italian Game 바리에이션 접기' })).toHaveAttribute('aria-expanded', 'true')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Italian Game 바리에이션 접기' }))
+    expect(screen.queryByRole('group', { name: 'Italian Game 바리에이션' })).not.toBeInTheDocument()
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('바리에이션을 누르면 그 바리에이션을, 기본형을 누르면 variation null 로 고른다', async () => {
+    const { onSelect } = renderLnb()
+    await userEvent.click(await screen.findByRole('button', { name: 'Italian Game 바리에이션 펼치기' }))
+    const group = within(screen.getByRole('group', { name: 'Italian Game 바리에이션' }))
+
+    await userEvent.click(group.getByRole('button', { name: /Two Knights Defense\s*7/ }))
+    expect(onSelect).toHaveBeenLastCalledWith({ type: 'opening', family: 'Italian Game', variation: 'Two Knights Defense' })
+
+    await userEvent.click(group.getByRole('button', { name: /기본형\s*2/ }))
+    expect(onSelect).toHaveBeenLastCalledWith({ type: 'opening', family: 'Italian Game', variation: null })
+  })
+
+  it('이름 붙은 바리에이션이 없는 패밀리(기본형만)는 ▸ 버튼이 없다', async () => {
+    renderLnb()
+    expect(await screen.findByRole('button', { name: /Modern Defense\s*3/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Modern Defense 바리에이션 펼치기' })).not.toBeInTheDocument()
+  })
+
+  it('오프닝 바리에이션을 고른 채로 열리면 그 패밀리가 펼쳐져 있고 고른 바리에이션이 표시된다', async () => {
+    renderLnb({ type: 'opening', family: 'Italian Game', variation: 'Giuoco Pianissimo' })
+    const group = within(await screen.findByRole('group', { name: 'Italian Game 바리에이션' }))
+
+    expect(group.getByRole('button', { name: /Giuoco Pianissimo\s*4/ })).toHaveAttribute('aria-current', 'true')
+    // 바리에이션을 골랐으니 패밀리 줄은 선택 표시가 아니다
+    expect(screen.getByRole('button', { name: /Italian Game\s*13/ })).not.toHaveAttribute('aria-current')
   })
 
   it('새 폴더: 이름을 입력해 만들고, 선택한 게임도 함께 넣을 수 있다', async () => {

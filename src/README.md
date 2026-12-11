@@ -34,17 +34,17 @@ Adapter  →  Port  →  Application  →  Domain
 src/main/kotlin/org/raonpark/chessriend/
 ├── game/
 │   ├── domain/            # 엔티티·값객체(순수 Kotlin), analysis/ 수 분류, puzzle/ 퍼즐 규칙·테마 → README
-│   ├── application/       # UseCase 구현(@Service), 퍼즐 생성 워커             → README
+│   ├── application/       # UseCase 구현(@Service), 퍼즐 생성·오프닝 재판정 워커 → README
 │   ├── port/
 │   │   ├── in/            # UseCase 인터페이스
-│   │   └── out/           # Repository·Client·Engine·Rules·PuzzleThemeTagger → README
+│   │   └── out/           # Repository·Client·Engine·Rules·PuzzleThemeTagger·OpeningBook → README
 │   └── adapter/
 │       ├── in/web/        # REST Controller (suspend / Flow SSE)
 │       └── out/
 │           ├── persistence/  # R2DBC + jOOQ 영속성 (게임·분석·폴더·퍼즐)
 │           ├── client/       # Lichess / Chess.com API 클라이언트
 │           ├── engine/       # Stockfish UCI 프로세스 풀
-│           └── chess/        # chesslib 어댑터(PGN 파싱·FEN 재구성·퍼즐 테마 판정) → README (adapter/)
+│           └── chess/        # chesslib 어댑터(PGN 파싱·FEN 재구성·퍼즐 테마 판정)·리체스 오프닝 표 → README (adapter/)
 └── shared/                # config, exception, id(Snowflake), domain(PagedResult)  → README
 ```
 
@@ -223,8 +223,8 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 
 | 메서드 | 경로 | 설명 |
 |--------|------|------|
-| `GET` | `/api/games` | 게임 목록. 쿼리: `page`, `size`, `source`, `timeCategory`, `outcome`(WIN/LOSS/DRAW, 소유자 관점), `ratingBand`(상대 레이팅 구간, `UNRATED` 포함), `opening`, `folderId`. 응답에 분석 요약(`analysisSummary`)·폴더 태그·애칭/메모 포함 |
-| `GET` | `/api/games/openings` | 오프닝 이름별 게임 수 (많은 순) |
+| `GET` | `/api/games` | 게임 목록. 쿼리: `page`, `size`, `source`, `timeCategory`, `outcome`(WIN/LOSS/DRAW, 소유자 관점), `ratingBand`(상대 레이팅 구간, `UNRATED` 포함), `openingFamily`·`openingVariation`(패밀리 안의 변화, 하위 변화 포함)·`openingBase`(`true`면 변화 이름 없는 게임만 — 변화·기본형은 패밀리와 함께, 둘을 같이 보내면 400), `folderId`. 응답에 분석 요약(`analysisSummary`)·폴더 태그·애칭/메모 포함 |
+| `GET` | `/api/games/openings` | 오프닝 패밀리 → 변화 2단계 게임 수 `[{family, count, variations: [{variation, count}]}]`. 많은 순, `variation: null`(기본형)은 맨 끝 |
 | `GET` | `/api/games/{id}` | 게임 상세(수순 + 수별 메모·변형선·화살표 + 분석 + 애칭/메모) |
 | `POST` | `/api/games/from-pgn` | PGN 문자열로 게임 생성 (TimeControl·Event 태그로 시간 분류) |
 | `GET` | `/api/games/import` | 외부 API 게임 가져오기 — SSE(`text/event-stream`). 쿼리: `source`, `username`, `since`, `until`, `max`, `timeCategory`, `rated`, `color`, `vs` |

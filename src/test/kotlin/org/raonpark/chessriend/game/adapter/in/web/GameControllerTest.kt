@@ -71,14 +71,46 @@ class GameControllerTest {
     }
 
     @Test
-    fun `오프닝별 게임 수를 조회한다 (게임 ID 경로와 충돌하지 않음)`() {
+    fun `오프닝 묶음(패밀리 → 변화)을 조회한다 (게임 ID 경로와 충돌하지 않음)`() {
         webTestClient.get().uri("/api/games/openings")
             .exchange()
             .expectStatus().isOk
             .expectBody()
-            .jsonPath("$[0].name").isEqualTo("Sicilian Defense")
-            .jsonPath("$[0].count").isEqualTo(14)
-            .jsonPath("$[1].name").isEqualTo("Ruy Lopez")
+            .jsonPath("$[0].family").isEqualTo("Italian Game")
+            .jsonPath("$[0].count").isEqualTo(13)
+            .jsonPath("$[0].variations[0].variation").isEqualTo("Two Knights Defense")
+            .jsonPath("$[0].variations[0].count").isEqualTo(7)
+            .jsonPath("$[0].variations[1].variation").isEmpty
+            .jsonPath("$[0].variations[1].count").isEqualTo(6)
+            .jsonPath("$[1].family").isEqualTo("Modern Defense")
+    }
+
+    @Test
+    fun `오프닝 패밀리·변화로 거른다`() {
+        webTestClient.get()
+            .uri { it.path("/api/games").queryParam("openingFamily", "Italian Game").queryParam("openingVariation", "Two Knights Defense").build() }
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$.totalElements").isEqualTo(1)
+    }
+
+    @Test
+    fun `오프닝 기본형(변화 이름 없음)으로 거른다`() {
+        webTestClient.get()
+            .uri { it.path("/api/games").queryParam("openingFamily", "Italian Game").queryParam("openingBase", true).build() }
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$.totalElements").isEqualTo(1)
+    }
+
+    @Test
+    fun `패밀리 없이 변화만 보내면 400`() {
+        webTestClient.get()
+            .uri { it.path("/api/games").queryParam("openingVariation", "Two Knights Defense").build() }
+            .exchange()
+            .expectStatus().isBadRequest
     }
 
     @Test
@@ -201,11 +233,19 @@ class GameControllerTest {
                 totalElements = 1,
                 totalPages = 1,
             )
+            coEvery { mock.getGames(0, 20, GameSearchCriteria(opening = OpeningFilter.Variation("Italian Game", "Two Knights Defense"))) } returns
+                PagedResult(content = listOf(testGame), page = 0, size = 20, totalElements = 1, totalPages = 1)
+            coEvery { mock.getGames(0, 20, GameSearchCriteria(opening = OpeningFilter.Base("Italian Game"))) } returns
+                PagedResult(content = listOf(testGame), page = 0, size = 20, totalElements = 1, totalPages = 1)
             coEvery { mock.getGame(1L) } returns testGame
             coEvery { mock.updateNote(1L, " 에버그린 ", "퀸 희생") } returns GameNote("에버그린", "퀸 희생")
-            coEvery { mock.getOpeningCounts() } returns listOf(
-                OpeningCount("Sicilian Defense", 14),
-                OpeningCount("Ruy Lopez", 9),
+            coEvery { mock.getOpeningGroups() } returns listOf(
+                OpeningFamilyCount(
+                    family = "Italian Game",
+                    count = 13,
+                    variations = listOf(OpeningVariationCount("Two Knights Defense", 7), OpeningVariationCount(null, 6)),
+                ),
+                OpeningFamilyCount(family = "Modern Defense", count = 3, variations = listOf(OpeningVariationCount(null, 3))),
             )
             coEvery { mock.getGame(999L) } throws
                 org.raonpark.chessriend.shared.exception.GameNotFoundException(999L)

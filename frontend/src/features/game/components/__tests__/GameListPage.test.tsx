@@ -196,7 +196,11 @@ describe('GameListPage', () => {
       server.use(
         http.get('/api/games', ({ request }) => { urls.push(new URL(request.url)); return HttpResponse.json(createPagedResponse(games, { totalElements: 3 })) }),
         http.get('/api/folders', () => HttpResponse.json(FOLDERS)),
-        http.get('/api/games/openings', () => HttpResponse.json([{ name: 'Sicilian Defense', count: 5 }])),
+        http.get('/api/games/openings', () =>
+          HttpResponse.json([
+            { family: 'Sicilian Defense', count: 5, variations: [{ variation: 'Open', count: 3 }, { variation: null, count: 2 }] },
+          ]),
+        ),
         http.post('/api/folders/f1/games', async ({ request }) => { added = await request.json(); return new HttpResponse(null, { status: 204 }) }),
       )
       renderWithProviders(<GameListPage />)
@@ -211,12 +215,35 @@ describe('GameListPage', () => {
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('시실리안 연구')
     })
 
-    it('LNB에서 오프닝을 고르면 opening으로 조회한다', async () => {
+    it('LNB에서 오프닝 패밀리를 고르면 openingFamily로 조회하고 제목이 패밀리 이름이 된다', async () => {
       const { urls } = setup()
       await userEvent.click(await screen.findByRole('button', { name: /Sicilian Defense\s*5/ }))
 
-      await waitFor(() => expect(urls.at(-1)?.searchParams.get('opening')).toBe('Sicilian Defense'))
+      await waitFor(() => expect(urls.at(-1)?.searchParams.get('openingFamily')).toBe('Sicilian Defense'))
+      expect(urls.at(-1)?.searchParams.has('openingVariation')).toBe(false)
+      expect(urls.at(-1)?.searchParams.has('openingBase')).toBe(false)
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sicilian Defense')
+    })
+
+    it('바리에이션을 고르면 openingVariation으로 조회하고 제목이 "패밀리 › 바리에이션"가 된다', async () => {
+      const { urls } = setup()
+      await userEvent.click(await screen.findByRole('button', { name: 'Sicilian Defense 바리에이션 펼치기' }))
+      await userEvent.click(screen.getByRole('button', { name: /Open\s*3/ }))
+
+      await waitFor(() => expect(urls.at(-1)?.searchParams.get('openingVariation')).toBe('Open'))
+      expect(urls.at(-1)?.searchParams.get('openingFamily')).toBe('Sicilian Defense')
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sicilian Defense›Open')
+    })
+
+    it('기본형을 고르면 openingBase=true로 조회하고 제목이 "패밀리 › 기본형"이 된다', async () => {
+      const { urls } = setup()
+      await userEvent.click(await screen.findByRole('button', { name: 'Sicilian Defense 바리에이션 펼치기' }))
+      await userEvent.click(screen.getByRole('button', { name: /기본형\s*2/ }))
+
+      await waitFor(() => expect(urls.at(-1)?.searchParams.get('openingBase')).toBe('true'))
+      expect(urls.at(-1)?.searchParams.get('openingFamily')).toBe('Sicilian Defense')
+      expect(urls.at(-1)?.searchParams.has('openingVariation')).toBe(false)
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sicilian Defense›기본형')
     })
 
     it('게임을 선택하고 "폴더에 추가"로 한 번에 넣는다', async () => {

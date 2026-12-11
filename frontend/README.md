@@ -112,7 +112,7 @@ src/
 - `shared/api/visitorId.ts`: 로그인 전이라 브라우저마다 익명 UUID 를 localStorage(`chessriend-visitor-id`)에 만들어 두고 `visitorHeaders()`로 `X-Visitor-Id` 헤더를 붙인다(퍼즐 API가 사용). 인증이 아니라 "이 브라우저가 푼 퍼즐" 구분용.
   - 저장된 값이 UUID 가 아니면 새로 만든다. localStorage 를 못 쓰면 그 탭에서만 메모리 ID 를 쓴다.
   - `crypto.randomUUID`가 없는 환경(http 배포)에선 `getRandomValues`로 v4 UUID 를 만든다.
-- `queries.ts`(`useGames`, `useGame`, `useFolders`, `useOpeningCounts`), `mutations.ts`(삭제·주석·분석·애칭/메모 저장, 폴더 변경).
+- `queries.ts`(`useGames`, `useGame`, `useFolders`, `useOpeningGroups` — 오프닝 패밀리 → 바리에이션 2단계), `mutations.ts`(삭제·주석·분석·애칭/메모 저장, 폴더 변경).
 
 ---
 
@@ -134,7 +134,7 @@ src/
 | 컴포넌트 | 역할 |
 |----------|------|
 | `GameListPage` | LNB + 필터 + 목록·페이지네이션·선택 삭제·"폴더에 추가" |
-| `GameLnb` | 모든 게임 / 내 폴더(생성·이름 변경·삭제) / 오프닝별 |
+| `GameLnb` | 모든 게임 / 내 폴더(생성·이름 변경·삭제) / 오프닝별(패밀리 8개 + 더보기). 오프닝은 패밀리 → 바리에이션 트리: 패밀리 이름을 누르면 패밀리 전체를 고르고 바리에이션을 펼친다, `›` 버튼(`aria-expanded`)은 펼치기·접기만. 바리에이션 목록 맨 끝 **기본형**(바리에이션 이름 없는 게임)은 흐린 글자, 이름 붙은 바리에이션이 없는 패밀리는 `›` 없이 자리만 비운다 |
 | `GameFilters` | 플랫폼·시간·결과·상대 레이팅 필터 + 필터 초기화 |
 | `GameListItem` | 목록 카드 — 애칭·메모 표시, 분석 요약·폴더 태그(항상 별도 줄), 우클릭 메뉴(게임 이름 변경 / 폴더에 추가) |
 | `NameDialog` | 이름 입력 창 — 새 폴더 · 폴더 이름 변경(중복 409 안내) · 게임 이름 변경(비우면 삭제) 공용 |
@@ -179,7 +179,7 @@ src/
 - **`utils/cpLoss.ts` / `analysisStats.ts`**: 수별 cp loss(±1000 제한, 수 직후 `mate 0`은 둔 쪽 승) / 백·흑 분류 개수·평균 cp loss — 백엔드 `GameAnalysisSummary`와 같은 규칙.
 - **`utils/moveSymbols.ts`**: 기보 기호(`!!` `??` `?` `?!`)·이름·색.
 - **`utils/outcome.ts`**: `getOwnerOutcome`(소유자 기준 승/패/무), `getResultLabel`, `getPlayerBadge`(대국자 바 결과 배지).
-- 기타: `arrows.ts`(화살표 색·최선수 화살표·중복 제거), `moveHints.ts`(둘 수 있는 칸 — 점·링은 `backgroundImage`. `background` 단축 속성을 쓰면 지울 때 칸 색까지 지워진다), `moveNumber.ts`(`2...Bc5`), `gameFilters.ts`(필터 값·LNB 선택), `timeCategory.ts`(시간 분류 한글 이름).
+- 기타: `arrows.ts`(화살표 색·최선수 화살표·중복 제거), `moveHints.ts`(둘 수 있는 칸 — 점·링은 `backgroundImage`. `background` 단축 속성을 쓰면 지울 때 칸 색까지 지워진다), `moveNumber.ts`(`2...Bc5`), `gameFilters.ts`(필터 값·LNB 선택 `LnbSelection` — 오프닝은 `variation` 없음 = 패밀리 전체 / 문자열 = 바리에이션 / `null` = 기본형, `openingFilterOf`로 목록 쿼리 파라미터, `selectionTitleParts`로 "패밀리 › 바리에이션" 제목), `timeCategory.ts`(시간 분류 한글 이름).
 
 ---
 

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { fetchGame, fetchGames, fetchOpeningCounts } from './gameApi'
+import { fetchGame, fetchGames, fetchOpeningGroups } from './gameApi'
 import { folderKeys, gameKeys } from './queryKeys'
 import { fetchFolders } from './folderApi'
 import type { GameFilter } from '../types/game'
@@ -27,9 +27,9 @@ export function useFolders({ enabled = true }: { enabled?: boolean } = {}) {
   })
 }
 
-export function useOpeningCounts() {
+export function useOpeningGroups() {
   return useQuery({
     queryKey: gameKeys.openings(),
-    queryFn: fetchOpeningCounts,
+    queryFn: fetchOpeningGroups,
   })
 }

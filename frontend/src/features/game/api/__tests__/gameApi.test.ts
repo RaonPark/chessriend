@@ -45,6 +45,25 @@ describe('fetchGames', () => {
     expect(calledUrl).toContain('timeCategory=BLITZ')
   })
 
+  it('오프닝 패밀리·바리에이션·기본형을 쿼리스트링으로 변환한다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ content: [] }), { status: 200 }))
+    const calledParams = (i: number) =>
+      new URL((fetch as ReturnType<typeof vi.fn>).mock.calls[i][0] as string, 'http://localhost').searchParams
+
+    await fetchGames({ openingFamily: 'Italian Game', openingVariation: 'Two Knights Defense' })
+    await fetchGames({ openingFamily: 'Sicilian Defense', openingBase: true })
+    await fetchGames({ openingFamily: "King's Pawn Game", openingBase: false })
+
+    expect(calledParams(0).get('openingFamily')).toBe('Italian Game')
+    expect(calledParams(0).get('openingVariation')).toBe('Two Knights Defense')
+    expect(calledParams(0).has('openingBase')).toBe(false)
+    expect(calledParams(1).get('openingBase')).toBe('true')
+    expect(calledParams(1).has('openingVariation')).toBe(false)
+    // false 는 보내지 않는다 (백엔드 기본값 false)
+    expect(calledParams(2).get('openingFamily')).toBe("King's Pawn Game")
+    expect(calledParams(2).has('openingBase')).toBe(false)
+  })
+
   it('undefined 필터는 쿼리스트링에 포함하지 않는다', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ content: [] }), { status: 200 }),
