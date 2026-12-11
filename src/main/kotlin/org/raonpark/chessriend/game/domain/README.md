@@ -16,12 +16,13 @@
 | `Color.kt` | enum `WHITE`/`BLACK` + `opposite()` |
 | `GameResult.kt` | enum `WHITE_WIN`/`BLACK_WIN`/`DRAW` + PGN 결과 문자열 변환 |
 | `TimeControl.kt` | `TimeControl`(초기시간·증분·카테고리, `fromString()`, PGN 태그 해석 `fromPgnTag(raw, event)`) + enum `TimeCategory`(ULTRABULLET…CORRESPONDENCE(일일 체스), OTHER(기타)) + `TimeCategory.infer`(기본+40×증분으로 분류) |
-| `Opening.kt` | ECO 코드 + 이름 |
+| `Opening.kt` | ECO 코드 + 이름(리체스 표 이름 "패밀리: 변화, 하위 변화"). `family`(`:` 앞), `variation`(`:` 뒤 첫 `,`까지, 없으면 null = 기본형) |
+| `OpeningGroup.kt` | 오프닝 묶기: `OpeningCount`(이름별 수) → `OpeningFamilyCount.groupOf`(패밀리 → 변화 2단계. 패밀리·변화 모두 게임 많은 순·이름 순, 기본형은 변화 목록 맨 끝) + 목록 필터 `OpeningFilter`(`Family`/`Variation`/`Base`, `of()`가 패밀리 없는 변화·기본형과 둘 동시 지정을 `IllegalArgumentException`으로 거절) |
 | `GameSource.kt` | enum `LICHESS`/`CHESS_COM`/`PGN` |
 | `Annotation.kt` | `GameAnnotation`(수 코멘트 맵 + 변형선 + 포지션별 화살표 `moveArrows` + 사용자 `!?` 표시 `interestingMoves`), `Variation`(변형선별 `interestingMoves`, 수 범위 검증), `BoardArrow`(칸·hex 색 검증), 분석 값객체(`GameAnalysisData`, `MoveEvaluationData`, `EvalScore`) |
 | `GameNote.kt` | 게임 애칭(≤50자)·메모(≤2000자). `of()`로 trim·빈 값 → null |
 | `Folder.kt` | 사용자 폴더(이름 trim, 1~30자, `named()`) + `FolderSummary`(폴더 + 게임 수) |
-| `GameSearchCriteria.kt` | 게임 목록 검색 조건(플랫폼·시간·결과 `OwnerOutcome`·상대 레이팅 `RatingBand`·오프닝·폴더) + `OpeningCount` |
+| `GameSearchCriteria.kt` | 게임 목록 검색 조건(플랫폼·시간·결과 `OwnerOutcome`·상대 레이팅 `RatingBand`·오프닝 `OpeningFilter`·폴더) |
 | `ParsedPgn.kt` | PGN 파싱 중간 결과(태그·Event·수·코멘트·변형선·SetUp 여부). `ChessRules.parsePgn`의 반환 타입 |
 | `analysis/GameAnalyzer.kt` | **object(순수 함수)**. 포지션 평가 배열 + 수 목록 → 수별 분류 계산. 프론트 `computeClassifications`와 1:1 |
 | `analysis/MoveClassifier.kt` | **object(순수 함수)**. 기대 승률(Win%) 손실 기반 Blunder/Mistake/Inaccuracy 분류 + Brilliant(희생) 판정. lichess 승률 계수·Brilliant 임계값(승률 손실 < 2.0%p, 수 직후 둔 쪽 승률 ≥ 25%, 희생 순손실 ≥ 2). `evalAfterMoveToCp`: 수 직후 `mate 0`(부호 없음)은 방금 둔 쪽이 메이트시킨 것으로 해석 |
