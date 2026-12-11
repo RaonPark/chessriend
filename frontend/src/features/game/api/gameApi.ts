@@ -1,6 +1,6 @@
 import { apiFetch, ApiError } from '@/shared/api/apiClient'
 import type { PagedResponse } from '@/shared/types/api'
-import type { AnnotationRequest, CreateGameFromPgnRequest, GameAnalysis, GameDetailResponse, GameFilter, GameNote, GameResponse, ImportParams, OpeningCount } from '../types/game'
+import type { AnnotationRequest, CreateGameFromPgnRequest, GameAnalysis, GameDetailResponse, GameFilter, GameNote, GameResponse, ImportParams, OpeningFamily } from '../types/game'
 
 export async function fetchGames(filters: GameFilter = {}): Promise<PagedResponse<GameResponse>> {
   const params = new URLSearchParams()
@@ -10,7 +10,9 @@ export async function fetchGames(filters: GameFilter = {}): Promise<PagedRespons
   if (filters.timeCategory) params.set('timeCategory', filters.timeCategory)
   if (filters.outcome) params.set('outcome', filters.outcome)
   if (filters.ratingBand) params.set('ratingBand', filters.ratingBand)
-  if (filters.opening) params.set('opening', filters.opening)
+  if (filters.openingFamily) params.set('openingFamily', filters.openingFamily)
+  if (filters.openingVariation) params.set('openingVariation', filters.openingVariation)
+  if (filters.openingBase) params.set('openingBase', 'true')
   if (filters.folderId) params.set('folderId', filters.folderId)
 
   const query = params.toString()
@@ -92,8 +94,8 @@ export function createImportEventSource(params: ImportParams): EventSource {
   return new EventSource(`/api/games/import?${query}`)
 }
 
-/** LNB "오프닝별": 오프닝 이름별 게임 수 (많은 순) */
-export async function fetchOpeningCounts(): Promise<OpeningCount[]> {
+/** LNB "오프닝별": 패밀리 → 바리에이션 2단계 게임 수 (많은 순) */
+export async function fetchOpeningGroups(): Promise<OpeningFamily[]> {
   return apiFetch('/api/games/openings')
 }
 

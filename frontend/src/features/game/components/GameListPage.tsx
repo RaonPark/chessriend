@@ -11,7 +11,7 @@ import { GameListItem } from './GameListItem'
 import { GameFilters } from './GameFilters'
 import { GameLnb } from './GameLnb'
 import { NameDialog } from './NameDialog'
-import { EMPTY_FILTERS, hasActiveFilters, type GameFilterValue, type LnbSelection } from '../utils/gameFilters'
+import { EMPTY_FILTERS, hasActiveFilters, openingFilterOf, selectionTitleParts, type GameFilterValue, type LnbSelection } from '../utils/gameFilters'
 
 export function GameListPage() {
   const [page, setPage] = useState(0)
@@ -26,7 +26,7 @@ export function GameListPage() {
     size: 20,
     ...filters,
     folderId: selection.type === 'folder' ? selection.id : undefined,
-    opening: selection.type === 'opening' ? selection.name : undefined,
+    ...openingFilterOf(selection),
   })
   const deleteGamesMutation = useDeleteGames()
   const deleteAllMutation = useDeleteAllGames()
@@ -98,14 +98,20 @@ export function GameListPage() {
     setSelectedIds(new Set())
   }
 
-  const title = selection.type === 'all' ? '내 게임' : selection.name
+  // 오프닝 바리에이션을 고르면 "Italian Game › Two Knights Defense"
+  const titleParts = selection.type === 'all' ? ['내 게임'] : selectionTitleParts(selection)
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="flex min-w-0 items-baseline gap-2 text-2xl font-bold text-amber-900 dark:text-amber-100">
           {selection.type === 'all' && <span className="text-3xl">&#9816;</span>}
-          <span className="truncate">{title}</span>
+          {titleParts.map((part, i) => (
+            <span key={i} className="flex min-w-0 items-baseline gap-2">
+              {i > 0 && <span aria-hidden className="text-amber-400">›</span>}
+              <span className="truncate">{part}</span>
+            </span>
+          ))}
           {data && <span className="shrink-0 text-sm font-normal text-gray-500 dark:text-gray-400">{data.totalElements}개</span>}
         </h1>
         <Link

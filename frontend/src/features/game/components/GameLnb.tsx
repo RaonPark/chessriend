@@ -2,11 +2,11 @@ import { useCallback, useState } from 'react'
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
 import { ContextMenu, type ContextMenuItem } from '@/shared/components/ContextMenu'
 import { useConfirm } from '@/shared/hooks/useConfirm'
-import { useFolders, useOpeningCounts } from '../api/queries'
+import { useFolders, useOpeningGroups } from '../api/queries'
 import { useCreateFolder, useDeleteFolder, useRenameFolder } from '../api/mutations'
 import { NameDialog } from './NameDialog'
-import type { FolderResponse } from '../types/game'
-import type { LnbSelection } from '../utils/gameFilters'
+import type { FolderResponse, OpeningFamily } from '../types/game'
+import { OPENING_BASE_LABEL, type LnbSelection } from '../utils/gameFilters'
 
 const VISIBLE_OPENINGS = 8
 
@@ -17,21 +17,40 @@ interface GameLnbProps {
   selectedGameIds: string[]
 }
 
-/** 게임 목록 왼쪽 메뉴: 모든 게임 / 내 폴더 / 오프닝별 */
+/** 게임 목록 왼쪽 메뉴: 모든 게임 / 내 폴더 / 오프닝별(패밀리 → 바리에이션) */
 export function GameLnb({ selection, onSelect, selectedGameIds }: GameLnbProps) {
   const { data: folders = [] } = useFolders()
-  const { data: openings = [] } = useOpeningCounts()
+  const { data: openings = [] } = useOpeningGroups()
   const createFolder = useCreateFolder()
   const renameFolder = useRenameFolder()
   const deleteFolder = useDeleteFolder()
   const { confirm, dialogProps } = useConfirm()
 
   const [showAllOpenings, setShowAllOpenings] = useState(false)
+  // 바리에이션을 펼친 패밀리. 처음부터 오프닝을 고른 상태로 열리면 그 패밀리를 펼쳐 둔다
+  const [expandedFamilies, setExpandedFamilies] = useState<Set<string>>(
+    () => new Set(selection.type === 'opening' ? [selection.family] : []),
+  )
   const [dialog, setDialog] = useState<{ mode: 'create' } | { mode: 'rename'; folder: FolderResponse } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
 
   const visibleOpenings = showAllOpenings ? openings : openings.slice(0, VISIBLE_OPENINGS)
+
+  function toggleFamily(family: string) {
+    setExpandedFamilies((prev) => {
+      const next = new Set(prev)
+      if (next.has(family)) next.delete(family)
+      else next.add(family)
+      return next
+    })
+  }
+
+  /** 패밀리 이름을 누르면 그 패밀리 전체를 고르고 바리에이션도 펼친다 */
+  function selectFamily(family: string) {
+    onSelect({ type: 'opening', family })
+    setExpandedFamilies((prev) => (prev.has(family) ? prev : new Set(prev).add(family)))
+  }
 
   async function handleDelete(folder: FolderResponse) {
     const ok = await confirm({
@@ -111,13 +130,14 @@ export function GameLnb({ selection, onSelect, selectedGameIds }: GameLnbProps) 
         <>
           <SectionHeader title="오프닝별" />
           {visibleOpenings.map((opening) => (
-            <LnbItem
-              key={opening.name}
-              label={opening.name}
-              count={opening.count}
-              icon="opening"
-              active={selection.type === 'opening' && selection.name === opening.name}
-              onClick={() => onSelect({ type: 'opening', name: opening.name })}
+            <OpeningFamilyItem
+              key={opening.family}
+              opening={opening}
+              selection={selection}
+              expanded={expandedFamilies.has(opening.family)}
+              onToggle={() => toggleFamily(opening.family)}
+              onSelectFamily={() => selectFamily(opening.family)}
+              onSelectVariation={(variation) => onSelect({ type: 'opening', family: opening.family, variation })}
             />
           ))}
           {openings.length > VISIBLE_OPENINGS && (
@@ -175,11 +195,82 @@ function SectionHeader({ title, children }: { title: string; children?: React.Re
   )
 }
 
-function LnbItem({ label, count, active, icon, onClick }: {
+/**
+ * 오프닝 패밀리 한 줄 + 펼친 바리에이션 목록.
+ * 이름 붙은 바리에이션이 있을 때만 ▸ 버튼을 둔다(기본형만 있는 패밀리는 펼칠 것이 없음).
+ */
+function OpeningFamilyItem({ opening, selection, expanded, onToggle, onSelectFamily, onSelectVariation }: {
+  opening: OpeningFamily
+  selection: LnbSelection
+  expanded: boolean
+  onToggle: () => void
+  onSelectFamily: () => void
+  onSelectVariation: (variation: string | null) => void
+}) {
+  const expandable = opening.variations.some((v) => v.variation !== null)
+  const open = expandable && expanded
+  const selectedHere = selection.type === 'opening' && selection.family === opening.family
+
+  return (
+    <div>
+      <div className="flex items-center">
+        {expandable ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`${opening.family} 바리에이션 ${open ? '접기' : '펼치기'}`}
+            onClick={onToggle}
+            className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-amber-600 hover:bg-amber-50 dark:text-amber-500 dark:hover:bg-gray-700"
+          >
+            <svg aria-hidden viewBox="0 0 20 20" fill="currentColor" className={`h-3.5 w-3.5 transition ${open ? 'rotate-90' : ''}`}>
+              <path fillRule="evenodd" d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.17 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z" clipRule="evenodd" />
+            </svg>
+          </button>
+        ) : (
+          <span aria-hidden className="w-5 shrink-0" />
+        )}
+        <LnbItem
+          label={opening.family}
+          count={opening.count}
+          shape="family"
+          active={selectedHere && selection.variation === undefined}
+          onClick={onSelectFamily}
+        />
+      </div>
+      {open && (
+        <div role="group" aria-label={`${opening.family} 바리에이션`} className="mb-1 ml-[9px] space-y-0.5 border-l border-amber-200 pl-2 dark:border-gray-600">
+          {opening.variations.map(({ variation, count }) => (
+            <LnbItem
+              key={variation ?? '' /* 기본형 — 바리에이션 이름은 비어 있지 않다 */}
+              label={variation ?? OPENING_BASE_LABEL}
+              count={count}
+              shape="variation"
+              muted={variation === null}
+              active={selectedHere && selection.variation === variation}
+              onClick={() => onSelectVariation(variation)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const LNB_ITEM_SHAPE = {
+  item: 'rounded-lg px-2.5 py-1.5 text-sm',
+  family: 'rounded-lg py-1.5 pl-1.5 pr-2.5 text-sm',
+  variation: 'rounded-md px-2 py-1 text-[13px]',
+} as const
+
+function LnbItem({ label, count, active, icon, shape = 'item', muted = false, onClick }: {
   label: string
   count?: number
   active: boolean
-  icon?: 'folder' | 'opening'
+  icon?: 'folder'
+  /** item: 일반 줄 / family: ▸ 옆 오프닝 패밀리 / variation: 펼친 바리에이션(작게) */
+  shape?: keyof typeof LNB_ITEM_SHAPE
+  /** 흐린 글자 (기본형처럼 이름이 아닌 묶음) */
+  muted?: boolean
   onClick: () => void
 }) {
   return (
@@ -187,19 +278,17 @@ function LnbItem({ label, count, active, icon, onClick }: {
       type="button"
       aria-current={active || undefined}
       onClick={onClick}
-      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition ${
+      title={label}
+      className={`flex w-full min-w-0 items-center justify-between gap-2 text-left transition ${LNB_ITEM_SHAPE[shape]} ${
         active
           ? 'bg-amber-100 font-semibold text-amber-900 dark:bg-gray-700 dark:text-amber-200'
-          : 'text-gray-700 hover:bg-amber-50 dark:text-gray-300 dark:hover:bg-gray-700/60'
+          : muted
+            ? 'text-gray-500 hover:bg-amber-50 dark:text-gray-400 dark:hover:bg-gray-700/60'
+            : 'text-gray-700 hover:bg-amber-50 dark:text-gray-300 dark:hover:bg-gray-700/60'
       }`}
     >
       <span className="flex min-w-0 items-center gap-2">
-        {icon && (
-          <span
-            aria-hidden
-            className={`inline-block h-2.5 w-3.5 shrink-0 rounded-sm ${icon === 'folder' ? 'bg-amber-500' : 'bg-stone-300 dark:bg-gray-500'}`}
-          />
-        )}
+        {icon === 'folder' && <span aria-hidden className="inline-block h-2.5 w-3.5 shrink-0 rounded-sm bg-amber-500" />}
         <span className="truncate">{label}</span>
       </span>
       {/* 공백 텍스트: 접근성 이름이 "Opening 1 20"처럼 띄어 읽히도록 (붙으면 "Opening 120") */}
