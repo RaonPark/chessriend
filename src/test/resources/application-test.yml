@@ -7,3 +7,6 @@ chess:
   puzzle:
     # 테스트에서는 서버 시작 시 퍼즐 백필(엔진 호출)을 하지 않는다
     backfill-on-startup: false
+  opening:
+    # 테스트에서는 서버 시작 시 오프닝 재판정(전체 게임 스캔)을 하지 않는다
+    reclassify-on-startup: false

@@ -5,6 +5,7 @@ import org.raonpark.chessriend.game.domain.Game
 import org.raonpark.chessriend.game.domain.GameAnnotation
 import org.raonpark.chessriend.game.domain.GameNote
 import org.raonpark.chessriend.game.domain.GameSearchCriteria
+import org.raonpark.chessriend.game.domain.Opening
 import org.raonpark.chessriend.game.domain.OpeningCount
 
 interface GameRepository {
@@ -20,4 +21,6 @@ interface GameRepository {
     suspend fun deleteAll()
     suspend fun updateAnnotations(id: Long, annotations: GameAnnotation)
     suspend fun updateNote(id: Long, note: GameNote)
+    /** 오프닝만 바꾼다 (표 재판정 결과 반영) */
+    suspend fun updateOpening(id: Long, opening: Opening?)
 }

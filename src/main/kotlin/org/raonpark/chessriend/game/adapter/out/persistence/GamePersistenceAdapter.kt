@@ -64,6 +64,14 @@ class GamePersistenceAdapter(
         executeUpdate(query)
     }
 
+    override suspend fun updateOpening(id: Long, opening: Opening?) {
+        val query = dsl.update(GAMES)
+            .set(GAMES.OPENING_ECO, opening?.eco)
+            .set(GAMES.OPENING_NAME, opening?.name)
+            .where(GAMES.ID.eq(id))
+        executeUpdate(query)
+    }
+
     override suspend fun updateAnnotations(id: Long, annotations: GameAnnotation) {
         val json = objectMapper.writeValueAsString(annotations)
         val query = dsl.update(GAMES)
@@ -77,7 +85,8 @@ class GamePersistenceAdapter(
         val finalQuery = dsl.select(DSL.asterisk())
             .from(GAMES)
             .where(conditionOf(criteria))
-            .orderBy(GAMES.PLAYED_AT.desc())
+            // 같은 시각 게임끼리도 순서가 고정되도록 id 를 보조 정렬로 — 페이지를 넘겨도 빠지거나 겹치지 않게
+            .orderBy(GAMES.PLAYED_AT.desc(), GAMES.ID.desc())
             .limit(limit)
             .offset(offset)
 
@@ -149,13 +158,39 @@ class GamePersistenceAdapter(
         criteria.timeCategory?.let { condition = condition.and(GAMES.TIME_CATEGORY.eq(it.name)) }
         criteria.outcome?.let { condition = condition.and(outcomeCondition(it)) }
         criteria.ratingBand?.let { condition = condition.and(opponentRatingCondition(it)) }
-        criteria.opening?.let { condition = condition.and(GAMES.OPENING_NAME.eq(it)) }
+        criteria.opening?.let { condition = condition.and(openingCondition(it)) }
         criteria.folderId?.let { folderId ->
             condition = condition.and(
                 GAMES.ID.`in`(DSL.select(GAME_FOLDERS.GAME_ID).from(GAME_FOLDERS).where(GAME_FOLDERS.FOLDER_ID.eq(folderId))),
             )
         }
         return condition
+    }
+
+    /**
+     * 이름 "Family: Variation, Sub" 의 앞부분으로 거른다.
+     * - 패밀리: "Italian Game" 또는 "Italian Game:…"
+     * - 변화: "Italian Game: Two Knights Defense" 또는 "Italian Game: Two Knights Defense,…"
+     * - 기본형: 정확히 "Italian Game"
+     */
+    private fun openingCondition(filter: OpeningFilter): Condition = when (filter) {
+        is OpeningFilter.Family -> GAMES.OPENING_NAME.eq(filter.family)
+            .or(openingNameStartsWith("${filter.family}:"))
+        is OpeningFilter.Variation -> "${filter.family}: ${filter.variation}".let { prefix ->
+            GAMES.OPENING_NAME.eq(prefix).or(openingNameStartsWith("$prefix,"))
+        }
+        is OpeningFilter.Base -> GAMES.OPENING_NAME.eq(filter.family)
+    }
+
+    /**
+     * LIKE 'prefix%' — prefix 안의 와일드카드(%, _)는 글자 그대로 비교한다.
+     * jOOQ `startsWith`·`like(value, escape)` 는 이스케이프용 리터럴을 인라인 파라미터로 만들어 `query.params` 에 섞이고,
+     * [bindQuery] 의 순번 바인딩과 개수가 어긋난다. PostgreSQL LIKE 의 기본 이스케이프 문자(백슬래시)로 직접 이스케이프해
+     * ESCAPE 절 없이 바인드 값 하나만 쓴다.
+     */
+    private fun openingNameStartsWith(prefix: String): Condition {
+        val escaped = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return GAMES.OPENING_NAME.like("$escaped%")
     }
 
     private fun outcomeCondition(outcome: OwnerOutcome): Condition {

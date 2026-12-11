@@ -292,16 +292,47 @@ class GamePersistenceAdapterTest {
         }
 
         @Test
-        fun `오프닝 이름으로 목록을 거른다`() = runTest {
+        fun `오프닝 패밀리·변화·기본형으로 목록을 거른다`() = runTest {
+            val family = "Italian $tag"
             val base = createGame("unused")
-            adapter.save(base.copy(sourceGameId = "op-$tag-a", opening = opening("Italian")))
-            adapter.save(base.copy(sourceGameId = "op-$tag-b", opening = opening("French")))
+            suspend fun save(key: String, name: String) =
+                adapter.save(base.copy(sourceGameId = "op-$tag-$key", opening = Opening("C50", name)))
+            save("base", family)
+            save("tk", "$family: Two Knights Defense")
+            save("tk-sub", "$family: Two Knights Defense, Modern Bishop's Opening")
+            save("gp", "$family: Giuoco Pianissimo")
+            // 이름 앞부분이 같지만 다른 패밀리/변화 — 섞이면 안 된다
+            save("other-family", "${family}ish Defense")
+            save("other-variation", "$family: Two Knights Defenseless")
 
-            val criteria = GameSearchCriteria(opening = "Italian $tag")
-            val found = adapter.findAll(0, 100, criteria).toList().map { it.sourceGameId }
+            suspend fun keys(filter: OpeningFilter) = adapter.findAll(0, 100, GameSearchCriteria(opening = filter)).toList()
+                .map { it.sourceGameId.removePrefix("op-$tag-") }.toSet()
 
-            assertEquals(listOf("op-$tag-a"), found)
-            assertEquals(1L, adapter.count(criteria))
+            assertEquals(setOf("base", "tk", "tk-sub", "gp", "other-variation"), keys(OpeningFilter.Family(family)))
+            assertEquals(setOf("tk", "tk-sub"), keys(OpeningFilter.Variation(family, "Two Knights Defense")))
+            assertEquals(setOf("base"), keys(OpeningFilter.Base(family)))
+            assertEquals(2L, adapter.count(GameSearchCriteria(opening = OpeningFilter.Variation(family, "Two Knights Defense"))))
+        }
+
+        @Test
+        fun `오프닝 이름의 LIKE 와일드카드는 글자 그대로 비교한다`() = runTest {
+            adapter.save(createGame("op-$tag-w").copy(opening = Opening("C50", "Italian $tag: Two Knights Defense")))
+
+            // 이스케이프하지 않으면 "Ital%:%" 가 위 게임(과 다른 테스트의 게임)에 걸린다
+            assertEquals(0L, adapter.count(GameSearchCriteria(opening = OpeningFilter.Family("Ital%"))))
+            assertEquals(0L, adapter.count(GameSearchCriteria(opening = OpeningFilter.Variation("Italian $tag", "Two_Knights Defense"))))
+        }
+
+        @Test
+        fun `오프닝만 바꾸거나 지운다`() = runTest {
+            val saved = adapter.save(createGame("op-$tag-u").copy(opening = Opening(null, "Kings Pawn Opening 1...e5")))
+            val id = requireNotNull(saved.id)
+
+            adapter.updateOpening(id, Opening("C20", "King's Pawn Game"))
+            assertEquals(Opening("C20", "King's Pawn Game"), adapter.findById(id)?.opening)
+
+            adapter.updateOpening(id, null)
+            assertNull(adapter.findById(id)?.opening)
         }
     }
 

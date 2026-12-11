@@ -23,6 +23,7 @@ private val log = KotlinLogging.logger {}
 class ImportGameService(
     private val clients: List<ChessGameClient>,
     private val gameRepository: GameRepository,
+    private val openingClassifier: OpeningClassifier,
 ) : ImportGameUseCase {
 
     override fun importGames(source: GameSource, criteria: GameFetchCriteria): Flow<Game> {
@@ -34,7 +35,8 @@ class ImportGameService(
         // Flow 취소는 상류 WebClient까지 전파되어 API 호출이 조기에 중단됨.
         val newGames = client.fetchGames(criteria)
             .filter { game -> !gameRepository.existsBySourceGameId(game.sourceGameId) }
-            .map { game -> game.copy(ownerUsername = criteria.username) }
+            // 오프닝은 플랫폼 이름 대신 리체스 표로 판정 — 플랫폼이 달라도 같은 이름으로 묶이도록
+            .map { game -> openingClassifier.classify(game.copy(ownerUsername = criteria.username)) }
 
         val limited = criteria.max?.let { newGames.take(it) } ?: newGames
 

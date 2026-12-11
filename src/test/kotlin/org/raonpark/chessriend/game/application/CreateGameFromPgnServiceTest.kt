@@ -14,6 +14,7 @@ import org.raonpark.chessriend.game.domain.Game
 import org.raonpark.chessriend.game.domain.GameResult
 import org.raonpark.chessriend.game.domain.GameSource
 import org.raonpark.chessriend.game.domain.Move
+import org.raonpark.chessriend.game.domain.Opening
 import org.raonpark.chessriend.game.domain.ParsedPgn
 import org.raonpark.chessriend.game.domain.TimeCategory
 import org.raonpark.chessriend.game.domain.Variation
@@ -25,7 +26,8 @@ class CreateGameFromPgnServiceTest : DescribeSpec({
 
     val chessRules = mockk<ChessRules>()
     val gameRepository = mockk<GameRepository>()
-    val service = CreateGameFromPgnService(chessRules, gameRepository)
+    val openingClassifier = mockk<OpeningClassifier>()
+    val service = CreateGameFromPgnService(chessRules, gameRepository, openingClassifier)
 
     fun parsed(
         hasSetup: Boolean = false,
@@ -58,7 +60,11 @@ class CreateGameFromPgnServiceTest : DescribeSpec({
         1. e4 e5 1-0
     """.trimIndent()
 
-    beforeTest { clearMocks(chessRules, gameRepository) }
+    beforeTest {
+        clearMocks(chessRules, gameRepository, openingClassifier)
+        // 기본: 표 판정이 [Opening] 태그 오프닝을 그대로 돌려준다
+        every { openingClassifier.classify(any<List<Move>>(), any()) } answers { secondArg() }
+    }
 
     describe("createFromPgn") {
         it("유효한 PGN으로 게임을 생성·저장하고 태그/수/주석을 매핑한다") {
@@ -78,6 +84,17 @@ class CreateGameFromPgnServiceTest : DescribeSpec({
             result.annotations.moveComments["0"] shouldBe "best by test"
             result.annotations.variations shouldHaveSize 1
             coVerify(exactly = 1) { gameRepository.save(any()) }
+        }
+
+        it("오프닝은 [Opening] 태그보다 표 판정 결과를 쓴다") {
+            every { chessRules.parsePgn(any()) } returns parsed()
+            every { openingClassifier.classify(parsed().moves, Opening(eco = "C52", name = "Evans Gambit")) } returns
+                Opening(eco = "C52", name = "Italian Game: Evans Gambit")
+            coEvery { gameRepository.save(any()) } answers { firstArg<Game>().copy(id = 1L) }
+
+            val result = service.createFromPgn(CreateGameFromPgnCommand(pgn = singleGamePgn))
+
+            result.opening shouldBe Opening(eco = "C52", name = "Italian Game: Evans Gambit")
         }
 
         it("시간 정보가 없으면 '기타', Event가 Daily면 '일일 체스'로 저장한다") {

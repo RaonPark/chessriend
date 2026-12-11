@@ -8,14 +8,11 @@ data class GameSearchCriteria(
     val outcome: OwnerOutcome? = null,
     /** 상대(소유자 반대편) 레이팅 구간. 소유자가 없는 게임은 상대를 정할 수 없어 걸리지 않음 */
     val ratingBand: RatingBand? = null,
-    /** 오프닝 이름 (정확히 일치) */
-    val opening: String? = null,
+    /** 오프닝 패밀리/변화/기본형 선택 ([OpeningFilter]) */
+    val opening: OpeningFilter? = null,
     /** 이 폴더에 들어 있는 게임만 */
     val folderId: Long? = null,
 )
-
-/** 오프닝 이름별 게임 수 (LNB "오프닝별" 묶음) */
-data class OpeningCount(val name: String, val count: Long)
 
 enum class OwnerOutcome { WIN, LOSS, DRAW }
 

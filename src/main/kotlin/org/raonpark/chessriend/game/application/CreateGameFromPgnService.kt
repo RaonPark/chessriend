@@ -27,6 +27,7 @@ private val log = KotlinLogging.logger {}
 class CreateGameFromPgnService(
     private val chessRules: ChessRules,
     private val gameRepository: GameRepository,
+    private val openingClassifier: OpeningClassifier,
 ) : CreateGameFromPgnUseCase {
 
     override suspend fun createFromPgn(command: CreateGameFromPgnCommand): Game {
@@ -55,7 +56,8 @@ class CreateGameFromPgnService(
             moves = parsed.moves,
             result = parseResult(parsed.result),
             timeControl = timeControl,
-            opening = parsed.openingName?.let { Opening(eco = parsed.eco, name = it) },
+            // [Opening] 태그보다 표 판정을 우선 — 태그가 없거나 다른 이름 체계여도 같은 기준으로 묶인다
+            opening = openingClassifier.classify(parsed.moves, fallback = parsed.openingName?.let { Opening(eco = parsed.eco, name = it) }),
             pgn = command.pgn,
             playedAt = parseDate(parsed.date) ?: Instant.now(),
             importedAt = Instant.now(),

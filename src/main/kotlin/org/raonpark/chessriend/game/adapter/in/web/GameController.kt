@@ -7,6 +7,7 @@ import org.raonpark.chessriend.game.domain.Color
 import org.raonpark.chessriend.game.domain.GameSource
 import org.raonpark.chessriend.game.domain.TimeCategory
 import org.raonpark.chessriend.game.domain.GameSearchCriteria
+import org.raonpark.chessriend.game.domain.OpeningFilter
 import org.raonpark.chessriend.game.domain.OwnerOutcome
 import org.raonpark.chessriend.game.domain.RatingBand
 import org.raonpark.chessriend.game.port.`in`.CreateGameFromPgnUseCase
@@ -38,7 +39,10 @@ class GameController(
         @RequestParam(required = false) timeCategory: TimeCategory?,
         @RequestParam(required = false) outcome: OwnerOutcome?,
         @RequestParam(required = false) ratingBand: RatingBand?,
-        @RequestParam(required = false) opening: String?,
+        // 오프닝: 패밀리 전체 / 패밀리+변화 / 패밀리+기본형(변화 이름 없음)
+        @RequestParam(required = false) openingFamily: String?,
+        @RequestParam(required = false) openingVariation: String?,
+        @RequestParam(defaultValue = "false") openingBase: Boolean,
         @RequestParam(required = false) folderId: Long?,
     ): PagedGameResponse {
         val criteria = GameSearchCriteria(
@@ -46,7 +50,7 @@ class GameController(
             timeCategory = timeCategory,
             outcome = outcome,
             ratingBand = ratingBand,
-            opening = opening,
+            opening = OpeningFilter.of(openingFamily, openingVariation, openingBase),
             folderId = folderId,
         )
         val result = getGameUseCase.getGames(page, size, criteria)
@@ -67,8 +71,8 @@ class GameController(
 
     /** LNB "오프닝별" 묶음: 오프닝 이름별 게임 수 (많은 순) */
     @GetMapping("/openings")
-    suspend fun getOpeningCounts(): List<OpeningCountResponse> =
-        getGameUseCase.getOpeningCounts().map { OpeningCountResponse(it.name, it.count) }
+    suspend fun getOpeningGroups(): List<OpeningFamilyResponse> =
+        getGameUseCase.getOpeningGroups().map { OpeningFamilyResponse.from(it) }
 
     @GetMapping("/{id}")
     suspend fun getGame(@PathVariable id: Long): GameDetailResponse {

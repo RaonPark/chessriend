@@ -95,7 +95,22 @@ data class SideAnalysisSummaryResponse(
     }
 }
 
-data class OpeningCountResponse(val name: String, val count: Long)
+/** LNB "오프닝별" 한 패밀리. [variations] 의 variation=null 은 변화 이름 없는 게임(기본형) */
+data class OpeningFamilyResponse(
+    val family: String,
+    val count: Long,
+    val variations: List<OpeningVariationResponse>,
+) {
+    companion object {
+        fun from(group: OpeningFamilyCount) = OpeningFamilyResponse(
+            family = group.family,
+            count = group.count,
+            variations = group.variations.map { OpeningVariationResponse(it.variation, it.count) },
+        )
+    }
+}
+
+data class OpeningVariationResponse(val variation: String?, val count: Long)
 
 data class PlayerResponse(
     val name: String,
