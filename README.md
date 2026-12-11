@@ -42,7 +42,7 @@ Stockfish는 macOS Homebrew 경로(`/opt/homebrew/bin/stockfish`)에서 찾습�
 
 ## 개발
 
-이 저장소는 Claude Code로 개발합니다. 프로젝트 규칙은 [CLAUDE.md](CLAUDE.md)와 [.claude/](.claude/)에 있고, 새 기능은 `/feature-flow`로 시작합니다. 단계별로 무엇을 하는지는 [docs/dev-workflow.md](docs/dev-workflow.md)에 있습니다.
+이 저장소는 Claude Code로 개발합니다. 프로젝트 규칙은 [CLAUDE.md](CLAUDE.md)와 [.claude/](.claude/)에 있고, 새 기능은 `/feature-flow`로, 버그 수정은 `/bugfix`로 시작합니다. 단계별로 무엇을 하는지는 [docs/dev-workflow.md](docs/dev-workflow.md)에 있습니다.
 
 PR을 올리면 CI가 백엔드 테스트와 프론트엔드 테스트·빌드를 돌립니다.
 

@@ -272,7 +272,7 @@ OpenAPI UI: springdoc(`/swagger-ui.html`).
 |------|------|
 | [`CLAUDE.md`](../CLAUDE.md) | 기술 스택, 헥사고날 규칙, 기능 개발 체크리스트, macOS·Windows 차이 |
 | [`.claude/rules/`](../.claude/rules/) | 파일 종류별로 자동으로 읽히는 규칙 (frontmatter `paths`) |
-| [`.claude/skills/`](../.claude/skills/) | 기능 개발 단계별 스킬 |
+| [`.claude/skills/`](../.claude/skills/) | 기능 개발·버그 수정 단계별 스킬 |
 | [`.claude/hooks/`](../.claude/hooks/) | 편집·명령·커밋 때 도는 검사. 등록은 `.claude/settings.local.json` |
 
 ### 스킬
@@ -280,6 +280,7 @@ OpenAPI UI: springdoc(`/swagger-ui.html`).
 | 스킬 | 쓰는 때 |
 |------|---------|
 | `/feature-flow` | 새 화면·API·테이블이 생기는 기능. 시안 → 계약 → 구현 → 검증 → 마무리 순서로 진행한다. 그런 요청이면 Claude가 알아서 고른다 |
+| `/bugfix` | 버그 수정. 재현 → 고치기 전에 실패하는 테스트 → 최소 수정 → `/verify` → 작업내역. 버그 수정 요청이면 Claude가 알아서 고른다 |
 | `/mockup` | 새 화면이나 패널의 정적 HTML 시안 (`docs/mockups/`) |
 | `/verify` | 바뀐 기능의 테스트, 실서버 Playwright 확인, PR 전 체크리스트 |
 | `/patch-note` | 사용자가 체감하는 변화를 패치 노트로 (`docs/patch-notes/`) |
