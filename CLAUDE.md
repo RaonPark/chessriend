@@ -95,6 +95,7 @@ cd frontend && pnpm build                # tsc -b && vite build
 ## Development Checklist
 
 새 기능은 `/feature-flow <기능 설명>`으로 시작하면 시안 → 계약 → 구현 → 검증(`/verify`) → 마무리(`/patch-note`) 순서로 진행한다(`docs/dev-workflow.md`).
+버그 수정은 `/bugfix <증상>`: 재현 → 고치기 전에 실패하는 테스트 → 최소 수정 → `/verify` → 작업내역.
 
 각 도메인 기능 개발 시:
 - [ ] Domain (엔티티, 값 객체)
