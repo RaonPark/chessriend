@@ -113,6 +113,16 @@ class GameController(
     suspend fun createGameFromPgn(@RequestBody request: CreateGameFromPgnRequest): GameResponse =
         GameResponse.from(createGameFromPgnUseCase.createFromPgn(request.toCommand()))
 
+    /**
+     * 가져오기 상태. 가져오기는 EventSource(SSE)라 429 쿨다운을 화면이 읽지 못하므로, 누르기 전에 이걸로 확인한다.
+     */
+    @GetMapping("/import/status")
+    suspend fun getImportStatus(
+        @RequestParam source: GameSource,
+        @RequestParam username: String,
+    ): ImportStatusResponse =
+        ImportStatusResponse.from(importGameUseCase.getImportStatus(source, username))
+
     @GetMapping("/import", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
     fun importGames(
         @RequestParam source: GameSource,

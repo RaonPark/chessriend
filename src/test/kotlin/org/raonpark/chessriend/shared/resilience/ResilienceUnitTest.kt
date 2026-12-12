@@ -12,6 +12,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class ResilienceUnitTest : DescribeSpec({
@@ -66,6 +68,40 @@ class ResilienceUnitTest : DescribeSpec({
             lock.tryLock("k-ttl", 5.seconds).shouldNotBeNull()
             clock.advanceMillis(5_001L)
             lock.tryLock("k-ttl", 5.seconds).shouldNotBeNull()
+        }
+    }
+
+    describe("LocalCooldown") {
+        it("시작하기 전에는 0, 시작하면 남은 시간이 줄어들다 TTL 이 지나면 0") {
+            val clock = MutableClock()
+            val cooldown = LocalCooldown(clock)
+
+            cooldown.remaining("import:LICHESS:magnus") shouldBe Duration.ZERO
+
+            cooldown.start("import:LICHESS:magnus", 60.seconds)
+            cooldown.remaining("import:LICHESS:magnus") shouldBe 60.seconds
+
+            clock.advanceMillis(59_500L)
+            cooldown.remaining("import:LICHESS:magnus") shouldBe 500.milliseconds
+
+            clock.advanceMillis(500L)
+            cooldown.remaining("import:LICHESS:magnus") shouldBe Duration.ZERO
+        }
+
+        it("키마다 따로 세고, 다시 시작하면 지금부터 다시 센다") {
+            val clock = MutableClock()
+            val cooldown = LocalCooldown(clock)
+
+            cooldown.start("a", 10.seconds)
+            cooldown.remaining("b") shouldBe Duration.ZERO
+
+            clock.advanceMillis(8_000L)
+            cooldown.start("a", 10.seconds)
+            cooldown.remaining("a") shouldBe 10.seconds
+        }
+
+        it("TTL 이 0 이하이면 IllegalArgumentException") {
+            shouldThrow<IllegalArgumentException> { LocalCooldown(MutableClock()).start("a", Duration.ZERO) }
         }
     }
 

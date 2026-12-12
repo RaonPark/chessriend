@@ -1,6 +1,6 @@
 import { apiFetch, ApiError } from '@/shared/api/apiClient'
 import type { PagedResponse } from '@/shared/types/api'
-import type { AnnotationRequest, CreateGameFromPgnRequest, GameAnalysis, GameDetailResponse, GameFilter, GameNote, GameResponse, ImportParams, OpeningFamily } from '../types/game'
+import type { AnnotationRequest, CreateGameFromPgnRequest, GameAnalysis, GameDetailResponse, GameFilter, GameNote, GameResponse, GameSource, ImportParams, ImportStatus, OpeningFamily } from '../types/game'
 
 export async function fetchGames(filters: GameFilter = {}): Promise<PagedResponse<GameResponse>> {
   const params = new URLSearchParams()
@@ -92,6 +92,15 @@ export function createImportEventSource(params: ImportParams): EventSource {
   if (params.rated != null) query.set('rated', String(params.rated))
 
   return new EventSource(`/api/games/import?${query}`)
+}
+
+/**
+ * 가져오기 상태 — 마지막으로 가져온 게임 시각과 남은 쿨다운.
+ * 가져오기는 EventSource라 429(쿨다운)를 읽지 못하므로, 누르기 전에 이걸로 확인한다.
+ */
+export async function fetchImportStatus(source: GameSource, username: string): Promise<ImportStatus> {
+  const query = new URLSearchParams({ source, username })
+  return apiFetch(`/api/games/import/status?${query}`)
 }
 
 /** LNB "오프닝별": 패밀리 → 바리에이션 2단계 게임 수 (많은 순) */

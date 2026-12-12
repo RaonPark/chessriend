@@ -71,6 +71,8 @@ class LichessClient(
                     .queryParamIfPresent("perfType", criteria.timeCategory?.toLichessPerfType())
                     .queryParamIfPresent("color", criteria.color?.name?.lowercase())
                     .queryParamIfPresent("vs", criteria.vs)
+                    // 기본은 최신부터(dateDesc). 새 게임만 가져오기는 오래된 순으로 이어 받는다
+                    .queryParamIfPresent("sort", "dateAsc".takeIf { criteria.oldestFirst })
                     // 응답 형식: Adapter 내부 고정값
                     .queryParam("moves", true)
                     .queryParam("clocks", true)

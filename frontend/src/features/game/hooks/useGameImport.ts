@@ -59,6 +59,8 @@ export function useGameImport() {
           : null,
       }))
       queryClient.invalidateQueries({ queryKey: gameKeys.lists() })
+      // 성공하면 서버가 쿨다운을 건다 → 상태(남은 초·마지막 게임 시각)를 다시 받는다
+      queryClient.invalidateQueries({ queryKey: gameKeys.importStatuses() })
     })
 
     es.onerror = () => {
@@ -75,6 +77,8 @@ export function useGameImport() {
         }))
       }
       queryClient.invalidateQueries({ queryKey: gameKeys.lists() })
+      // EventSource는 429(쿨다운)를 읽지 못한다 — 상태를 다시 받아 화면이 쿨다운을 보여 주게 한다
+      queryClient.invalidateQueries({ queryKey: gameKeys.importStatuses() })
     }
   }, [queryClient])
 

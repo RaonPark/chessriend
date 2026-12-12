@@ -1,6 +1,7 @@
 package org.raonpark.chessriend.shared.exception
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -27,6 +28,15 @@ class GlobalExceptionHandler {
     fun handleRateLimit(ex: ExternalApiRateLimitException): ResponseEntity<ErrorResponse> {
         log.warn { "External API rate limit: ${ex.message}" }
         return buildResponse(HttpStatus.TOO_MANY_REQUESTS, ex)
+    }
+
+    @ExceptionHandler(TooManyRequestsException::class)
+    fun handleTooManyRequests(ex: TooManyRequestsException): ResponseEntity<ErrorResponse> {
+        log.info { "Request throttled: ${ex.message}" }
+        val response = buildResponse(HttpStatus.TOO_MANY_REQUESTS, ex)
+        return ResponseEntity.status(response.statusCode)
+            .header(HttpHeaders.RETRY_AFTER, ex.retryAfterSeconds.toString())
+            .body(response.body)
     }
 
     @ExceptionHandler(ExternalApiUserNotFoundException::class)

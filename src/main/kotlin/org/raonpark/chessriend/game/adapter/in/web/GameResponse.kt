@@ -387,3 +387,16 @@ data class PagedGameResponse(
     val hasNext: Boolean,
     val hasPrevious: Boolean,
 )
+
+/** 가져오기 상태 — 화면이 가져오기 버튼을 켤지, 어느 시각 이후를 가져올지 알린다 */
+data class ImportStatusResponse(
+    val latestGameAt: Instant?,
+    val cooldownRemainingSeconds: Long,
+) {
+    companion object {
+        fun from(status: ImportStatus) = ImportStatusResponse(
+            latestGameAt = status.latestGameAt,
+            cooldownRemainingSeconds = status.cooldownRemainingSeconds,
+        )
+    }
+}

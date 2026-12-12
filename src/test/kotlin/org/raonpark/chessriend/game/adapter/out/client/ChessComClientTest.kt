@@ -157,6 +157,96 @@ class ChessComClientTest : DescribeSpec({
             games[2].sourceGameId shouldBe "game-old"
         }
 
+        it("기간은 아카이브를 월로 고른 뒤 게임 종료 시각(end_time)으로 한 번 더 거른다") {
+            val baseUrl = mockServer.url("/").toString().trimEnd('/')
+            // 2026-04 한 달 안의 게임 3개 (end_time 오름차순): 5일, 15일, 25일 정오(UTC)
+            val early = sampleGame.replace("chesscom-game-001", "apr-05").replace("1712700000", "1775390400")
+            val middle = sampleGame.replace("chesscom-game-001", "apr-15").replace("1712700000", "1776254400")
+            val late = sampleGame.replace("chesscom-game-001", "apr-25").replace("1712700000", "1777118400")
+
+            mockServer.enqueue(
+                MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body(archivesResponse(baseUrl, "testuser"))
+                    .build()
+            )
+            // since 가 4월이라 2026/03 아카이브는 받지 않는다 → 4월 응답 하나만
+            mockServer.enqueue(
+                MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body("""{"games":[$early, $middle, $late]}""")
+                    .build()
+            )
+
+            val games = client.fetchGames(
+                GameFetchCriteria(
+                    username = "testuser",
+                    since = java.time.Instant.parse("2026-04-10T00:00:00Z"),
+                    until = java.time.Instant.parse("2026-04-20T00:00:00Z"),
+                ),
+            ).toList()
+
+            games.map { it.sourceGameId } shouldBe listOf("apr-15")
+            mockServer.requestCount shouldBe 2
+        }
+
+        it("oldestFirst 면 달도, 달 안의 게임도 오래된 순으로 내보낸다") {
+            val baseUrl = mockServer.url("/").toString().trimEnd('/')
+            val mar = sampleGame.replace("chesscom-game-001", "mar-only").replace("1712700000", "1773000000")
+            val aprEarly = sampleGame.replace("chesscom-game-001", "apr-05").replace("1712700000", "1775390400")
+            val aprLate = sampleGame.replace("chesscom-game-001", "apr-25").replace("1712700000", "1777118400")
+
+            mockServer.enqueue(
+                MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body(archivesResponse(baseUrl, "testuser"))
+                    .build()
+            )
+            // 오래된 달(2026/03)을 먼저 요청한다
+            mockServer.enqueue(
+                MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body("""{"games":[$mar]}""")
+                    .build()
+            )
+            mockServer.enqueue(
+                MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body("""{"games":[$aprEarly, $aprLate]}""")
+                    .build()
+            )
+
+            val games = client.fetchGames(GameFetchCriteria(username = "testuser", oldestFirst = true)).toList()
+
+            games.map { it.sourceGameId } shouldBe listOf("mar-only", "apr-05", "apr-25")
+            mockServer.takeRequest() // archives
+            mockServer.takeRequest().url?.encodedPath shouldBe "/pub/player/testuser/games/2026/03"
+        }
+
+        it("since 와 종료 시각이 같은 게임은 포함한다 (마지막으로 가져온 게임 경계)") {
+            val baseUrl = mockServer.url("/").toString().trimEnd('/')
+            val boundary = sampleGame.replace("chesscom-game-001", "boundary").replace("1712700000", "1776254400")
+
+            mockServer.enqueue(
+                MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body(archivesResponse(baseUrl, "testuser"))
+                    .build()
+            )
+            mockServer.enqueue(
+                MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body("""{"games":[$boundary]}""")
+                    .build()
+            )
+
+            val games = client.fetchGames(
+                GameFetchCriteria(username = "testuser", since = java.time.Instant.ofEpochSecond(1776254400)),
+            ).toList()
+
+            games.map { it.sourceGameId } shouldBe listOf("boundary")
+        }
+
         it("max 제한은 클라이언트에서 적용하지 않고 전체를 emit한다 (서비스 계층 책임)") {
             val baseUrl = mockServer.url("/").toString().trimEnd('/')
             val twoGames = """{"games":[$sampleGame, ${sampleGame.replace("chesscom-game-001", "chesscom-game-002")}]}"""

@@ -172,4 +172,40 @@ describe('useGameImport', () => {
     expect(firstEs.close).toHaveBeenCalled()
     expect(MockEventSource.instances).toHaveLength(2)
   })
+
+  describe('가져오기 상태 다시 받기', () => {
+    function setup() {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      const wrapper = ({ children }: { children: ReactNode }) =>
+        createElement(QueryClientProvider, { client: queryClient }, children)
+      const { result } = renderHook(() => useGameImport(), { wrapper })
+      act(() => {
+        result.current.startImport({ source: 'LICHESS', username: 'testuser' })
+      })
+      return { invalidate, es: MockEventSource.instances[0] }
+    }
+
+    const importStatusKey = { queryKey: ['games', 'importStatus'] }
+
+    it('완료되면 상태를 다시 받는다 (서버가 쿨다운을 건다)', () => {
+      const { invalidate, es } = setup()
+
+      act(() => {
+        es.dispatch('complete')
+      })
+
+      expect(invalidate).toHaveBeenCalledWith(importStatusKey)
+    })
+
+    it('오류로 끝나도 상태를 다시 받는다 (429 쿨다운은 EventSource가 읽지 못한다)', () => {
+      const { invalidate, es } = setup()
+
+      act(() => {
+        es.onerror?.()
+      })
+
+      expect(invalidate).toHaveBeenCalledWith(importStatusKey)
+    })
+  })
 })

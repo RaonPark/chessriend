@@ -23,6 +23,7 @@ import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.reactive.server.WebTestClient
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.time.Instant
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -194,6 +195,35 @@ class GameControllerTest {
         assert(response.totalMoves == 1)
     }
 
+    @Test
+    fun `가져오기 상태를 조회한다 (가져온 게임이 없으면 latestGameAt 은 null)`() {
+        webTestClient.get()
+            .uri("/api/games/import/status?source=LICHESS&username=testuser")
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$.latestGameAt").isEqualTo("2026-12-10T21:30:00Z")
+            .jsonPath("$.cooldownRemainingSeconds").isEqualTo(42)
+
+        webTestClient.get()
+            .uri("/api/games/import/status?source=LICHESS&username=newbie")
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$.latestGameAt").doesNotExist()
+            .jsonPath("$.cooldownRemainingSeconds").isEqualTo(0)
+    }
+
+    @Test
+    fun `가져오기 쿨다운이면 429 와 Retry-After 헤더를 돌려준다`() {
+        webTestClient.get()
+            .uri("/api/games/import?source=LICHESS&username=cooling")
+            .accept(MediaType.TEXT_EVENT_STREAM)
+            .exchange()
+            .expectStatus().isEqualTo(429)
+            .expectHeader().valueEquals("Retry-After", "37")
+    }
+
     @TestConfiguration
     class TestConfig {
 
@@ -219,6 +249,13 @@ class GameControllerTest {
         fun importGameUseCase(): ImportGameUseCase {
             val mock = mockk<ImportGameUseCase>()
             every { mock.importGames(GameSource.LICHESS, any<GameFetchCriteria>()) } returns flowOf(testGame)
+            // 서비스는 구독할 때(flow 안에서) 쿨다운을 판정한다 — 같은 모양으로 흉내
+            every { mock.importGames(GameSource.LICHESS, match { it.username == "cooling" }) } returns
+                kotlinx.coroutines.flow.flow { throw org.raonpark.chessriend.shared.exception.ImportCooldownException("LICHESS", "cooling", 37) }
+            coEvery { mock.getImportStatus(GameSource.LICHESS, "testuser") } returns
+                ImportStatus(latestGameAt = Instant.parse("2026-12-10T21:30:00Z"), cooldownRemaining = 41_200.milliseconds)
+            coEvery { mock.getImportStatus(GameSource.LICHESS, "newbie") } returns
+                ImportStatus(latestGameAt = null, cooldownRemaining = kotlin.time.Duration.ZERO)
             return mock
         }
 

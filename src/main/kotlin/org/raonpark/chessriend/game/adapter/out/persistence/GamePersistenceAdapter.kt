@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.reactive.asFlow
 import kotlinx.coroutines.reactor.awaitSingle
+import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.Field
@@ -70,6 +71,21 @@ class GamePersistenceAdapter(
             .set(GAMES.OPENING_NAME, opening?.name)
             .where(GAMES.ID.eq(id))
         executeUpdate(query)
+    }
+
+    override suspend fun findLatestPlayedAt(source: GameSource, ownerUsername: String): java.time.Instant? {
+        // max() 대신 ORDER BY … LIMIT 1 — 게임이 없으면 행이 없어 null 로 끝난다 (max 는 null 한 행을 돌려준다)
+        val query = dsl.select(GAMES.PLAYED_AT)
+            .from(GAMES)
+            .where(GAMES.SOURCE.eq(source.name))
+            .and(DSL.lower(GAMES.OWNER_USERNAME).eq(ownerUsername.lowercase()))
+            .orderBy(GAMES.PLAYED_AT.desc())
+            .limit(1)
+
+        return bindQuery(query)
+            .map { row, _ -> requireNotNull(row.get("played_at", java.time.Instant::class.java)) }
+            .one()
+            .awaitSingleOrNull()
     }
 
     override suspend fun updateAnnotations(id: Long, annotations: GameAnnotation) {
