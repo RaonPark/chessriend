@@ -8,7 +8,7 @@
 
 | 파일 | 구현 UseCase | 핵심 동작 |
 | --- | --- | --- |
-| `ImportGameService.kt` | `ImportGameUseCase` | 소스에 맞는 `ChessGameClient` 선택 → `Flow<Game>` 중복 제거(`existsBySourceGameId`) + `max` 제한 → 오프닝 판정(`OpeningClassifier`) → 저장. Flow 취소가 상류 WebClient까지 전파 |
+| `ImportGameService.kt` | `ImportGameUseCase` | `DistributedLock`으로 동일 `(source, username)` 동시 임포트 차단(`ImportAlreadyInProgressException` 409) → `ChessGameClient` 스트림 → 중복 제거(`existsBySourceGameId`) + `max` 제한 → 오프닝 판정(`OpeningClassifier`) → 저장. Flow 취소가 상류 WebClient까지 전파 |
 | `CreateGameFromPgnService.kt` | `CreateGameFromPgnUseCase` | PGN 문자열 → `ChessRules.parsePgn` → `TimeControl.fromPgnTag`(TimeControl·Event 태그) → 오프닝 판정(`OpeningClassifier`, 표에 없으면 PGN 태그) → `Game` 생성·저장. 복수 게임/`SetUp`·FEN 태그는 거절 |
 | `GetGameService.kt` | `GetGameUseCase` | 조회(없으면 `GameNotFoundException`)·삭제·일괄/전체 삭제·검색 조건 페이지 조회(`GameSearchCriteria`, `PagedResult`)·오프닝 패밀리 → 변화 게임 수(`OpeningFamilyCount.groupOf`)·주석/애칭·메모 업데이트 |
 | `RunGameAnalysisService.kt` | `RunGameAnalysisUseCase` | **분석 오케스트레이션**(아래) |
@@ -31,6 +31,7 @@
 3. `ChessRules.analyzeMove`로 희생 컨텍스트 계산 → `GameAnalyzer`/`MoveClassifier`로 수별 분류
 4. `GameAnalysisRepository.save` 후 `AnalysisProgress.Completed(analysis)` emit
 5. 긴 루프에서 `ensureActive()`로 취소 신호를 확인(취소 시 즉시 중단)
+6. **Single-flight 합치기**: 같은 `gameId`에 동시 분석 요청이 들어오면 진행 중인 분석 스트림을 공유해 중복 엔진 실행을 막고, 마지막 구독자가 연결을 끊을 때만 엔진 작업을 취소한다
 
 ## 주요 흐름 — `GeneratePuzzlesService` (전술 퍼즐)
 

@@ -28,6 +28,7 @@
 | `analysis/MoveClassifier.kt` | **object(순수 함수)**. 기대 승률(Win%) 손실 기반 Blunder/Mistake/Inaccuracy 분류 + Brilliant(희생) 판정. lichess 승률 계수·Brilliant 임계값(승률 손실 < 2.0%p, 수 직후 둔 쪽 승률 ≥ 25%, 희생 = 순손실 ≥ 2, 또는 더 싼 기물에게 잡히며 순손실 ≥ 1 — `isSacrifice`). `evalAfterMoveToCp`: 수 직후 `mate 0`(부호 없음)은 방금 둔 쪽이 메이트시킨 것으로 해석 |
 | `analysis/GameAnalysisSummary.kt` | 분석 → 백·흑별 분류 개수 + 평균 cp loss(±1000cp 제한). 게임 목록의 "분석됨" 요약 |
 | `analysis/AnalysisProgress.kt` | `sealed interface`: `Progress(current, total)` / `Completed(analysis)`. SSE 스트림 이벤트 |
+| `analysis/PositionEvalKey.kt` | 포지션 평가 캐시 키 — FEN 앞 4필드(기물배치·차례·캐슬링·앙파상) 정규화 + `depth` + `multiPv` |
 | `puzzle/Puzzle.kt` | 전술 퍼즐 — 상대 실수(mistake/blunder) 직후 내 차례 포지션 + 정답 UCI 라인(항상 내 수로 끝, 홀수 길이) + 실전 수·찾음 여부 + `themes`. 게임에 종속(DB CASCADE) |
 | `puzzle/PuzzleRules.kt` | **object(순수 함수)**. 리체스 퍼즐 생성기(lichess-puzzler `generator.py`)를 옮긴 퍼즐 생성 규칙. 후보 = 상대 mistake/blunder 직후. `startKind`: 이미 기물로 앞서 있거나 이미 +3 넘게 이기던 장면 제외, 15수 안 메이트면 메이트 퍼즐, 상대 수로 승률 +30%p 초과·+2 이상이면 우세 퍼즐(+4 미만은 기물로 뒤진 장면만). `isValidAttack`: 1·2순위 Win% 차 > 35%p, 1수 메이트는 메이트 아닌 최선수 ≤ 80%. `keepsAdvantage`(+2)·`keepsMate`(15수)·`finishAdvantageLine`(상대 수·강제 수로 끝나면 잘라내고 1수짜리 버림)·`repeatedPositions`/`isRepetition`(반복 장면 제외). 추크츠방 판정(널 무브 시 상대 승률 +15%p, 상대 합법 수 ≤ 15일 때만 확인) |
 | `puzzle/PuzzleKind.kt` | 퍼즐 찾는 방식 enum: `MATE`(메이트까지, 내 차례마다 유일수) / `ADVANTAGE`(유일수인 동안 이어 감) |

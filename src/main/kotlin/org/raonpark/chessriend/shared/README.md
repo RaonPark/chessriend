@@ -15,6 +15,11 @@
 | `exception/Exceptions.kt` | 커스텀 예외 계층 정의 |
 | `exception/ErrorResponse.kt` | 에러 응답 DTO(`status`, `error`, `message`, `timestamp`) |
 | `exception/GlobalExceptionHandler.kt` | `@RestControllerAdvice` — 예외 → HTTP 상태 + `ErrorResponse` 매핑 |
+| `resilience/InfraStoreProperties.kt` | `@ConfigurationProperties("chessriend.infra")` — `store=local\|redis` 전환, 로컬/Redis 캐시 TTL·크기 설정 |
+| `resilience/RateLimiter.kt` (+ `LocalRateLimiter`, `RedisRateLimiter`) | 키 기반 Rate Limiter 추상화 (로컬: Caffeine 고정 윈도우 / 프로덕션: Reactive Redis Lua 스크립트 원자 처리, 장애 시 fail-open) |
+| `resilience/DistributedLock.kt` (+ `LocalDistributedLock`, `RedisDistributedLock`) | 토큰 검증 기반 락 추상화 (로컬: 인메모리 `ConcurrentHashMap` / 프로덕션: Redis `SET NX PX` + Lua 토큰 비교 해제) |
+| `resilience/CircuitBreaker.kt` | 코루틴 친화적 3-상태(`CLOSED`/`OPEN`/`HALF_OPEN`) 서킷 브레이커 (`CancellationException` 비집계) |
+| `resilience/ResilienceConfig.kt` | `InfraStoreProperties` 활성화 및 `Clock` 빈 등록 |
 
 ## 예외 처리 (전역)
 
@@ -24,13 +29,13 @@
 | --- | --- | --- |
 | `NotFoundException`(↳ `GameNotFoundException`, `GameAnalysisNotFoundException`, `FolderNotFoundException`, `PuzzleNotFoundException`, `PatchNoteNotFoundException`) | 404 | debug |
 | `IllegalArgumentException` | 400 | debug |
-| `ConflictException`(↳ `DuplicateFolderNameException`) | 409 | warn |
+| `ConflictException`(↳ `DuplicateFolderNameException`, `ImportAlreadyInProgressException`) | 409 | warn |
 | `ExternalApiRateLimitException` | 429 | warn |
 | `ExternalApiUserNotFoundException` | 404 | — |
-| `ExternalApiException` | 502 | error |
+| `ExternalApiException`(↳ `ExternalApiCircuitOpenException`) | 502 | error |
 | `UnsupportedGameSourceException` | 400 | — |
 | `EngineTimeoutException` | 504 | warn |
-| `EngineUnavailableException` | 503 | error |
+| `EngineException`(↳ `EngineUnavailableException`, `EngineBusyException`) | 503 | error |
 | `Exception`(catch-all) | 500 | error |
 
 > 위 표의 HTTP/로그 레벨은 `Exceptions.kt`·`GlobalExceptionHandler.kt`를 변경하면 함께 갱신할 것.

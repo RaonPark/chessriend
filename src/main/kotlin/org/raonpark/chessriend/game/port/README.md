@@ -38,6 +38,8 @@
 | `PuzzleAttemptRepository` | `recordFirst(attempt): Boolean` — 이미 기록이 있으면 무시(false) | `persistence/PuzzlePersistenceAdapter` |
 | `PuzzleThemeTagger` | `tag(fenBeforeLastMove, lastMove, solution): Set<PuzzleTheme>`, `zugzwangProbes(fen, solution): List<ZugzwangProbe>` | `chess/ChesslibPuzzleThemeTagger` |
 | `ChessEngine` | `evaluate(fen, depth): PositionEval`, `evaluateAmong(fen, depth, moves): PositionEval`(UCI `searchmoves`) (`suspend`) | `engine/StockfishEngineAdapter` |
+| `PositionEvalCache` | `get(key: PositionEvalKey): PositionEval?`, `put(key, eval)` (`suspend`) | `cache/LocalPositionEvalCacheAdapter` (`local`), `cache/RedisPositionEvalCacheAdapter` (`redis`) |
+| `PositionEvalRepository` | `findByKey(key)`, `upsert(key, eval)` (`suspend`) — 로컬 L2 영속 캐시 | `persistence/PositionEvalCachePersistenceAdapter` |
 | `OpeningBook` | `lookup(fen): Opening?` — 포지션(FEN 앞 3필드: 배치·차례·캐슬링)에 이름 붙은 오프닝, 없으면 null | `chess/LichessOpeningBook` |
 
 ## 주요 흐름

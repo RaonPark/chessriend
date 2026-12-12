@@ -10,6 +10,7 @@
 |------|------|
 | Backend | Kotlin 2.3.20, Spring Boot 4.0.5 (Java 25), WebFlux + Coroutines |
 | Database | PostgreSQL 17, R2DBC(논블로킹) + jOOQ(타입세이프 SQL) + Flyway(마이그레이션) |
+| Cache / Resilience | Caffeine(L1) + PostgreSQL(L2) / Reactive Redis(`chessriend.infra.store=local\|redis`), Outbound Rate Limiter·Circuit Breaker·Engine Bulkhead |
 | Frontend | React 19, TypeScript 6, Vite 8, Tailwind CSS v4, 글꼴 Pretendard |
 | Chess | chesslib(백엔드 PGN 파싱·FEN 재구성·희생 판정), chess.js + react-chessboard(프론트), Stockfish(UCI / WASM) |
 | State | React Query(서버 상태), Zustand(보드 상태, 설정 — 설정은 localStorage 저장) |
@@ -41,9 +42,10 @@ src/main/kotlin/org/raonpark/chessriend/
 │   └── adapter/
 │       ├── in/web/        # REST Controller (suspend / Flow SSE)
 │       └── out/
-│           ├── persistence/  # R2DBC + jOOQ 영속성 (게임·분석·폴더·퍼즐)
-│           ├── client/       # Lichess / Chess.com API 클라이언트
-│           ├── engine/       # Stockfish UCI 프로세스 풀
+│           ├── persistence/  # R2DBC + jOOQ 영속성 (게임·분석·폴더·퍼즐·포지션 캐시)
+│           ├── cache/        # 포지션 평가 캐시 (Local: Caffeine+PostgreSQL / Prod: Reactive Redis)
+│           ├── client/       # Lichess / Chess.com API 클라이언트 (Rate Limit·Retry·CircuitBreaker)
+│           ├── engine/       # Stockfish UCI 프로세스 풀 (Bulkhead·stop 재사용)
 │           └── chess/        # chesslib 어댑터(PGN 파싱·FEN 재구성·퍼즐 테마 판정)·리체스 오프닝 표 → README (adapter/)
 ├── patchnote/             # 앱 안 패치 노트 — DB 없이 docs/patch-notes 마크다운을 읽는다 → README
 │   ├── domain/            # PatchNote, PatchVersion(버전 비교·종류 MAJOR/MINOR/PATCH)
@@ -52,7 +54,7 @@ src/main/kotlin/org/raonpark/chessriend/
 │   └── adapter/
 │       ├── in/web/        # PatchNoteController
 │       └── out/markdown/  # classpath 마크다운 읽기 + front matter 파싱
-└── shared/                # config, exception, id(Snowflake), domain(PagedResult)  → README
+└── shared/                # config, exception, id(Snowflake), domain(PagedResult), resilience(RateLimiter·DistributedLock·CircuitBreaker) → README
 ```
 
 설계 배경은 [`docs/architecture.md`](../docs/architecture.md) 참고.
@@ -107,6 +109,7 @@ databaseClient.sql(sql).bind(index, value)...
 | V8 | `games.nickname`, `games.memo` (게임 애칭·메모) |
 | V9 | `puzzles` (내 게임에서 만든 전술 퍼즐, 게임을 지우면 함께 지워짐) |
 | V10 | `puzzle_attempts` (방문자별 퍼즐 결과) |
+| V11 | `position_eval_cache` (Stockfish 포지션 FEN 평가 영속 캐시, 로컬 L2) |
 
 이미 병합된 마이그레이션은 수정하지 않는다(훅 `flyway-guard.sh`가 차단). 변경이 필요하면 새 버전을 추가한다.
 

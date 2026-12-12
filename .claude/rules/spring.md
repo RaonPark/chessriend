@@ -46,10 +46,10 @@ fun getGame(id: Long): ResponseEntity<GameDetailResponse>
 | `NotFoundException` (↳ `GameNotFoundException`, `GameAnalysisNotFoundException`, `FolderNotFoundException`, `PuzzleNotFoundException`, `PatchNoteNotFoundException`) | 404 |
 | `ExternalApiUserNotFoundException` | 404 |
 | `IllegalArgumentException` (`require()` 실패 포함 — 예: `VisitorId.parse`, `PatchVersion.parse`), `UnsupportedGameSourceException` | 400 |
-| `ConflictException` (↳ `DuplicateFolderNameException`) | 409 |
+| `ConflictException` (↳ `DuplicateFolderNameException`, `ImportAlreadyInProgressException`) | 409 |
 | `ExternalApiRateLimitException` | 429 |
-| `ExternalApiException` | 502 |
-| `EngineException` (↳ `EngineUnavailableException`) | 503 |
+| `ExternalApiException` (↳ `ExternalApiCircuitOpenException`) | 502 |
+| `EngineException` (↳ `EngineUnavailableException`, `EngineBusyException`) | 503 |
 | `EngineTimeoutException` | 504 |
 | `Exception` (catch-all) | 500 |
 
