@@ -1,7 +1,7 @@
 import { useEffect, useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useBoardStore, selectCurrentArrows } from '../stores/boardStore'
-import { useSettingsStore } from '@/features/settings/stores/settingsStore'
+import { useSettingsStore } from '@/features/settings'
 import { useStockfish, type EvalResult } from '../hooks/useStockfish'
 import { useBatchAnalysis } from '../hooks/useBatchAnalysis'
 import { gameKeys } from '../api/queryKeys'
@@ -11,11 +11,13 @@ import { BoardControls } from './BoardControls'
 import { EvalBar } from './EvalBar'
 import { AnalysisProgress } from './AnalysisProgress'
 import { CommentPanel } from './CommentPanel'
+import { PuzzleLineSaveButton } from './PuzzleLineSaveButton'
 import { PlayerBar } from './PlayerBar'
 import { GameInfoPanel } from './GameInfoPanel'
 import { summarizeAnalysis } from '../utils/analysisStats'
 import { getPlayerBadge } from '../utils/outcome'
 import { clockAt, sideToMove } from '../utils/clock'
+import { playUciLine } from '../utils/lineParam'
 import type { GameDetailResponse } from '../types/game'
 import { ANALYSIS_DEPTH } from '../constants'
 
@@ -23,6 +25,8 @@ interface GameViewerProps {
   game: GameDetailResponse
   /** 처음 보여줄 수 (0-based ply, 그 수를 둔 직후). 없으면 시작 포지션 */
   initialMoveIndex?: number
+  /** initialMoveIndex 장면에서 변형선으로 넣을 UCI 수순 — 퍼즐 → 경기 보러 가기 (실전에서 놓친 정답) */
+  initialLine?: string[]
   onSaveAnnotations?: () => void
   isSaving?: boolean
   onDelete: () => void
@@ -38,7 +42,7 @@ const RIGHT_TABS: { id: RightTab; label: string }[] = [
 
 type AnalysisSaveMessage = { kind: 'success' | 'error'; text: string }
 
-export function GameViewer({ game, initialMoveIndex, onSaveAnnotations, isSaving, onDelete, isDeleting }: GameViewerProps) {
+export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotations, isSaving, onDelete, isDeleting }: GameViewerProps) {
   const { id: gameId, moves, annotations, ownerUsername } = game
   const blackName = game.black.name
   const [tab, setTab] = useState<RightTab>('moves')
@@ -54,6 +58,12 @@ export function GameViewer({ game, initialMoveIndex, onSaveAnnotations, isSaving
   const setAnalysis = useBoardStore((s) => s.setAnalysis)
   const hasArrows = useBoardStore((s) => selectCurrentArrows(s).length > 0)
   const clearCurrentArrows = useBoardStore((s) => s.clearCurrentArrows)
+  const openLine = useBoardStore((s) => s.openLine)
+  const saveCurrentVariation = useBoardStore((s) => s.saveCurrentVariation)
+  const variationMoves = useBoardStore((s) => s.variationMoves)
+  const variationStartIndex = useBoardStore((s) => s.variationStartIndex)
+  const activeVariationIndex = useBoardStore((s) => s.activeVariationIndex)
+  const lineStartFen = useBoardStore((s) => (initialMoveIndex != null ? s.mainlineFens[initialMoveIndex + 1] : undefined))
   const showBestMoveArrow = useSettingsStore((s) => s.showBestMoveArrow)
 
   // owner가 흑 플레이어일 때만 흑 시점. owner가 없거나(PGN 등) 백이면 백 시점 고정.
@@ -112,6 +122,30 @@ export function GameViewer({ game, initialMoveIndex, onSaveAnnotations, isSaving
       loadAnnotations(annotations)
     }
   }, [annotations, loadAnnotations, annotationsDirty])
+
+  // 퍼즐 → 경기 보러 가기: 실전에서 놓친 정답 수순을 변형선으로 연다.
+  // 저장된 변형선을 찾아야 해서 위 두 effect(기보·메모 로드) 뒤에 둔다. 기보를 다시 불러오면 변형선이 지워지므로 함께 다시 연다
+  useEffect(() => {
+    if (initialMoveIndex == null || !initialLine?.length) return
+    openLine(initialMoveIndex, initialLine)
+  }, [moves, initialMoveIndex, initialLine, openLine])
+
+  // 넣어 둔 정답 수순이 아직 저장 전 변형선으로 남아 있는 동안 저장 버튼을 둔다 (저장하거나 변형선을 나가면 사라짐)
+  const puzzleLineSans = useMemo(
+    () => (lineStartFen && initialLine ? playUciLine(lineStartFen, initialLine).sans : []),
+    [lineStartFen, initialLine],
+  )
+  const showLineSave =
+    puzzleLineSans.length > 0 &&
+    isInVariation &&
+    activeVariationIndex < 0 &&
+    variationStartIndex === initialMoveIndex &&
+    puzzleLineSans.every((san, i) => variationMoves[i] === san)
+
+  function handleSaveLine() {
+    saveCurrentVariation()
+    onSaveAnnotations?.()
+  }
 
   // FEN이 바뀔 때마다 평가 요청 — 단, 캐시된 메인라인 포지션이면 건너뜀.
   // 저장된 분석에는 최선수가 없으므로 최선수 화살표가 켜져 있으면 캐시 포지션도 라이브로 돌린다.
@@ -234,6 +268,8 @@ export function GameViewer({ game, initialMoveIndex, onSaveAnnotations, isSaving
             )}
           </div>
         </div>
+
+        {showLineSave && <PuzzleLineSaveButton onSave={handleSaveLine} isSaving={Boolean(isSaving)} />}
 
         {/* 분석 저장 결과 인라인 배너 */}
         {analysisSaveMessage && (

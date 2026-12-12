@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MoveList } from '../MoveList'
@@ -117,5 +117,39 @@ describe('MoveList — 수마다 쓴 시간', () => {
     expect(screen.getByRole('button', { name: /^e4/ })).toHaveTextContent('1.0s')
     expect(screen.getByRole('button', { name: /^e5/ })).toHaveTextContent('12s')
     expect(screen.getByRole('button', { name: /^Nf3/ })).toHaveTextContent(/^Nf3$/)
+  })
+})
+
+describe('MoveList — 현재 수가 보이도록 스크롤', () => {
+  beforeEach(() => {
+    useBoardStore.getState().loadMoves(MOVES)
+    useBoardStore.getState().loadAnnotations({ moveComments: {}, variations: [], analysis: ANALYSIS })
+  })
+
+  it('변형선의 갈라진 자리(첫 수 앞)에 있으면 변형선 상자가 보이게 스크롤한다 (퍼즐 → 경기 보러 가기)', () => {
+    const scrolled: Element[] = []
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this)
+    })
+    useBoardStore.getState().openLine(1, ['f1c4'])
+
+    render(<MoveList />)
+
+    expect(scrolled.at(-1)).toBe(screen.getByTestId('current-variation'))
+    spy.mockRestore()
+  })
+
+  it('분석이 없어 변형선 상자가 없으면 갈라진 수 칸으로 스크롤한다', () => {
+    useBoardStore.getState().loadAnnotations({ moveComments: {}, variations: [] })
+    const scrolled: Element[] = []
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this)
+    })
+    useBoardStore.getState().openLine(1, ['f1c4'])
+
+    render(<MoveList />)
+
+    expect(scrolled.at(-1)).toHaveTextContent(/^e5/)
+    spy.mockRestore()
   })
 })

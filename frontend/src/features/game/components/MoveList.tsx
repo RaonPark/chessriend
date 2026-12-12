@@ -28,6 +28,7 @@ export function MoveList() {
   const analysis = useBoardStore((s) => s.analysis)
   const interestingMoves = useBoardStore((s) => s.interestingMoves)
   const activeRef = useRef<HTMLButtonElement>(null)
+  const currentVariationRef = useRef<HTMLDivElement>(null)
 
   // 변형선 우클릭 메뉴
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null)
@@ -38,8 +39,11 @@ export function MoveList() {
   }
 
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [currentIndex, variationIndex])
+    // 변형선의 갈라진 자리(첫 수 앞)면 변형선 상자가 보이게 — 상자는 분석이 있을 때만 있어, 없으면 갈라진 수 칸
+    const atBranchPoint = isInVariation && variationIndex < 0
+    const target = atBranchPoint ? (currentVariationRef.current ?? activeRef.current) : activeRef.current
+    target?.scrollIntoView({ block: 'nearest' })
+  }, [currentIndex, variationIndex, isInVariation])
 
   // mainline 수를 쌍으로 그룹핑
   const pairs: { number: number; white?: { san: string; index: number }; black?: { san: string; index: number } }[] = []
@@ -101,6 +105,7 @@ export function MoveList() {
                     move={pair.white}
                     isActive={!isInVariation && pair.white?.index === currentIndex}
                     isBranchPoint={isInVariation && pair.white?.index === variationStartIndex}
+                    isAtBranchPoint={variationIndex < 0}
                     hasComment={pair.white != null && String(pair.white.index) in moveComments}
                     classification={pair.white ? classificationByMove[pair.white.index] : undefined}
                     isInteresting={pair.white != null && interestingMoves.includes(pair.white.index)}
@@ -112,6 +117,7 @@ export function MoveList() {
                     move={pair.black}
                     isActive={!isInVariation && pair.black?.index === currentIndex}
                     isBranchPoint={isInVariation && pair.black?.index === variationStartIndex}
+                    isAtBranchPoint={variationIndex < 0}
                     hasComment={pair.black != null && String(pair.black.index) in moveComments}
                     classification={pair.black ? classificationByMove[pair.black.index] : undefined}
                     isInteresting={pair.black != null && interestingMoves.includes(pair.black.index)}
@@ -144,6 +150,7 @@ export function MoveList() {
                 {/* 현재 분석 중인 변형선 (인라인) — 분석 완료 후에만 표시 */}
                 {analysis && pairIdx === variationAfterPairIndex && isInVariation && variationMoves.length > 0 && (
                   <div
+                    ref={currentVariationRef}
                     data-testid="current-variation"
                     onContextMenu={(e) =>
                       openMenu(e, [{ label: '변형선 삭제', onSelect: deleteCurrentVariation, danger: true }])
@@ -225,10 +232,12 @@ function InterestingSymbol() {
   )
 }
 
-function MoveCell({ move, isActive, isBranchPoint, hasComment, classification, isInteresting, timeSpentMs, goToMove, activeRef }: {
+function MoveCell({ move, isActive, isBranchPoint, isAtBranchPoint, hasComment, classification, isInteresting, timeSpentMs, goToMove, activeRef }: {
   move?: { san: string; index: number }
   isActive: boolean
   isBranchPoint: boolean
+  /** 변형선 안에서 첫 수 앞(갈라진 장면)에 있는지 — 그때는 갈라진 수 칸이 보이도록 스크롤한다 */
+  isAtBranchPoint: boolean
   hasComment: boolean
   classification?: MoveClassification
   isInteresting: boolean
@@ -245,7 +254,7 @@ function MoveCell({ move, isActive, isBranchPoint, hasComment, classification, i
 
   return (
     <button
-      ref={isActive ? activeRef : undefined}
+      ref={isActive || (isBranchPoint && isAtBranchPoint) ? activeRef : undefined}
       onClick={() => goToMove(move.index)}
       className={`flex items-center gap-1 px-2 py-1 text-left text-sm transition ${classificationBg} ${
         isActive

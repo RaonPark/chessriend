@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { buildMoveHintStyles, getLegalTargets } from '@/features/game/utils/moveHints'
+import type { BoardArrow } from '@/features/game'
 import type { SquarePair } from '../utils/puzzleSession'
 import { CheckIcon, CrossIcon } from './PuzzleIcons'
 
@@ -23,6 +24,8 @@ interface PuzzleBoardProps {
   hintSquare: string | null
   /** 방금 둔 수의 정답/오답 표시 */
   marker?: SquareMarker | null
+  /** 보드 위 화살표 (분석 보드의 엔진 최선수) */
+  arrows?: BoardArrow[]
   onMove: (from: string, to: string, promotion?: string) => void
 }
 
@@ -30,12 +33,13 @@ interface PuzzleBoardProps {
 const LAST_MOVE_STYLE: CSSProperties = { backgroundColor: 'rgba(245, 158, 11, 0.35)' }
 const WRONG_MOVE_STYLE: CSSProperties = { backgroundColor: 'rgba(239, 68, 68, 0.5)' }
 const HINT_STYLE: CSSProperties = { boxShadow: 'inset 0 0 0 4px rgba(16, 185, 129, 0.85)' }
+const NO_ARROWS: BoardArrow[] = []
 
 /**
  * 퍼즐 보드 — 클릭(기물 선택 → 칸 클릭)과 드래그로 둔다. 프로모션은 퀸으로 자동 승격
  * (정답이 다른 기물로 승격해도 출발·도착 칸이 같으면 정답 처리).
  */
-export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove, hintSquare, marker = null, onMove }: PuzzleBoardProps) {
+export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove, hintSquare, marker = null, arrows = NO_ARROWS, onMove }: PuzzleBoardProps) {
   // 선택은 선택 당시 FEN과 묶어서 보관 → 포지션이 바뀌면 자동 해제
   const [selection, setSelection] = useState<{ fen: string; square: string } | null>(null)
   const selectedSquare = interactive && selection?.fen === fen ? selection.square : null
@@ -92,6 +96,7 @@ export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove
           boardOrientation: orientation,
           allowDragging: interactive,
           allowDrawingArrows: false,
+          arrows,
           boardStyle: {
             borderRadius: '8px',
             boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',

@@ -85,3 +85,57 @@ export function CrossIcon(props: IconProps) {
     </Icon>
   )
 }
+
+/** 분석 — 평가 그래프 */
+export function AnalysisIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 3v18h18" />
+      <polyline points="7 14 11 10 14 13 20 7" />
+    </Icon>
+  )
+}
+
+/** 경기 보러 가기 — 체스판 */
+export function BoardIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+    </Icon>
+  )
+}
+
+export function FirstIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <polyline points="11 17 6 12 11 7" />
+      <polyline points="18 17 13 12 18 7" />
+    </Icon>
+  )
+}
+
+export function PrevIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <polyline points="15 18 9 12 15 6" />
+    </Icon>
+  )
+}
+
+export function ForwardIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <polyline points="9 18 15 12 9 6" />
+    </Icon>
+  )
+}
+
+export function LastIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <polyline points="13 17 18 12 13 7" />
+      <polyline points="6 17 11 12 6 7" />
+    </Icon>
+  )
+}
