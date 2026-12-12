@@ -12,4 +12,10 @@ import org.raonpark.chessriend.game.domain.analysis.PositionEval
  */
 interface ChessEngine {
     suspend fun evaluate(fen: String, depth: Int): PositionEval
+
+    /**
+     * [moves](UCI) 중에서만 고른 평가 — UCI `searchmoves`. 1·2순위도 이 안에서 정한다.
+     * 퍼즐에서 1수 메이트가 여러 개일 때 메이트가 아닌 최선수를 찾는 데 쓴다.
+     */
+    suspend fun evaluateAmong(fen: String, depth: Int, moves: List<String>): PositionEval
 }

@@ -42,6 +42,31 @@ class RealEngineAnalysisTest : DescribeSpec({
         )
     }
 
+    describe("evaluateAmong (searchmoves)") {
+        it("정해 준 수 중에서만 고른다 — 백랭크 메이트를 빼면 메이트가 아닌 최선수").config(enabled = enabled) {
+            val props = ChessEngineProperties(path = enginePath, depth = 12, threads = 1, poolSize = 1)
+            val pool = StockfishEnginePool(props)
+            val engine = StockfishEngineAdapter(pool, props)
+            val rules = ChesslibAdapter()
+            val backRank = "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"
+
+            try {
+                runBlocking {
+                    val all = engine.evaluate(backRank, props.depth)
+                    all.bestMove shouldBe "a1a8"
+                    all.best.mate shouldBe 1
+
+                    val others = rules.nonMatingMoves(backRank)
+                    val restricted = engine.evaluateAmong(backRank, props.depth, others)
+                    (restricted.bestMove in others) shouldBe true
+                    (restricted.best.mate == 1) shouldBe false
+                }
+            } finally {
+                pool.destroy()
+            }
+        }
+    }
+
     describe("실제 엔진 전체 분석") {
         it("11.Bxf7+(index 20)가 depth 18 에서 brilliant").config(enabled = enabled) {
             val props = ChessEngineProperties(path = enginePath, depth = 18, threads = 1, poolSize = 4)

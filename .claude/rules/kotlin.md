@@ -69,18 +69,18 @@ log.info("Imported {} games", count)  // placeholder style
 ## Constants
 
 - 상수는 **그 값을 소유한 클래스 옆에** 둔다. `*Constants` 객체로 모으지 않는다 — Why: 값이 쓰이는 로직과 떨어지면 바꿀 때 영향 범위를 놓친다
-  - 도메인 규칙의 임곗값 → 그 규칙의 `object` (`MoveClassifier.BRILLIANT_WIN_TOLERANCE`, `PuzzleRules.MAX_PLAYER_MOVES`)
+  - 도메인 규칙의 임곗값 → 그 규칙의 `object` (`MoveClassifier.BRILLIANT_WIN_TOLERANCE`, `PuzzleRules.MIN_UNIQUE_GAP`)
   - 엔티티 제약 → 엔티티의 `companion object` (`Folder.MAX_NAME_LENGTH`, `GameNote.MAX_MEMO_LENGTH`)
   - 한 클래스 안에서만 쓰면 `private const val` (`TimeControl.ONE_DAY_SECONDS`)
   - HTTP 헤더 이름 등 웹 관련 값 → 어댑터 (`PuzzleController.VISITOR_HEADER`). `domain/`에 두면 헥사고날 위반
 - 다른 클래스의 값이 필요하면 복사하지 말고 참조한다
 
 ```kotlin
-// ✅ 참조 (game/domain/puzzle/PuzzleRules.kt)
-const val MIN_UNIQUE_GAP = MoveClassifier.ONLY_MIN_WIN_GAP
+// ✅ 참조 (game/adapter/out/chess/ChesslibAdapter.kt — 기물 점수는 MoveClassifier 것을 쓴다)
+java.lang.Long.bitCount(board.getBitboard(Piece.make(side, type))) * MoveClassifier.pieceValue(type.toKind())
 
 // ❌ 같은 값을 다른 곳에 다시 적기
-const val MIN_UNIQUE_GAP = 20.0
+val values = mapOf(PieceType.PAWN to 1, PieceType.KNIGHT to 3, PieceType.BISHOP to 3, PieceType.ROOK to 5, PieceType.QUEEN to 9)
 ```
 
 - 프론트에도 같은 값·enum이 있으면 `be-fe-sync.md`

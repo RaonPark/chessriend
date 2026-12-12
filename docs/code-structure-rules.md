@@ -101,12 +101,12 @@ import org.raonpark.chessriend.jooq.tables.references.GAMES   // 생성 코드�
 
 | 상수 종류 | 둘 곳 | 실제 예 |
 |---|---|---|
-| 도메인 규칙의 임곗값 | 그 규칙을 가진 `object` | `MoveClassifier.BRILLIANT_WIN_TOLERANCE`, `PuzzleRules.MAX_PLAYER_MOVES` |
+| 도메인 규칙의 임곗값 | 그 규칙을 가진 `object` | `MoveClassifier.BRILLIANT_WIN_TOLERANCE`, `PuzzleRules.MIN_UNIQUE_GAP` |
 | 엔티티 제약 | 엔티티의 `companion object` | `Folder.MAX_NAME_LENGTH`, `GameNote.MAX_MEMO_LENGTH` |
 | 한 클래스 안에서만 쓰는 값 | `private const val` | `MoveClassifier.MATE_SCORE`, `TimeControl.ONE_DAY_SECONDS` |
 | HTTP 헤더 이름 등 웹 관련 값 | 어댑터 (`domain/`에 두면 헥사고날 위반) | `PuzzleController.VISITOR_HEADER` |
 
-- 다른 클래스의 값이 필요하면 복사하지 말고 참조한다. 예: `PuzzleRules.MIN_UNIQUE_GAP = MoveClassifier.ONLY_MIN_WIN_GAP`
+- 다른 클래스의 값이 필요하면 복사하지 말고 참조한다. 예: `ChesslibAdapter`의 기물 점수는 `MoveClassifier.pieceValue`를 쓴다
 - 근거: 지금 백엔드 `const val` 19개는 8개 파일에 있고 모두 소유 클래스 옆에 있다. 백엔드 안에서 겹치는 상수는 없다. 한곳에 모으면 값이 쓰이는 로직과 떨어지기만 한다.
 
 **백↔프론트 동기화 값: 실제로 겹치는 값은 여기 있다.** 한쪽을 바꾸면 다른 쪽도 같이 바꾼다.

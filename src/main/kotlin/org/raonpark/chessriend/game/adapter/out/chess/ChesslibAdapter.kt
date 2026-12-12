@@ -1,8 +1,10 @@
 package org.raonpark.chessriend.game.adapter.out.chess
 
 import com.github.bhlangonijr.chesslib.Board
+import com.github.bhlangonijr.chesslib.CastleRight
 import com.github.bhlangonijr.chesslib.Piece
 import com.github.bhlangonijr.chesslib.PieceType
+import com.github.bhlangonijr.chesslib.Side
 import com.github.bhlangonijr.chesslib.Square
 import com.github.bhlangonijr.chesslib.game.GameResult as ChesslibGameResult
 import com.github.bhlangonijr.chesslib.move.Move as ChesslibMove
@@ -219,6 +221,67 @@ class ChesslibAdapter : ChessRules {
         }
     }
 
+    override fun materialDiff(fen: String, color: Color): Int {
+        return try {
+            val board = Board().apply { loadFromFen(fen) }
+            val side = if (color == Color.WHITE) Side.WHITE else Side.BLACK
+            material(board, side) - material(board, side.flip())
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            log.debug(e) { "FEN 해석 실패: fen=$fen" }
+            0
+        }
+    }
+
+    override fun hasMaximumCastlingRights(fen: String): Boolean {
+        return try {
+            val board = Board().apply { loadFromFen(fen) }
+            Side.entries.all { side -> board.getCastleRight(side) == maximumCastleRight(board, side) }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            log.debug(e) { "FEN 해석 실패: fen=$fen" }
+            false
+        }
+    }
+
+    override fun nonMatingMoves(fen: String): List<String> {
+        return try {
+            val board = Board().apply { loadFromFen(fen) }
+            board.legalMoves().filter { move ->
+                board.doMove(move)
+                val mated = board.isMated
+                board.undoMove()
+                !mated
+            }.map { it.toString().lowercase() }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            log.debug(e) { "FEN 해석 실패: fen=$fen" }
+            emptyList()
+        }
+    }
+
+    /** [side] 의 기물 점수 (킹 제외) */
+    private fun material(board: Board, side: Side): Int =
+        MATERIAL_TYPES.sumOf { type ->
+            java.lang.Long.bitCount(board.getBitboard(Piece.make(side, type))) * MoveClassifier.pieceValue(type.toKind())
+        }
+
+    /** 킹과 룩이 제자리에 있는 만큼의 캐슬링 권한 (리체스 `maximum_castling_rights`) */
+    private fun maximumCastleRight(board: Board, side: Side): CastleRight {
+        val (kingSquare, kingSideRook, queenSideRook) =
+            if (side == Side.WHITE) Triple(Square.E1, Square.H1, Square.A1) else Triple(Square.E8, Square.H8, Square.A8)
+        if (board.getPiece(kingSquare) != Piece.make(side, PieceType.KING)) return CastleRight.NONE
+        val rook = Piece.make(side, PieceType.ROOK)
+        val kingSide = board.getPiece(kingSideRook) == rook
+        val queenSide = board.getPiece(queenSideRook) == rook
+        return when {
+            kingSide && queenSide -> CastleRight.KING_AND_QUEEN_SIDE
+            kingSide -> CastleRight.KING_SIDE
+            queenSide -> CastleRight.QUEEN_SIDE
+            else -> CastleRight.NONE
+        }
+    }
+
     /**
      * 정적 교환 평가: 차례인 쪽이 [square]의 기물을 합법 수로 잡기 시작해, 양쪽이 가장 싼 기물로 잡고 되잡을 때
      * 차례인 쪽이 얻는 가치 (중간에 멈출 수 있으므로 0 이상). [board]는 수를 두고 되돌려 원상태로 남긴다.
@@ -252,5 +315,9 @@ class ChesslibAdapter : ChessRules {
         PieceType.QUEEN -> PieceKind.QUEEN
         PieceType.KING -> PieceKind.KING
         PieceType.NONE -> error("unexpected NONE piece type on attacker square")
+    }
+
+    private companion object {
+        val MATERIAL_TYPES = listOf(PieceType.PAWN, PieceType.KNIGHT, PieceType.BISHOP, PieceType.ROOK, PieceType.QUEEN)
     }
 }
