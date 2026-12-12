@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
+import { CurrentVersionLink, PatchNoteNewBadge } from '@/features/patchnote'
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog'
 import { useThemeSync } from '@/features/settings/hooks/useThemeSync'
 
@@ -7,6 +8,7 @@ const NAV_ITEMS = [
   { to: '/games', label: '내 게임' },
   { to: '/puzzles', label: '퍼즐' },
   { to: '/import', label: '가져오기' },
+  { to: '/patch-notes', label: '패치 노트' },
 ]
 
 export function Layout() {
@@ -29,13 +31,14 @@ export function Layout() {
               <Link
                 key={to}
                 to={to}
-                className={`text-sm font-medium transition ${
+                className={`inline-flex items-center gap-1 text-sm font-medium transition ${
                   location.pathname.startsWith(to)
                     ? 'text-amber-200'
                     : 'text-amber-400 hover:text-amber-100'
                 }`}
               >
                 {label}
+                {to === '/patch-notes' && <PatchNoteNewBadge />}
               </Link>
             ))}
             <button
@@ -58,7 +61,7 @@ export function Layout() {
 
       {/* Footer */}
       <footer className="border-t border-amber-200 py-6 text-center text-xs text-amber-700 dark:border-gray-700 dark:text-gray-500">
-        Chessriend &mdash; 내 게임이니까 더 애정을 가질 수 있게
+        Chessriend <CurrentVersionLink /> &mdash; 내 게임이니까 더 애정을 가질 수 있게
       </footer>
     </div>
   )

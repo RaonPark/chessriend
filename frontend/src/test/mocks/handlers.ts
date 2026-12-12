@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { createGameResponse, createPagedResponse } from './fixtures'
+import { createGameResponse, createPagedResponse, samplePatchNotes } from './fixtures'
 
 const sampleGames = [
   createGameResponse({ id: '100', white: { name: 'testuser', rating: 1500 }, black: { name: 'magnus', rating: 2800 }, result: '0-1' }),
@@ -36,5 +36,18 @@ export const handlers = [
 
   http.delete('/api/games/:id', () => {
     return new HttpResponse(null, { status: 204 })
+  }),
+
+  // 상단 메뉴 N 표시·꼬리말 버전 때문에 Layout 을 그리는 모든 테스트가 목록을 부른다
+  http.get('/api/patch-notes', () => HttpResponse.json(samplePatchNotes)),
+  http.get('/api/patch-notes/:version', ({ params }) => {
+    const note = samplePatchNotes.find((n) => n.version === params.version)
+    if (!note) {
+      return HttpResponse.json(
+        { status: 404, error: 'Not Found', message: 'Patch note not found', timestamp: new Date().toISOString() },
+        { status: 404 },
+      )
+    }
+    return HttpResponse.json({ ...note, content: `## ⚖️ 주요 변경 사항\n\n- ${note.title} 본문` })
   }),
 ]
