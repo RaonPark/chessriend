@@ -12,8 +12,15 @@ import org.raonpark.chessriend.game.domain.*
 import org.raonpark.chessriend.game.port.out.ChessGameClient
 import org.raonpark.chessriend.game.port.out.GameFetchCriteria
 import org.raonpark.chessriend.game.port.out.GameRepository
+import org.raonpark.chessriend.shared.exception.ExternalApiException
 import org.raonpark.chessriend.shared.exception.ImportAlreadyInProgressException
+import org.raonpark.chessriend.shared.exception.ImportCooldownException
+import org.raonpark.chessriend.shared.exception.UnsupportedGameSourceException
+import org.raonpark.chessriend.shared.resilience.LocalCooldown
 import org.raonpark.chessriend.shared.resilience.LocalDistributedLock
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.take
+import kotlin.time.Duration
 import java.time.Instant
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -29,7 +36,19 @@ class ImportGameServiceTest : DescribeSpec({
         io.mockk.every { classify(any<Game>()) } answers { firstArg() }
     }
     val distributedLock = LocalDistributedLock()
-    val service = ImportGameService(listOf(lichessClient), gameRepository, openingClassifier, distributedLock)
+    val importProperties = ImportProperties(cooldownSeconds = 60)
+    // 성공한 가져오기는 쿨다운을 건다 → 테스트끼리 막지 않도록 테스트마다 새 쿨다운·서비스
+    var cooldown = LocalCooldown()
+    var service = ImportGameService(listOf(lichessClient), gameRepository, openingClassifier, distributedLock, cooldown, importProperties)
+
+    beforeEach {
+        // 응답 설정은 두고 호출 기록만 지운다 — verify(exactly = …) 가 앞 테스트의 호출을 세지 않도록
+        io.mockk.clearMocks(lichessClient, gameRepository, answers = false)
+        cooldown = LocalCooldown()
+        service = ImportGameService(listOf(lichessClient), gameRepository, openingClassifier, distributedLock, cooldown, importProperties)
+        // 기본: 이 닉네임으로 저장한 게임이 없다 → 기간 없이 가져와도 since 가 비어 있다
+        coEvery { gameRepository.findLatestPlayedAt(any(), any()) } returns null
+    }
 
     val criteria = GameFetchCriteria(username = "testuser")
 
@@ -170,6 +189,158 @@ class ImportGameServiceTest : DescribeSpec({
                     distributedLock.unlock("import:LICHESS:lockeduser", existingToken)
                 }
             }
+        }
+    }
+
+    describe("새 게임만 가져오기") {
+        val latest = Instant.parse("2026-12-10T12:30:00Z")
+        var saved2 = false
+
+        it("기간을 고르지 않으면 마지막으로 저장한 게임 다음부터 오래된 순으로 이어 받는다") {
+            val since = criteria.copy(since = latest, oldestFirst = true)
+            coEvery { gameRepository.findLatestPlayedAt(GameSource.LICHESS, "testuser") } returns latest
+            io.mockk.every { lichessClient.fetchGames(since) } returns flowOf()
+
+            service.importGames(GameSource.LICHESS, criteria).toList()
+
+            io.mockk.verify(exactly = 1) { lichessClient.fetchGames(since) }
+        }
+
+        it("새 게임이 max 보다 많으면 오래된 N판만 받고, 다음 가져오기는 그 뒤부터 이어 받는다 (사이가 비지 않는다)") {
+            // 마지막 저장 게임 뒤로 새 게임 3판(오래된 순으로 내려온다), max=2
+            val g1 = createGame("next-1").copy(playedAt = Instant.parse("2026-12-11T01:00:00Z"))
+            val g2 = createGame("next-2").copy(playedAt = Instant.parse("2026-12-11T02:00:00Z"))
+            val g3 = createGame("next-3").copy(playedAt = Instant.parse("2026-12-11T03:00:00Z"))
+            val first = GameFetchCriteria(username = "gapuser", max = 2, since = latest, oldestFirst = true)
+            val second = first.copy(since = g2.playedAt)
+            coEvery { gameRepository.findLatestPlayedAt(GameSource.LICHESS, "gapuser") } returnsMany listOf(latest, g2.playedAt)
+            io.mockk.every { lichessClient.fetchGames(first) } returns flowOf(g1, g2, g3)
+            io.mockk.every { lichessClient.fetchGames(second) } returns flowOf(g2, g3)
+            coEvery { gameRepository.existsBySourceGameId(any()) } answers { firstArg<String>() == "next-2" && saved2 }
+            coEvery { gameRepository.save(any()) } answers {
+                val g = firstArg<Game>()
+                if (g.sourceGameId == "next-2") saved2 = true
+                g.copy(id = 1L)
+            }
+
+            val firstRun = service.importGames(GameSource.LICHESS, GameFetchCriteria(username = "gapuser", max = 2)).toList()
+            cooldown = LocalCooldown() // 쿨다운은 따로 검증 — 이 테스트에서는 바로 다시 가져온다
+            service = ImportGameService(listOf(lichessClient), gameRepository, openingClassifier, distributedLock, cooldown, importProperties)
+            val secondRun = service.importGames(GameSource.LICHESS, GameFetchCriteria(username = "gapuser", max = 2)).toList()
+
+            firstRun.map { it.sourceGameId } shouldBe listOf("next-1", "next-2")
+            secondRun.map { it.sourceGameId } shouldBe listOf("next-3")
+        }
+
+        it("저장한 게임이 없으면 since 없이 가져온다") {
+            io.mockk.every { lichessClient.fetchGames(criteria) } returns flowOf()
+
+            service.importGames(GameSource.LICHESS, criteria).toList()
+
+            io.mockk.verify(exactly = 1) { lichessClient.fetchGames(criteria) }
+        }
+
+        it("기간을 고르면(시작이든 끝이든) 마지막 게임 시각을 쓰지 않는다") {
+            val older = criteria.copy(since = Instant.parse("2024-01-01T00:00:00Z"))
+            val untilOnly = GameFetchCriteria(username = "untiluser", until = Instant.parse("2024-12-31T23:59:59Z"))
+            coEvery { gameRepository.findLatestPlayedAt(any(), any()) } returns latest
+            io.mockk.every { lichessClient.fetchGames(older) } returns flowOf()
+            io.mockk.every { lichessClient.fetchGames(untilOnly) } returns flowOf()
+
+            service.importGames(GameSource.LICHESS, older).toList()
+            service.importGames(GameSource.LICHESS, untilOnly).toList()
+
+            io.mockk.verify(exactly = 1) { lichessClient.fetchGames(older) }
+            io.mockk.verify(exactly = 1) { lichessClient.fetchGames(untilOnly) }
+        }
+    }
+
+    describe("가져오기 쿨다운") {
+        it("성공한 뒤에는 같은 플랫폼·닉네임(대소문자 무시)을 60초 동안 막는다 — 새 게임이 없어도") {
+            io.mockk.every { lichessClient.fetchGames(any()) } returns flowOf()
+            service.importGames(GameSource.LICHESS, criteria).toList()
+
+            val ex = shouldThrow<ImportCooldownException> {
+                service.importGames(GameSource.LICHESS, GameFetchCriteria(username = "TestUser")).toList()
+            }
+            ex.retryAfterSeconds shouldBe 60L
+            io.mockk.verify(exactly = 1) { lichessClient.fetchGames(any()) }
+        }
+
+        it("기간을 골라 가져와도 쿨다운을 적용한다") {
+            io.mockk.every { lichessClient.fetchGames(any()) } returns flowOf()
+            service.importGames(GameSource.LICHESS, criteria).toList()
+
+            shouldThrow<ImportCooldownException> {
+                service.importGames(GameSource.LICHESS, criteria.copy(since = Instant.parse("2020-01-01T00:00:00Z"))).toList()
+            }
+        }
+
+        it("다른 닉네임은 막지 않는다") {
+            io.mockk.every { lichessClient.fetchGames(any()) } returns flowOf()
+            service.importGames(GameSource.LICHESS, criteria).toList()
+
+            service.importGames(GameSource.LICHESS, GameFetchCriteria(username = "otheruser")).toList()
+
+            io.mockk.verify(exactly = 2) { lichessClient.fetchGames(any()) }
+        }
+
+        it("외부 API 오류로 실패하면 쿨다운을 걸지 않는다 — 바로 다시 시도할 수 있다") {
+            io.mockk.every { lichessClient.fetchGames(any()) } returns flow { throw ExternalApiException("lichess down") }
+            shouldThrow<ExternalApiException> { service.importGames(GameSource.LICHESS, criteria).toList() }
+
+            cooldown.remaining("import:LICHESS:testuser") shouldBe Duration.ZERO
+        }
+
+        it("도중에 중단하면(구독 취소) 쿨다운을 걸지 않는다") {
+            val g1 = createGame("cancel-1")
+            val g2 = createGame("cancel-2")
+            io.mockk.every { lichessClient.fetchGames(any()) } returns flowOf(g1, g2)
+            coEvery { gameRepository.existsBySourceGameId(any()) } returns false
+            coEvery { gameRepository.save(any()) } answers { firstArg<Game>().copy(id = 1L) }
+
+            service.importGames(GameSource.LICHESS, criteria).take(1).toList()
+
+            cooldown.remaining("import:LICHESS:testuser") shouldBe Duration.ZERO
+        }
+
+        it("쿨다운으로 거절해도 락은 풀린다") {
+            io.mockk.every { lichessClient.fetchGames(any()) } returns flowOf()
+            service.importGames(GameSource.LICHESS, criteria).toList()
+            shouldThrow<ImportCooldownException> { service.importGames(GameSource.LICHESS, criteria).toList() }
+
+            val token = distributedLock.tryLock("import:LICHESS:testuser", 1.minutes)
+            (token != null) shouldBe true
+            distributedLock.unlock("import:LICHESS:testuser", requireNotNull(token))
+        }
+    }
+
+    describe("getImportStatus") {
+        it("마지막 게임 시각과 남은 쿨다운(초, 올림)을 돌려준다") {
+            val latest = Instant.parse("2026-12-10T12:30:00Z")
+            coEvery { gameRepository.findLatestPlayedAt(GameSource.LICHESS, "testuser") } returns latest
+
+            val before = service.getImportStatus(GameSource.LICHESS, "testuser")
+            before.latestGameAt shouldBe latest
+            before.cooldownRemainingSeconds shouldBe 0L
+
+            io.mockk.every { lichessClient.fetchGames(any()) } returns flowOf()
+            service.importGames(GameSource.LICHESS, criteria).toList()
+
+            val after = service.getImportStatus(GameSource.LICHESS, "TESTUSER")
+            after.cooldownRemainingSeconds shouldBe 60L
+        }
+
+        it("가져온 게임이 없으면 latestGameAt 은 null") {
+            service.getImportStatus(GameSource.LICHESS, "newbie").latestGameAt shouldBe null
+        }
+
+        it("온라인 가져오기가 없는 소스(PGN)는 UnsupportedGameSourceException") {
+            shouldThrow<UnsupportedGameSourceException> { service.getImportStatus(GameSource.PGN, "testuser") }
+        }
+
+        it("빈 닉네임은 IllegalArgumentException") {
+            shouldThrow<IllegalArgumentException> { service.getImportStatus(GameSource.LICHESS, " ") }
         }
     }
 })

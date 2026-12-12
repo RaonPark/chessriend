@@ -5,8 +5,10 @@ import org.raonpark.chessriend.game.domain.Game
 import org.raonpark.chessriend.game.domain.GameAnnotation
 import org.raonpark.chessriend.game.domain.GameNote
 import org.raonpark.chessriend.game.domain.GameSearchCriteria
+import org.raonpark.chessriend.game.domain.GameSource
 import org.raonpark.chessriend.game.domain.Opening
 import org.raonpark.chessriend.game.domain.OpeningCount
+import java.time.Instant
 
 interface GameRepository {
     suspend fun save(game: Game): Game
@@ -23,4 +25,6 @@ interface GameRepository {
     suspend fun updateNote(id: Long, note: GameNote)
     /** 오프닝만 바꾼다 (표 재판정 결과 반영) */
     suspend fun updateOpening(id: Long, opening: Opening?)
+    /** 이 플랫폼·닉네임(대소문자 무시)으로 저장한 게임 중 가장 최근 `playedAt`. 없으면 null */
+    suspend fun findLatestPlayedAt(source: GameSource, ownerUsername: String): Instant?
 }

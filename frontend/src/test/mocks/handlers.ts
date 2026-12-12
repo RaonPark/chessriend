@@ -12,6 +12,11 @@ export const handlers = [
     return HttpResponse.json(createPagedResponse(sampleGames, { totalElements: 3 }))
   }),
 
+  // 가져오기 상태 — 기본: 가져온 게임 없음, 쿨다운 없음
+  http.get('/api/games/import/status', () =>
+    HttpResponse.json({ latestGameAt: null, cooldownRemainingSeconds: 0 }),
+  ),
+
   // :id보다 먼저 — "openings"가 게임 ID로 잡히지 않게
   http.get('/api/games/openings', () => HttpResponse.json([])),
   http.get('/api/folders', () => HttpResponse.json([])),

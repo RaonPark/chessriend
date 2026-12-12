@@ -4,6 +4,7 @@ import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
 import { Dropdown } from '@/shared/components/Dropdown'
 import { useConfirm } from '@/shared/hooks/useConfirm'
 import { useGameImport } from '../hooks/useGameImport'
+import { useImportStatus } from '../hooks/useImportStatus'
 import { GameListItem } from './GameListItem'
 import { PgnImportForm } from './PgnImportForm'
 import type { GameSource } from '../types/game'
@@ -34,6 +35,16 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => ({
   label: `${i + 1}월`,
 }))
 
+function formatDateTime(iso: string) {
+  return new Date(iso).toLocaleString('ko-KR', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 const MAX_OPTIONS = [
   { value: 10, label: '최근 10경기' },
   { value: 50, label: '최근 50경기' },
@@ -53,6 +64,9 @@ export function ImportPage() {
   const [showDateFilter, setShowDateFilter] = useState(false)
 
   const { isImporting, importedGames, error, startImport, cancelImport } = useGameImport()
+  const { latestGameAt, cooldownSeconds } = useImportStatus(source, username)
+  // 기간 없이 가져오면 서버가 마지막 게임 다음부터 오래된 순으로 이어 받는다
+  const continuesFromLatest = latestGameAt != null && !sinceYear && !untilYear
   const { confirm, dialogProps } = useConfirm()
 
   const platform = PLATFORMS.find((p) => p.value === source)!
@@ -71,7 +85,7 @@ export function ImportPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!username.trim()) return
+    if (!username.trim() || cooldownSeconds > 0) return
 
     const sinceDate = buildDate(sinceYear, sinceMonth, false)
     const untilDate = buildDate(untilYear, untilMonth, true)
@@ -169,6 +183,11 @@ export function ImportPage() {
           <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
             {platform.help}
           </p>
+          {latestGameAt && (
+            <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+              기간을 고르지 않으면 {formatDateTime(latestGameAt)} 이후 게임만 가져옵니다.
+            </p>
+          )}
         </div>
 
         {/* 최대 게임 수 */}
@@ -192,7 +211,9 @@ export function ImportPage() {
             ))}
           </div>
           <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-            최신 경기부터 가져옵니다. 이미 가져온 경기는 자동으로 건너뜁니다.
+            {continuesFromLatest
+              ? '마지막으로 가져온 게임 다음부터 순서대로 가져옵니다. 더 남아 있으면 다시 가져올 때 이어서 받습니다.'
+              : '최신 경기부터 가져옵니다. 이미 가져온 경기는 자동으로 건너뜁니다.'}
           </p>
         </div>
 
@@ -267,11 +288,11 @@ export function ImportPage() {
         </div>
 
         {/* 버튼 */}
-        <div className="flex gap-3">
+        <div className="flex items-center gap-3">
           {!isImporting ? (
             <button
               type="submit"
-              disabled={!username.trim()}
+              disabled={!username.trim() || cooldownSeconds > 0}
               className="rounded-lg bg-amber-800 px-6 py-2.5 text-sm font-medium text-amber-50 hover:bg-amber-900 disabled:opacity-40 dark:bg-amber-700 dark:hover:bg-amber-600"
             >
               가져오기 시작
@@ -284,6 +305,11 @@ export function ImportPage() {
             >
               중단
             </button>
+          )}
+          {!isImporting && cooldownSeconds > 0 && (
+            <p className="text-sm text-gray-500 dark:text-gray-400" role="status">
+              {cooldownSeconds}초 뒤에 다시 가져올 수 있습니다.
+            </p>
           )}
         </div>
       </form>

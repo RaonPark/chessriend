@@ -123,6 +123,25 @@ class LichessClientTest : DescribeSpec({
             query.contains("moves=true") shouldBe true
             query.contains("clocks=true") shouldBe true
             query.contains("opening=true") shouldBe true
+            // 기본은 리체스 기본 정렬(최신부터) — sort 를 보내지 않는다
+            query.contains("sort=") shouldBe false
+        }
+
+        it("oldestFirst 면 sort=dateAsc 로 오래된 게임부터 받는다") {
+            mockServer.enqueue(
+                MockResponse.Builder()
+                    .addHeader("Content-Type", "application/x-ndjson")
+                    .body("\n")
+                    .build()
+            )
+
+            client.fetchGames(
+                GameFetchCriteria(username = "magnus", since = java.time.Instant.ofEpochMilli(1_700_000_000_000), oldestFirst = true),
+            ).toList()
+
+            val query = mockServer.takeRequest().url?.query ?: ""
+            query.contains("sort=dateAsc") shouldBe true
+            query.contains("since=1700000000000") shouldBe true
         }
 
         it("토큰이 설정되면 Authorization 헤더를 포함한다") {

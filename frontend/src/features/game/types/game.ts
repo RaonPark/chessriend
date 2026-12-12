@@ -223,6 +223,14 @@ export interface ImportParams {
   rated?: boolean
 }
 
+/** 가져오기 상태 (`GET /api/games/import/status`, 백엔드 `ImportStatusResponse`) */
+export interface ImportStatus {
+  /** 이 플랫폼·닉네임으로 마지막으로 가져온 게임 시각(ISO). 기간 없이 가져오면 이 시각 이후만 가져온다 */
+  latestGameAt: string | null
+  /** 다시 가져올 수 있을 때까지 남은 초. 0이면 바로 가져올 수 있다 */
+  cooldownRemainingSeconds: number
+}
+
 /** PGN 문자열로 게임 생성 요청. */
 export interface CreateGameFromPgnRequest {
   pgn: string

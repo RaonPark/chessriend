@@ -46,14 +46,17 @@ class ChessComClient(
 
     override fun fetchGames(criteria: GameFetchCriteria): Flow<Game> = flow {
         // chess.com PubAPI는 archives/games 모두 오래된 순으로 반환하므로
-        // 양쪽 경계에서 newest-first로 정렬한 뒤 순차 emit.
+        // 양쪽 경계에서 newest-first로 정렬한 뒤 순차 emit (oldestFirst 면 받은 순서 그대로).
         // max는 서비스 계층이 중복 제거 후 take()로 적용 (Flow 취소 → 상류 fetch 중단).
         val archiveUrls = fetchArchiveUrls(criteria.username)
-        val monthsNewestFirst = filterArchivesByDate(archiveUrls, criteria.since, criteria.until).reversed()
-        log.debug { "chess.com archives resolved: username=${criteria.username} months=${monthsNewestFirst.size}" }
+        val monthsAsc = filterArchivesByDate(archiveUrls, criteria.since, criteria.until)
+        val months = if (criteria.oldestFirst) monthsAsc else monthsAsc.reversed()
+        log.debug { "chess.com archives resolved: username=${criteria.username} months=${months.size} oldestFirst=${criteria.oldestFirst}" }
 
-        for (url in monthsNewestFirst) {
-            for (gameNode in fetchMonthlyGames(url)) {
+        for (url in months) {
+            val newestFirst = fetchMonthlyGames(url)
+            val games = if (criteria.oldestFirst) newestFirst.asReversed() else newestFirst
+            for (gameNode in games) {
                 if (!matchesCriteria(gameNode, criteria)) continue
                 emit(parseGame(gameNode))
             }
@@ -144,6 +147,13 @@ class ChessComClient(
         // 체스 규칙만 (chess960 등 제외)
         val rules = gameNode["rules"]?.textValue()
         if (rules != "chess") return false
+
+        // 아카이브는 월 단위로만 고르므로 같은 달의 범위 밖 게임은 여기서 거른다 (리체스는 API가 시각으로 거른다)
+        val endTime = gameNode["end_time"]?.longValue()?.let(Instant::ofEpochSecond)
+        if (endTime != null) {
+            if (criteria.since != null && endTime < criteria.since) return false
+            if (criteria.until != null && endTime > criteria.until) return false
+        }
 
         if (criteria.timeCategory != null) {
             val timeClass = gameNode["time_class"]?.textValue()

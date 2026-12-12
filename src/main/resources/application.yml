@@ -32,6 +32,9 @@ chessriend:
       expire-after-access-minutes: ${CHESSRIEND_LOCAL_CACHE_EXPIRE_MIN:120}
     redis-cache:
       eval-ttl-hours: ${CHESSRIEND_REDIS_EVAL_TTL_HOURS:168}
+  import:
+    # 같은 플랫폼·닉네임 가져오기가 성공한 뒤 다시 가져올 수 있을 때까지 (외부 API Rate Limit 보호)
+    cooldown-seconds: ${CHESSRIEND_IMPORT_COOLDOWN_SEC:60}
 
 lichess:
   api:

@@ -42,6 +42,22 @@ class ExternalApiRateLimitException(
 )
 
 /**
+ * 우리 서버가 요청을 잠시 막을 때 (HTTP 429 + `Retry-After` 헤더).
+ * 외부 API가 준 429([ExternalApiRateLimitException])와 달리, 다시 시도할 수 있을 때까지의 초를 항상 안다.
+ */
+open class TooManyRequestsException(message: String, val retryAfterSeconds: Long) :
+    RuntimeException(message)
+
+/**
+ * 같은 플랫폼·닉네임 가져오기가 성공한 지 쿨다운 시간이 지나지 않음 (HTTP 429)
+ */
+class ImportCooldownException(source: String, username: String, retryAfterSeconds: Long) :
+    TooManyRequestsException(
+        "Game import for $source:$username is cooling down. Retry after ${retryAfterSeconds}s",
+        retryAfterSeconds,
+    )
+
+/**
  * 외부 API 서킷 브레이커가 열려 호출이 차단됨 (HTTP 502)
  */
 class ExternalApiCircuitOpenException(source: String) :

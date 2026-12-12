@@ -62,14 +62,18 @@ game/
 GET /api/games/import?source=LICHESS&username=magnus
 
 1. [GameController]       ← SSE (text/event-stream) 연결
-2. [ImportGameService]    → ChessGameClient.fetchGames(criteria)
+2. [ImportGameService]    → 락 → 쿨다운 확인(429) → 기간이 없으면 since = 마지막 저장 게임 시각 + 오래된 순
+                          → ChessGameClient.fetchGames(criteria)
 3. [LichessClient]        → lichess NDJSON API 호출 (application/x-ndjson)
 4.                        ← 게임 1개씩 스트리밍 수신
 5. [ImportGameService]    → existsBySourceGameId() 중복 체크
 6.                        → save() DB 저장
 7. [GameController]       → GameResponse 변환, SSE로 클라이언트에 전달
 8.                        (4~7 반복, 게임마다 실시간 전달)
+9. [ImportGameService]    → 성공하면 같은 (플랫폼, 닉네임)에 60초 쿨다운 → 락 해제
 ```
+
+화면은 `EventSource`라 429를 읽지 못한다. 그래서 `GET /api/games/import/status`(마지막 게임 시각·남은 쿨다운)를 먼저 조회해 버튼을 끈다.
 
 ### 흐름 예시: "분석 후 전술 퍼즐 생성" (백그라운드)
 
@@ -180,7 +184,8 @@ curl -N "http://localhost:8081/api/games/import?source=LICHESS&username=magnus&m
   └── 소스별 3-상태 CircuitBreaker (404는 장애 비집계)
 
 [ImportGameService]
-  └── DistributedLock (local: 인메모리 / redis: SET NX PX + Lua 토큰 검증 해제)으로 동일 대상 중복 임포트 차단
+  ├── DistributedLock (local: 인메모리 / redis: SET NX PX + Lua 토큰 검증 해제)으로 동일 대상 중복 임포트 차단
+  └── Cooldown (local: Caffeine / redis: SET PX + PTTL, fail-open) — 성공한 가져오기 뒤 60초 같은 대상 차단
 ```
 
 - **모니터링 스택 분리**: `docker-compose.yml`에서 Prometheus·Loki·Tempo·Grafana는 `profiles: ["monitoring"]`, Redis는 `profiles: ["redis"]`로 분리해 평소 로컬 개발은 PostgreSQL만 가볍게 띄운다. Spring도 `monitoring` 프로파일일 때만 Loki 푸시와 OTLP 트레이싱을 켠다.

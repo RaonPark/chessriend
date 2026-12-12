@@ -14,6 +14,7 @@
 | `MoveClock.kt` | `MoveClock(remaining, spent?)` + `PgnClocks.parseMainline(pgn)`: 원본 PGN의 본선 `[%clk h:mm:ss(.f)]`를 수 순서대로 읽음(변형선·NAG·결과 토큰 무시). `Game.moveClocks()`가 쓴 시간 = 직전 내 시계(첫 수는 초기 시간) − 남은 시계 + 증가 시간으로 계산, 시계 개수 ≠ 수 개수면 모두 null |
 | `Player.kt` | `Player`(이름·레이팅) + `Players`(백/흑 쌍, `byColor()`) |
 | `Color.kt` | enum `WHITE`/`BLACK` + `opposite()` |
+| `ImportStatus.kt` | 한 (플랫폼, 닉네임)의 가져오기 상태: `latestGameAt?`(기간 없이 가져올 때의 시작 시각), `cooldownRemaining`. `cooldownRemainingSeconds`는 초로 **올려** 센다(0.2초 남아도 1초) |
 | `GameResult.kt` | enum `WHITE_WIN`/`BLACK_WIN`/`DRAW` + PGN 결과 문자열 변환 |
 | `TimeControl.kt` | `TimeControl`(초기시간·증분·카테고리, `fromString()`, PGN 태그 해석 `fromPgnTag(raw, event)`) + enum `TimeCategory`(ULTRABULLET…CORRESPONDENCE(일일 체스), OTHER(기타)) + `TimeCategory.infer`(기본+40×증분으로 분류) |
 | `Opening.kt` | ECO 코드 + 이름(리체스 표 이름 "패밀리: 변화, 하위 변화"). `family`(`:` 앞), `variation`(`:` 뒤 첫 `,`까지, 없으면 null = 기본형) |

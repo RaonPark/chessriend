@@ -219,6 +219,28 @@ class GamePersistenceAdapterTest {
     }
 
     @Nested
+    inner class FindLatestPlayedAt {
+        @Test
+        fun `플랫폼·닉네임(대소문자 무시)으로 가장 최근 대국 시각을 찾는다`() = runTest {
+            // 컨테이너 DB를 공유하므로 이 테스트만의 닉네임
+            val owner = "Latest-${java.util.UUID.randomUUID().toString().take(6)}"
+            val older = Instant.parse("2026-12-01T10:00:00Z")
+            val newer = Instant.parse("2026-12-10T21:30:00Z")
+            adapter.save(createGame("latest-a-$owner").copy(ownerUsername = owner, playedAt = older))
+            adapter.save(createGame("latest-b-$owner").copy(ownerUsername = owner, playedAt = newer))
+
+            assertEquals(newer, adapter.findLatestPlayedAt(GameSource.LICHESS, owner.uppercase()))
+            // 플랫폼별로 본다 (chess.com 게임을 저장하면 "chess.com 0개"를 전제하는 다른 테스트가 깨지므로 조회만)
+            assertNull(adapter.findLatestPlayedAt(GameSource.CHESS_COM, owner))
+        }
+
+        @Test
+        fun `가져온 게임이 없으면 null`() = runTest {
+            assertNull(adapter.findLatestPlayedAt(GameSource.LICHESS, "nobody-${java.util.UUID.randomUUID()}"))
+        }
+    }
+
+    @Nested
     inner class SearchCriteria {
         // 소유자 alice 기준 게임 4개. DB를 다른 테스트와 공유하므로 테스트마다 고유 접두어로 만들고 그 게임만 비교
         private var prefix = ""

@@ -12,6 +12,7 @@ import org.springframework.data.redis.core.ReactiveValueOperations
 import org.springframework.data.redis.core.script.RedisScript
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class RedisResilienceTest : DescribeSpec({
@@ -72,6 +73,36 @@ class RedisResilienceTest : DescribeSpec({
 
             val lock = RedisDistributedLock(template)
             lock.tryLock("busy", 10.seconds).shouldBeNull()
+        }
+    }
+
+    describe("RedisCooldown") {
+        it("시작하면 SET … PX 로 TTL 을 건다") {
+            val template = mockk<ReactiveStringRedisTemplate>()
+            val ops = mockk<ReactiveValueOperations<String, String>>()
+            every { template.opsForValue() } returns ops
+            every { ops.set("chessriend:cooldown:import:LICHESS:a", "1", java.time.Duration.ofSeconds(60)) } returns Mono.just(true)
+
+            RedisCooldown(template).start("import:LICHESS:a", 60.seconds)
+
+            verify(exactly = 1) { ops.set("chessriend:cooldown:import:LICHESS:a", "1", java.time.Duration.ofSeconds(60)) }
+        }
+
+        it("남은 시간은 PTTL — 키가 없으면(빈 응답) 0") {
+            val template = mockk<ReactiveStringRedisTemplate>()
+            every { template.getExpire("chessriend:cooldown:import:LICHESS:a") } returns Mono.just(java.time.Duration.ofMillis(42_300))
+            every { template.getExpire("chessriend:cooldown:import:LICHESS:none") } returns Mono.empty()
+
+            val cooldown = RedisCooldown(template)
+            cooldown.remaining("import:LICHESS:a") shouldBe 42_300.milliseconds
+            cooldown.remaining("import:LICHESS:none") shouldBe kotlin.time.Duration.ZERO
+        }
+
+        it("Redis 장애 시 fail-open 으로 쿨다운이 없는 것으로 본다") {
+            val template = mockk<ReactiveStringRedisTemplate>()
+            every { template.getExpire(any()) } returns Mono.error(RuntimeException("redis connection refused"))
+
+            RedisCooldown(template).remaining("import:LICHESS:a") shouldBe kotlin.time.Duration.ZERO
         }
     }
 })
