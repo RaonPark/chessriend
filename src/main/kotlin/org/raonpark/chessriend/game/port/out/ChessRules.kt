@@ -1,5 +1,6 @@
 package org.raonpark.chessriend.game.port.out
 
+import org.raonpark.chessriend.game.domain.Color
 import org.raonpark.chessriend.game.domain.ParsedPgn
 import org.raonpark.chessriend.game.domain.analysis.MoveContext
 
@@ -35,4 +36,16 @@ interface ChessRules {
 
     /** 차례인 쪽이 둘 수 있는 합법 수가 없는지(체크메이트·스테일메이트). 해석 실패 시 true(더 진행하지 않음). */
     fun isGameOver(fen: String): Boolean
+
+    /** [color] 의 기물 점수 − 상대 기물 점수 (폰 1·나이트 3·비숍 3·룩 5·퀸 9, 킹 제외). 해석 실패 시 0. */
+    fun materialDiff(fen: String, color: Color): Int
+
+    /**
+     * 킹과 룩이 제자리에 있는 만큼 캐슬링 권한이 모두 남아 있는지(리체스 `maximum_castling_rights`).
+     * 아니면 보드만 봐서는 캐슬링할 수 있을 것 같은데 실제로는 못 하는 장면이다. 해석 실패 시 false.
+     */
+    fun hasMaximumCastlingRights(fen: String): Boolean
+
+    /** 둬도 체크메이트가 되지 않는 합법 수(UCI 소문자). 해석 실패 시 빈 목록. */
+    fun nonMatingMoves(fen: String): List<String>
 }
