@@ -71,7 +71,7 @@ StockfishEngineAdapter → StockfishEnginePool → UciStockfishProcess × N → 
 | 파일 | 내용 |
 | --- | --- |
 | `ChessEngineProperties.kt` | `@ConfigurationProperties("chess.engine")` — path/depth/threads/hashMb/poolSize/timeout |
-| `StockfishEngineAdapter.kt` | `ChessEngine` 구현 — 풀에서 프로세스 빌려 `evaluate` |
+| `StockfishEngineAdapter.kt` | `ChessEngine` 구현 — 풀에서 프로세스 빌려 `evaluate`. `evaluateAmong`은 `go depth N searchmoves …`로 정해 준 수 안에서만 탐색(빈 목록은 거부) |
 | `StockfishEnginePool.kt` | Channel 기반 프로세스 풀. **지연 초기화**(첫 borrow까지 프로세스 안 띄움 → Stockfish 미설치 환경에서도 앱 기동 OK). 죽은 프로세스 자동 교체, `DisposableBean`로 종료 정리 |
 | `UciStockfishProcess.kt` | 프로세스 1개 래퍼. `Dispatchers.IO`에서 blocking UCI I/O, 타임아웃 시 `stop` 전송, 취소 시 `destroy` |
 | `UciParser.kt` | `info ... score cp|mate` 파싱 + side-to-move → 백 관점 부호 보정(`flipFor`) |
@@ -83,7 +83,7 @@ StockfishEngineAdapter → StockfishEnginePool → UciStockfishProcess × N → 
 | `ChesslibPuzzleThemeTagger.kt` | `PuzzleThemeTagger` 구현. 리체스 lichess-puzzler `cook.py` 규칙을 옮김(포크·스큐어·X-ray·디플렉션·정리 희생·간섭·사잇수·유인·트래핑·조용한 수 등) + 직접 정의한 상대 핀. 추크츠방 후보(상대 체크 아님·합법 수 ≤ 15)와 널 무브 FEN 제공 |
 | `PuzzleLine.kt` | 테마 판정용 라인(상대 실수 + 정답 수순의 수·보드 복사본) + `Geometry`(공격자·방어·X-ray 수비·나쁜 자리·절대 핀 줄·갇힘·물질 차) |
 | `LichessOpeningBook.kt` | `OpeningBook` 구현. `resources/openings/{a..e}.tsv`(리체스 chess-openings, CC0 — 같은 폴더 README)의 각 줄 수순을 chesslib로 재생해 마지막 포지션 키(FEN 앞 3필드) → 이름 맵. 첫 조회 때 한 번 읽음(`lazy`), 같은 포지션이 두 번 나오면 먼저 나온 줄 |
-| `ChesslibAdapter.kt` | `ChessRules` 구현. `parsePgn`(메인라인 + 1단계 변형선 추출), `reconstructFens`(SAN→FEN, 부분 재생 허용), `analyzeMove`(**합법 수만으로** 목적지 정적 교환 평가(SEE) → `MoveClassifier.isSacrifice`로 `isAtRisk` 판정: 순손실 ≥ 2, 또는 그 기물을 더 싼 기물이 먼저 잡으며 순손실 ≥ 1(폰 제외). 킹에 핀된 기물은 공격자에서 제외) |
+| `ChesslibAdapter.kt` | `ChessRules` 구현. `parsePgn`(메인라인 + 1단계 변형선 추출), `reconstructFens`(SAN→FEN, 부분 재생 허용), `analyzeMove`(**합법 수만으로** 목적지 정적 교환 평가(SEE) → `MoveClassifier.isSacrifice`로 `isAtRisk` 판정: 순손실 ≥ 2, 또는 그 기물을 더 싼 기물이 먼저 잡으며 순손실 ≥ 1(폰 제외). 킹에 핀된 기물은 공격자에서 제외). 퍼즐 생성용 `materialDiff`(폰 1·나이트 3·비숍 3·룩 5·퀸 9), `hasMaximumCastlingRights`(킹·룩이 제자리인 만큼 권한이 남았는지 — 리체스 `maximum_castling_rights`), `nonMatingMoves`(메이트가 아닌 합법 수 UCI) |
 
 도메인을 chesslib에서 격리하기 위한 유일한 지점 — chesslib 타입은 이 패키지 밖으로 새어나가지 않는다.
 

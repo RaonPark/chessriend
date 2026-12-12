@@ -37,10 +37,11 @@
 분석 저장(`RunGameAnalysisService`/`SaveGameAnalysisService`) 직후 `SchedulePuzzleGenerationUseCase.schedule` → 워커가 백그라운드에서 호출. 분석 응답은 퍼즐 생성을 기다리지 않는다.
 
 1. 소유자 색(`Game.ownerColor`)이 없으면 퍼즐 0개(생성 완료 표시만)
-2. 저장된 분석에서 **상대의 mistake/blunder** 를 찾고, 그 직후 내 차례 포지션을 엔진으로 재평가(MultiPV 2)
-3. `PuzzleRules.canStart`(내 승률 ≥ 70% + 유일수/1수 메이트) 통과 시 최선수 → 상대 최선 응수 → 내 차례가 또 유일수면 이어간다(내 수 최대 3개, 게임 끝나면 종료). 탈락 사유는 DEBUG 로그(`puzzle candidate rejected`)
-4. 테마: `PuzzleThemeTagger.tag`(보드 기하) + 추크츠방(`zugzwangProbes` 후보마다 실제 차례 vs 널 무브를 엔진으로 비교)
-5. 실전 수 분류가 실수 계열이 아니면 `foundInGame` → `PuzzleRepository.replaceForGame`
+2. 저장된 분석에서 **상대의 mistake/blunder** 를 찾는다. 게임에서 반복된 장면(`PuzzleRules.repeatedPositions`)과 캐슬링 권한이 보이는 것과 다른 장면(`ChessRules.hasMaximumCastlingRights`)은 뺀다
+3. 상대 수 직전·직후 저장된 평가와 기물 점수(`ChessRules.materialDiff`)로 `PuzzleRules.startKind` → 메이트/우세 퍼즐을 정한다(리체스 퍼즐 생성기 규칙)
+4. 엔진(MultiPV 2)으로 정답 수순을 만든다. 메이트(`mateLine`)는 내 차례마다 유일수 + 15수 안 메이트 유지, 메이트로 끝. 우세(`advantageLine`)는 유일수인 동안 이어 가고, +2 아래로 떨어지거나 이미 나온 장면으로 돌아가면 버린다. 1수 메이트가 여러 개면 `nonMatingMoves` + `evaluateAmong`으로 메이트가 아닌 최선수를 따로 본다. 탈락 사유는 DEBUG 로그(`puzzle candidate rejected`)
+5. 테마: `PuzzleThemeTagger.tag`(보드 기하) + 추크츠방(`zugzwangProbes` 후보마다 실제 차례 vs 널 무브를 엔진으로 비교)
+6. 실전 수 분류가 실수 계열이 아니면 `foundInGame` → `PuzzleRepository.replaceForGame`
 
 ## 데이터 접근
 

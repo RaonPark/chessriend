@@ -33,11 +33,11 @@
 | `GameAnalysisRepository` | `save(gameId, analysis)`, `findByGameId`, `findByGameIds(ids)`, `existsByGameId`, `deleteByGameId` | `persistence/GameAnalysisPersistenceAdapter` |
 | `FolderRepository` | `insert`, `findById`, `existsByName(name, excludeId)`, `findAllWithCounts`, `rename`, `delete`, `addGames`/`removeGames`, `findFoldersByGameIds` | `persistence/FolderPersistenceAdapter` |
 | `ChessGameClient` | `fetchGames(criteria): Flow<Game>`, `source: GameSource` | `client/LichessClient`, `client/ChessComClient` |
-| `ChessRules` | `parsePgn(pgn): ParsedPgn`, `reconstructFens(sans)`, `analyzeMove(fen, san): MoveContext?`, `applyUci(fen, uci): String?`, `isGameOver(fen)` | `chess/ChesslibAdapter` |
+| `ChessRules` | `parsePgn(pgn): ParsedPgn`, `reconstructFens(sans)`, `analyzeMove(fen, san): MoveContext?`, `applyUci(fen, uci): String?`, `isGameOver(fen)`, `materialDiff(fen, color)`, `hasMaximumCastlingRights(fen)`, `nonMatingMoves(fen)` | `chess/ChesslibAdapter` |
 | `PuzzleRepository` | `replaceForGame(gameId, puzzles)`(+ 생성 완료 표시, 같은 수의 퍼즐은 ID 유지), `findRandom(filter)`, `existsById(id)`, `count(theme, visitorId): PuzzleCount`, `countByTheme(visitorId)`, `findGameIdsPendingGeneration()` | `persistence/PuzzlePersistenceAdapter` |
 | `PuzzleAttemptRepository` | `recordFirst(attempt): Boolean` — 이미 기록이 있으면 무시(false) | `persistence/PuzzlePersistenceAdapter` |
 | `PuzzleThemeTagger` | `tag(fenBeforeLastMove, lastMove, solution): Set<PuzzleTheme>`, `zugzwangProbes(fen, solution): List<ZugzwangProbe>` | `chess/ChesslibPuzzleThemeTagger` |
-| `ChessEngine` | `evaluate(fen, depth): EvalScore` (`suspend`) | `engine/StockfishEngineAdapter` |
+| `ChessEngine` | `evaluate(fen, depth): PositionEval`, `evaluateAmong(fen, depth, moves): PositionEval`(UCI `searchmoves`) (`suspend`) | `engine/StockfishEngineAdapter` |
 | `OpeningBook` | `lookup(fen): Opening?` — 포지션(FEN 앞 3필드: 배치·차례·캐슬링)에 이름 붙은 오프닝, 없으면 null | `chess/LichessOpeningBook` |
 
 ## 주요 흐름

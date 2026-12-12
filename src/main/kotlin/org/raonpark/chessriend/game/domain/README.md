@@ -29,7 +29,9 @@
 | `analysis/GameAnalysisSummary.kt` | 분석 → 백·흑별 분류 개수 + 평균 cp loss(±1000cp 제한). 게임 목록의 "분석됨" 요약 |
 | `analysis/AnalysisProgress.kt` | `sealed interface`: `Progress(current, total)` / `Completed(analysis)`. SSE 스트림 이벤트 |
 | `puzzle/Puzzle.kt` | 전술 퍼즐 — 상대 실수(mistake/blunder) 직후 내 차례 포지션 + 정답 UCI 라인(항상 내 수로 끝, 홀수 길이) + 실전 수·찾음 여부 + `themes`. 게임에 종속(DB CASCADE) |
-| `puzzle/PuzzleRules.kt` | **object(순수 함수)**. 퍼즐 생성 규칙: 기회 = 상대 mistake/blunder, 시작 조건(최선수 내 승률 ≥ 70%, 1·2순위 Win% 차 ≥ 20%p 유일수 또는 1수 메이트), 이어가기(내 차례마다 유일수일 때, 내 수 최대 3개), 추크츠방 판정(널 무브 시 상대 승률 +15%p, 상대 합법 수 ≤ 15일 때만 확인) |
+| `puzzle/PuzzleRules.kt` | **object(순수 함수)**. 리체스 퍼즐 생성기(lichess-puzzler `generator.py`)를 옮긴 퍼즐 생성 규칙. 후보 = 상대 mistake/blunder 직후. `startKind`: 이미 기물로 앞서 있거나 이미 +3 넘게 이기던 장면 제외, 15수 안 메이트면 메이트 퍼즐, 상대 수로 승률 +30%p 초과·+2 이상이면 우세 퍼즐(+4 미만은 기물로 뒤진 장면만). `isValidAttack`: 1·2순위 Win% 차 > 35%p, 1수 메이트는 메이트 아닌 최선수 ≤ 80%. `keepsAdvantage`(+2)·`keepsMate`(15수)·`finishAdvantageLine`(상대 수·강제 수로 끝나면 잘라내고 1수짜리 버림)·`repeatedPositions`/`isRepetition`(반복 장면 제외). 추크츠방 판정(널 무브 시 상대 승률 +15%p, 상대 합법 수 ≤ 15일 때만 확인) |
+| `puzzle/PuzzleKind.kt` | 퍼즐 찾는 방식 enum: `MATE`(메이트까지, 내 차례마다 유일수) / `ADVANTAGE`(유일수인 동안 이어 감) |
+| `puzzle/SolutionStep.kt` | 우세 퍼즐 수순의 한 수 + 강제 수(합법 수 하나) 여부 — 마지막 내 수가 강제 수면 잘라낸다 |
 | `puzzle/PuzzleTheme.kt` | 전술 테마 enum 18개(체크메이트·더블/디스커버드 체크·디스커버드 어택·포크·지켜지지 않은 기물·절대/상대 핀·스큐어·X-ray·트래핑·유인(디코이 통합)·디플렉션·정리 희생·간섭·사잇수·조용한 수·추크츠방). 선언 순서 = 화면 표시 순서 |
 | `puzzle/PuzzleWithGame.kt` | 퍼즐 + 출처 게임 (출제 화면용) |
 | `puzzle/PuzzleAttempt.kt` | 풀이 기록 `PuzzleAttempt(visitorId, puzzleId, outcome, hintUsed, attemptedAt)` + `PuzzleOutcome`(SOLVED: 한 번도 안 틀림, 힌트 허용 / FAILED: 한 번이라도 틀림 / REVEALED: 안 틀리고 정답 보기) + `PuzzleCount(total, remaining)` + 출제 조건 `PuzzleFilter(theme, excludeId, unsolvedBy)` |
