@@ -3,6 +3,7 @@ package org.raonpark.chessriend.game.adapter.out.chess
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.string.shouldStartWith
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -255,6 +256,60 @@ class ChesslibAdapterTest : DescribeSpec({
 
         it("둘 수 있는 수가 있으면 false") {
             adapter.isGameOver("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1") shouldBe false
+        }
+    }
+
+    describe("materialDiff") {
+        // vs trikss 퍼즐 장면: 백 Q R B B + 폰 4 = 24, 흑 Q R R N + 폰 5 = 27
+        val trikss = "r4r2/pp3k2/2p5/3p1qpR/3Pn3/3B4/PPPB4/2K4Q w - g6 0 31"
+
+        it("내 기물 점수 − 상대 기물 점수 (킹 제외)") {
+            adapter.materialDiff(trikss, Color.WHITE) shouldBe -3
+            adapter.materialDiff(trikss, Color.BLACK) shouldBe 3
+            adapter.materialDiff(START_FEN, Color.WHITE) shouldBe 0
+        }
+
+        it("해석할 수 없는 FEN 이면 0") {
+            adapter.materialDiff("not a fen", Color.WHITE) shouldBe 0
+        }
+    }
+
+    describe("hasMaximumCastlingRights") {
+        it("킹·룩이 제자리인 만큼 캐슬링 권한이 있으면 true") {
+            adapter.hasMaximumCastlingRights(START_FEN) shouldBe true
+            // h1 룩이 없어 킹사이드 권한이 없는 것은 당연하다
+            adapter.hasMaximumCastlingRights("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBN1 w Qkq - 0 1") shouldBe true
+            // 킹이 제자리가 아니면 권한이 없어도 된다
+            adapter.hasMaximumCastlingRights("r4r2/pp3k2/2p5/3p1qpR/3Pn3/3B4/PPPB4/2K4Q w - g6 0 31") shouldBe true
+        }
+
+        it("킹·룩이 제자리인데 권한이 없으면(킹이 갔다 돌아옴) false") {
+            adapter.hasMaximumCastlingRights("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w kq - 4 3") shouldBe false
+            adapter.hasMaximumCastlingRights("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQk - 4 3") shouldBe false
+        }
+
+        it("해석할 수 없는 FEN 이면 false") {
+            adapter.hasMaximumCastlingRights("not a fen") shouldBe false
+        }
+    }
+
+    describe("nonMatingMoves") {
+        it("메이트가 되는 수를 뺀 합법 수(UCI)") {
+            // 백랭크 메이트 Ra8# 외 룩 11수 + 킹 5수
+            val moves = adapter.nonMatingMoves("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1")
+            moves shouldHaveSize 16
+            moves.contains("a1a8") shouldBe false
+            moves.contains("a1a7") shouldBe true
+            moves.contains("g1h1") shouldBe true
+        }
+
+        it("승격 수는 소문자 UCI 로 돌려준다") {
+            adapter.nonMatingMoves("8/P5k1/8/8/8/8/8/K7 w - - 0 1").contains("a7a8q") shouldBe true
+        }
+
+        it("둘 수가 없거나 해석할 수 없으면 빈 목록") {
+            adapter.nonMatingMoves("k7/8/1Q6/8/8/8/8/7K b - - 0 1").shouldBeEmpty()
+            adapter.nonMatingMoves("not a fen").shouldBeEmpty()
         }
     }
 })

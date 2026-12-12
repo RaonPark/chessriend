@@ -6,9 +6,12 @@ import kotlinx.coroutines.ensureActive
 import org.raonpark.chessriend.game.domain.Color
 import org.raonpark.chessriend.game.domain.Game
 import org.raonpark.chessriend.game.domain.GameAnalysisData
+import org.raonpark.chessriend.game.domain.analysis.PositionEval
 import org.raonpark.chessriend.game.domain.puzzle.Puzzle
+import org.raonpark.chessriend.game.domain.puzzle.PuzzleKind
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleRules
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleTheme
+import org.raonpark.chessriend.game.domain.puzzle.SolutionStep
 import org.raonpark.chessriend.game.port.`in`.GeneratePuzzlesUseCase
 import org.raonpark.chessriend.game.port.out.ChessEngine
 import org.raonpark.chessriend.game.port.out.ChessRules
@@ -22,14 +25,15 @@ import java.time.Instant
 private val log = KotlinLogging.logger {}
 
 /**
- * 전술 퍼즐 생성 (규칙은 [PuzzleRules]).
+ * 전술 퍼즐 생성 — 리체스 퍼즐 생성기를 옮긴 규칙([PuzzleRules]).
  *
  * 1) 소유자 색을 정한다(없으면 퍼즐 없음).
  * 2) 저장된 분석에서 **상대의 mistake/blunder** 를 고른다 — 그 직후 내 차례가 전술 기회 후보.
- * 3) 그 포지션을 엔진으로 다시 평가해(MultiPV 2) 내가 유리해지는 유일수가 있는지 본다.
- * 4) 내 최선수 → 상대 최선 응수 → 내 차례가 또 유일수면 이어가기를 반복해 정답 라인을 만든다.
- * 5) 정답 라인의 전술 테마를 판정한다 — 보드 기하는 [PuzzleThemeTagger], 추크츠방만 엔진(널 무브 비교).
- * 6) 실전에서 내가 둔 수의 분류로 찾음/놓침을 표시하고, 게임의 퍼즐을 통째로 교체한다.
+ * 3) 게임에서 반복된 장면, 캐슬링 권한이 보이는 것과 다른 장면은 뺀다.
+ * 4) 저장된 평가(상대 수 직전·직후)와 기물 점수로 메이트 퍼즐인지 우세 퍼즐인지 정한다([PuzzleRules.startKind]).
+ * 5) 엔진(MultiPV 2)으로 정답 수순을 만든다 — 메이트는 [mateLine], 우세는 [advantageLine].
+ * 6) 정답 라인의 전술 테마를 판정한다 — 보드 기하는 [PuzzleThemeTagger], 추크츠방만 엔진(널 무브 비교).
+ * 7) 실전에서 내가 둔 수의 분류로 찾음/놓침을 표시하고, 게임의 퍼즐을 통째로 교체한다.
  */
 @Service
 class GeneratePuzzlesService(
@@ -58,6 +62,8 @@ class GeneratePuzzlesService(
         val fens = chessRules.reconstructFens(sans)
         val evaluationsByIndex = analysis.evaluations.associateBy { it.moveIndex }
 
+        val repeated = PuzzleRules.repeatedPositions(fens)
+
         val puzzles = ArrayList<Puzzle>()
         for (opponentEvaluation in analysis.evaluations) {
             currentCoroutineContext().ensureActive()
@@ -71,9 +77,23 @@ class GeneratePuzzlesService(
             if (game.moves.getOrNull(myIndex)?.color != ownerColor) continue
             val myEvaluation = evaluationsByIndex[myIndex] ?: continue
             val startFen = fens.getOrNull(myIndex) ?: continue
+            if (myIndex in repeated || !chessRules.hasMaximumCastlingRights(startFen)) continue
+            val kind = PuzzleRules.startKind(
+                before = opponentEvaluation.evalBefore,
+                after = opponentEvaluation.evalAfter,
+                moverIsWhite = moverIsWhite,
+                materialDiff = chessRules.materialDiff(startFen, ownerColor),
+            ) ?: continue
             val lastMove = chessRules.analyzeMove(fens[opponentIndex], sans[opponentIndex])?.uci ?: continue
 
-            val solution = buildSolution(startFen, moverIsWhite, analysis.depth) ?: continue
+            val solution = when (kind) {
+                PuzzleKind.MATE -> mateLine(startFen, moverIsWhite, analysis.depth)
+                PuzzleKind.ADVANTAGE -> advantageLine(startFen, fens.take(myIndex), moverIsWhite, analysis.depth)
+            }
+            if (solution == null) {
+                log.debug { "puzzle candidate rejected: kind=$kind fen=$startFen" }
+                continue
+            }
             val themes = puzzleThemeTagger.tag(fens[opponentIndex], lastMove, solution) +
                 if (hasZugzwang(startFen, solution, moverIsWhite, analysis.depth)) setOf(PuzzleTheme.ZUGZWANG) else emptySet()
 
@@ -97,41 +117,64 @@ class GeneratePuzzlesService(
     }
 
     /**
-     * [startFen] 에서 시작하는 정답 라인(UCI). 첫 수가 전술 퍼즐감이 아니면 null.
-     * 항상 내 수로 끝나며, 내 차례에 여러 수가 비슷하게 좋아지면 그 직전에서 멈춘다.
+     * 메이트 퍼즐 정답(UCI, 리체스 `cook_mate`). 내 차례마다 유일수이고 15수 안 메이트가 이어져야 하며, 메이트로 끝난다.
+     * 도중에 어긋나면 퍼즐이 아니다(null).
      */
-    private suspend fun buildSolution(startFen: String, moverIsWhite: Boolean, depth: Int): List<String>? {
-        val first = chessEngine.evaluate(startFen, depth)
-        if (!PuzzleRules.canStart(first, moverIsWhite)) {
-            log.debug {
-                val best = PuzzleRules.moverWin(first.best, moverIsWhite)
-                val second = first.secondBest?.let { PuzzleRules.moverWin(it, moverIsWhite) }
-                "puzzle candidate rejected: fen=$startFen bestWin=%.1f secondWin=%s".format(best, second?.let { "%.1f".format(it) })
-            }
-            return null
-        }
-        val firstMove = first.bestMove ?: return null
-        var fen = chessRules.applyUci(startFen, firstMove) ?: return null
-
-        val solution = mutableListOf(firstMove)
-        while ((solution.size + 1) / 2 < PuzzleRules.MAX_PLAYER_MOVES) {
+    private suspend fun mateLine(startFen: String, moverIsWhite: Boolean, depth: Int): List<String>? {
+        val moves = mutableListOf<String>()
+        var fen = startFen
+        while (!chessRules.isGameOver(fen)) {
             currentCoroutineContext().ensureActive()
-            if (chessRules.isGameOver(fen)) break
-
-            val reply = chessEngine.evaluate(fen, depth).bestMove ?: break
-            val afterReply = chessRules.applyUci(fen, reply) ?: break
-            if (chessRules.isGameOver(afterReply)) break
-
-            val mine = chessEngine.evaluate(afterReply, depth)
-            if (!PuzzleRules.canContinue(mine, moverIsWhite)) break
-            val myMove = mine.bestMove ?: break
-            val afterMine = chessRules.applyUci(afterReply, myMove) ?: break
-
-            solution += reply
-            solution += myMove
-            fen = afterMine
+            // 메이트가 15수 안이면 내 수 15개·상대 수 14개 안에 끝난다. 엔진 평가가 흔들려 길어지면 버린다(우리 쪽 안전장치)
+            if (moves.size >= 2 * PuzzleRules.MATE_SOON) return null
+            val eval = chessEngine.evaluate(fen, depth)
+            if (moves.isEmpty() && eval.secondBest == null) return null // 합법 수가 하나뿐인 장면은 퍼즐이 아니다
+            if (moves.size % 2 == 0) {
+                if (!isValidAttack(fen, eval, moverIsWhite, depth)) return null
+                if (!PuzzleRules.keepsMate(eval.best, moverIsWhite)) return null
+            }
+            val move = eval.bestMove ?: return null
+            fen = chessRules.applyUci(fen, move) ?: return null
+            moves += move
         }
-        return solution
+        // 내 메이트로 끝나야 한다(상대 수 뒤에 게임이 끝나는 일은 없지만 홀수 길이를 지킨다)
+        return moves.takeIf { it.size % 2 == 1 }
+    }
+
+    /**
+     * 우세 퍼즐 정답(UCI, 리체스 `cook_advantage`). 내 차례가 유일수인 동안 이어 가고, 끝은 [PuzzleRules.finishAdvantageLine].
+     * 도중에 내 평가가 +2 아래로 떨어지거나, 이미 나온 장면([history] = 게임에서 시작 장면 전까지)으로 돌아가면 퍼즐이 아니다(null).
+     */
+    private suspend fun advantageLine(startFen: String, history: List<String>, moverIsWhite: Boolean, depth: Int): List<String>? {
+        val steps = mutableListOf<SolutionStep>()
+        val previous = history.toMutableList()
+        var fen = startFen
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            if (PuzzleRules.isRepetition(previous, fen)) return null
+            // 리체스에는 없는 경우: 내 수로 메이트가 되면 거기서 끝낸다
+            if (chessRules.isGameOver(fen)) break
+            val eval = chessEngine.evaluate(fen, depth)
+            if (steps.isEmpty() && eval.secondBest == null) return null // 합법 수가 하나뿐인 장면은 퍼즐이 아니다
+            if (steps.size % 2 == 0 && !isValidAttack(fen, eval, moverIsWhite, depth)) break
+            if (!PuzzleRules.keepsAdvantage(eval.best, moverIsWhite)) return null
+            val move = eval.bestMove ?: break
+            val next = chessRules.applyUci(fen, move) ?: break
+            steps += SolutionStep(move, forced = eval.secondBest == null)
+            previous += fen
+            fen = next
+        }
+        return PuzzleRules.finishAdvantageLine(steps)
+    }
+
+    /** 내 차례 최선수가 유일한지. 1수 메이트가 여러 개면 메이트가 아닌 최선수를 따로 평가해 넘긴다 */
+    private suspend fun isValidAttack(fen: String, eval: PositionEval, moverIsWhite: Boolean, depth: Int): Boolean {
+        val bestNonMating = if (PuzzleRules.hasSeveralMatesInOne(eval, moverIsWhite)) {
+            chessRules.nonMatingMoves(fen).takeIf { it.isNotEmpty() }?.let { chessEngine.evaluateAmong(fen, depth, it).best }
+        } else {
+            null
+        }
+        return PuzzleRules.isValidAttack(eval, moverIsWhite, bestNonMating)
     }
 
     /**

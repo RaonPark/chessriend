@@ -80,10 +80,11 @@ GET /api/games/import?source=LICHESS&username=magnus
 [PuzzleGenerationWorker]   Channel 큐 → 단일 코루틴이 게임을 하나씩 처리
   └ 서버 시작 시(ApplicationReadyEvent) 생성 표시 없는 분석 게임 백필
 [GeneratePuzzlesService]
-  1. 상대 mistake/blunder 직후 내 차례 포지션 → ChessEngine.evaluate (MultiPV 2)
-  2. PuzzleRules.canStart (내 승률 ≥ 70% + 유일수/1수 메이트) → 유일수가 이어지는 동안 라인 연장
-  3. PuzzleThemeTagger.tag (보드 기하로 테마 판정) + 추크츠방(널 무브를 엔진으로 비교)
-  4. PuzzleRepository.replaceForGame (게임 퍼즐 교체 + 생성 완료 표시, 같은 수의 퍼즐은 ID 유지)
+  1. 상대 mistake/blunder 직후 내 차례 포지션 (반복 장면·캐슬링 권한 어긋난 장면 제외)
+  2. PuzzleRules.startKind (리체스 퍼즐 생성기 규칙) → 메이트 / 우세 / 제외
+  3. ChessEngine.evaluate (MultiPV 2)로 정답 수순 — 메이트는 메이트까지, 우세는 유일수(>35%p)가 이어지는 동안
+  4. PuzzleThemeTagger.tag (보드 기하로 테마 판정) + 추크츠방(널 무브를 엔진으로 비교)
+  5. PuzzleRepository.replaceForGame (게임 퍼즐 교체 + 생성 완료 표시, 같은 수의 퍼즐은 ID 유지)
 
 (헤더 X-Visitor-Id: 브라우저 익명 방문자 UUID)
 GET  /api/puzzles/random?theme=FORK&exclude=12   → 이 방문자가 안 푼 무작위 퍼즐 (테마 필터 — 현재 화면에선 안 씀, 직전 퍼즐 회피)

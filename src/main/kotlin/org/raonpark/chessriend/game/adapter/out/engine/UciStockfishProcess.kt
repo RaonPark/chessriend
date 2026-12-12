@@ -32,11 +32,12 @@ class UciStockfishProcess private constructor(
      * 한 포지션을 [depth] 까지 분석. [timeoutMs] 초과 시 `stop` 으로 조기 종료하고 그때까지의 최선 평가를 반환.
      * 점수 라인을 한 번도 못 받으면 [EngineTimeoutException].
      * 프로세스가 죽으면 [EngineUnavailableException].
+     * [searchMoves] 가 있으면 그 수들 중에서만 고른다(UCI `searchmoves`).
      */
-    suspend fun evaluate(fen: String, depth: Int, timeoutMs: Long): PositionEval =
+    suspend fun evaluate(fen: String, depth: Int, timeoutMs: Long, searchMoves: List<String> = emptyList()): PositionEval =
         withContext(Dispatchers.IO) {
             send("position fen $fen")
-            send("go depth $depth")
+            send(if (searchMoves.isEmpty()) "go depth $depth" else "go depth $depth searchmoves ${searchMoves.joinToString(" ")}")
 
             // 워치독: timeoutMs 후 stop 을 보내 bestmove 를 유도한다.
             val watchdog = launch {
