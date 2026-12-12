@@ -22,7 +22,7 @@
 
 | 예외 | HTTP | 로그 레벨 |
 | --- | --- | --- |
-| `NotFoundException`(↳ `GameNotFoundException`, `GameAnalysisNotFoundException`, `FolderNotFoundException`, `PuzzleNotFoundException`) | 404 | debug |
+| `NotFoundException`(↳ `GameNotFoundException`, `GameAnalysisNotFoundException`, `FolderNotFoundException`, `PuzzleNotFoundException`, `PatchNoteNotFoundException`) | 404 | debug |
 | `IllegalArgumentException` | 400 | debug |
 | `ConflictException`(↳ `DuplicateFolderNameException`) | 409 | warn |
 | `ExternalApiRateLimitException` | 429 | warn |

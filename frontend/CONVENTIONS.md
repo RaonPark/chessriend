@@ -33,7 +33,7 @@ frontend/src/
 │   ├── hooks/                 # 공용 훅 (useConfirm)
 │   └── types/                 # 공용 API 타입 (PagedResult 등)
 ├── features/
-│   └── {feature}/             # game/, puzzle/, settings/
+│   └── {feature}/             # game/, puzzle/, patchnote/, settings/
 │       ├── index.ts           # 외부 공개 API (다른 feature는 여기만 import). settings/에는 아직 없음
 │       ├── constants.ts       # feature 여러 곳에서 쓰는 설정값만 (필요할 때)
 │       ├── api/               # {feature}Api.ts, queries.ts, mutations.ts, queryKeys.ts

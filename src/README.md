@@ -28,7 +28,7 @@ Adapter  →  Port  →  Application  →  Domain
 (바깥쪽)                              (안쪽)
 ```
 
-바운디드 컨텍스트는 지금 `game` 하나(게임·분석·폴더·퍼즐)이고, 공통 코드는 `shared`에 있다. 새 기능을 둘 곳은 [`.claude/rules/architecture.md`](../.claude/rules/architecture.md)에 정해 두었다.
+바운디드 컨텍스트는 `game`(게임·분석·폴더·퍼즐)과 `patchnote`(앱 안 패치 노트) 두 개이고, 공통 코드는 `shared`에 있다. 새 기능을 둘 곳은 [`.claude/rules/architecture.md`](../.claude/rules/architecture.md)에 정해 두었다.
 
 ```
 src/main/kotlin/org/raonpark/chessriend/
@@ -45,6 +45,13 @@ src/main/kotlin/org/raonpark/chessriend/
 │           ├── client/       # Lichess / Chess.com API 클라이언트
 │           ├── engine/       # Stockfish UCI 프로세스 풀
 │           └── chess/        # chesslib 어댑터(PGN 파싱·FEN 재구성·퍼즐 테마 판정)·리체스 오프닝 표 → README (adapter/)
+├── patchnote/             # 앱 안 패치 노트 — DB 없이 docs/patch-notes 마크다운을 읽는다 → README
+│   ├── domain/            # PatchNote, PatchVersion(버전 비교·종류 MAJOR/MINOR/PATCH)
+│   ├── application/       # PatchNoteService (목록·버전별 조회)
+│   ├── port/              # in: GetPatchNotesUseCase / out: PatchNoteSource
+│   └── adapter/
+│       ├── in/web/        # PatchNoteController
+│       └── out/markdown/  # classpath 마크다운 읽기 + front matter 파싱
 └── shared/                # config, exception, id(Snowflake), domain(PagedResult)  → README
 ```
 
@@ -58,6 +65,7 @@ src/main/kotlin/org/raonpark/chessriend/
 | [`game/application`](main/kotlin/org/raonpark/chessriend/game/application/README.md) | UseCase 구현, 분석 오케스트레이션, 퍼즐 생성 워커, 트랜잭션·코루틴 흐름 |
 | [`game/port`](main/kotlin/org/raonpark/chessriend/game/port/README.md) | in/out 포트 인터페이스 목록과 계약 |
 | [`game/adapter`](main/kotlin/org/raonpark/chessriend/game/adapter/README.md) | Controller, 영속성, 외부 API, 엔진, 체스 규칙 어댑터 |
+| [`patchnote`](main/kotlin/org/raonpark/chessriend/patchnote/README.md) | 패치 노트 글 형식(front matter)·버전 규칙, 마크다운을 리소스로 읽는 흐름 |
 | [`shared`](main/kotlin/org/raonpark/chessriend/shared/README.md) | 전역 예외 처리, Snowflake ID, jOOQ DSLContext 설정 |
 
 프론트엔드 구조는 [`frontend/README.md`](../frontend/README.md) 참고.
@@ -259,6 +267,15 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 | `GET` | `/api/puzzles/random` | 무작위 퍼즐 1개와 전체·남은 퍼즐 수. 쿼리: `theme`, `exclude`(직전 퍼즐 ID), `includeSolved`. 방문자가 결과를 낸 퍼즐은 뺀다. 낼 퍼즐이 없으면 `puzzle: null` |
 | `GET` | `/api/puzzles/themes` | 테마별 퍼즐 수 (전체, 방문자가 안 푼 수) |
 | `POST` | `/api/puzzles/{id}/attempts` | 풀이 결과 기록 `{outcome: SOLVED\|FAILED\|REVEALED, hintUsed}` → 204. 첫 기록만 남는다 |
+
+### 패치 노트
+
+글은 DB가 아니라 `docs/patch-notes/YYYY-MM-DD_*.md`를 빌드 때 리소스로 복사해 읽는다(`patchnote/` README).
+
+| 메서드 | 경로 | 설명 |
+|--------|------|------|
+| `GET` | `/api/patch-notes` | 목록, 최신 버전부터. `version`, `type`(`MAJOR`\|`MINOR`\|`PATCH`), `date`, `title`, `summary` — 본문은 없다 |
+| `GET` | `/api/patch-notes/{version}` | 그 버전 글. 목록 필드 + `content`(마크다운 본문). 없는 버전 404, `1.2`처럼 틀린 모양 400 |
 
 OpenAPI UI: springdoc(`/swagger-ui.html`).
 

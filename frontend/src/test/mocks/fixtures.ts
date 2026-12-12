@@ -2,6 +2,7 @@ import type { GameDetailResponse, GameResponse } from '@/features/game/types/gam
 import type { PagedResponse } from '@/shared/types/api'
 import type { Puzzle, PuzzleTheme, PuzzleThemeCountsResponse } from '@/features/puzzle/types/puzzle'
 import { PUZZLE_THEMES } from '@/features/puzzle/utils/puzzleThemes'
+import type { PatchNote, PatchNoteSummary } from '@/features/patchnote/types/patchNote'
 
 let idCounter = 1
 
@@ -89,3 +90,29 @@ export function createPuzzleThemeCounts(
   }))
   return { totalCount, remainingCount: solved.remainingCount ?? totalCount, themes }
 }
+
+export function createPatchNoteSummary(overrides: Partial<PatchNoteSummary> = {}): PatchNoteSummary {
+  return {
+    version: '1.2.0',
+    type: 'MINOR',
+    date: '2026-12-12',
+    title: '오프닝 바리에이션별 보기',
+    summary: '오프닝 아래에서 바리에이션별로 게임이 나뉘어요.',
+    ...overrides,
+  }
+}
+
+export function createPatchNote(overrides: Partial<PatchNote> = {}): PatchNote {
+  return {
+    ...createPatchNoteSummary(overrides),
+    content: '## ⚖️ 주요 변경 사항\n\n- `[분석]` 바꿨어요.',
+    ...overrides,
+  }
+}
+
+/** 기본 핸들러의 패치 노트 목록 — 최신부터 (실제 API 순서) */
+export const samplePatchNotes: PatchNoteSummary[] = [
+  createPatchNoteSummary({ version: '1.2.1', type: 'PATCH', title: '탁월수 판정', summary: '탁월수(`!!`) 판정을 바꿨어요.' }),
+  createPatchNoteSummary(),
+  createPatchNoteSummary({ version: '1.1.0', date: '2026-12-07', title: '전술 퍼즐', summary: '내가 둔 게임이 퍼즐이 돼요.' }),
+]

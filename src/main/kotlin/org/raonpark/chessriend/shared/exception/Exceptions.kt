@@ -71,3 +71,6 @@ class EngineTimeoutException(message: String) :
 
 class PuzzleNotFoundException(puzzleId: Long) :
     NotFoundException("Puzzle not found: $puzzleId")
+
+class PatchNoteNotFoundException(version: String) :
+    NotFoundException("Patch note not found: $version")

@@ -16,7 +16,7 @@ paths:
   - Spring을 띄우지 않는 테스트 → Kotest `DescribeSpec` (`describe` → `it`)
   - `@SpringBootTest` 테스트 → 새로 쓰는 것은 Kotest `DescribeSpec` + `@ApplyExtension(SpringExtension::class)` + 생성자 주입 (`FolderPersistenceAdapterTest`)
     - 확장 모듈: `io.kotest:kotest-extensions-spring`, Kotest 본체와 같은 버전. 5.x 시절의 `io.kotest.extensions:kotest-extensions-spring:1.3.x`가 아니다
-    - 2026-12-09 Spring Boot 4.0.5(Spring 7.0.6) + Kotest 6.1.4에서 영속성 테스트 통과를 확인했다. 컨트롤러 테스트(WebTestClient + `@Primary` MockK 빈)는 아직 이 방식으로 돌려 보지 않았다
+    - 2026-12-09 Spring Boot 4.0.5(Spring 7.0.6) + Kotest 6.1.4에서 영속성 테스트 통과를 확인했다. 컨트롤러 테스트(WebTestClient + `@Primary` MockK 빈)도 2026-12-12 이 방식으로 통과했다(`PatchNoteControllerTest`)
   - 나머지 `@SpringBootTest` 8개는 아직 JUnit5 `@Test` + `runTest`다. 이 8개를 고치는 것은 허용한다
   - `test-style-guard` 훅이 JUnit `@Test`를 막는다: 새로 만드는 테스트 파일, `@SpringBootTest`가 없는 테스트 파일. 8개를 다 옮기면 `@SpringBootTest` 예외를 없앤다
 
@@ -25,7 +25,7 @@ paths:
 | `domain/` | `DescribeSpec`, Spring·DB 없이 | `MoveClassifierTest` 등 |
 | `application/` | `DescribeSpec` + MockK로 `port/out` 모킹 (`coEvery`/`coVerify`) | `FolderServiceTest` |
 | `adapter/out/persistence/` | `@SpringBootTest` + `@ActiveProfiles("test")` + `PostgreSQLContainer("postgres:17")` + `@DynamicPropertySource` | `FolderPersistenceAdapterTest` |
-| `adapter/in/web/` | `@SpringBootTest(RANDOM_PORT)` + `@AutoConfigureWebTestClient` + Testcontainers. UseCase는 `@TestConfiguration`의 `@Primary` MockK 빈으로 바꾼다 (슬라이스 테스트 아님) | `GameControllerTest` |
+| `adapter/in/web/` | `@SpringBootTest(RANDOM_PORT)` + `@AutoConfigureWebTestClient` + Testcontainers. UseCase는 `@TestConfiguration`의 `@Primary` MockK 빈으로 바꾼다 (슬라이스 테스트 아님) | `PatchNoteControllerTest`(DescribeSpec), `GameControllerTest`(JUnit) |
 | `adapter/out/client/` | `DescribeSpec` + MockWebServer로 외부 API 응답 흉내 | `LichessClientTest`, `ChessComClientTest` |
 | 실제 Stockfish | `RealEngineAnalysisTest` — `RUN_ENGINE_TEST` 환경변수와 실행 가능한 stockfish(`CHESS_ENGINE_PATH`)가 있을 때만 돈다 | |
 
