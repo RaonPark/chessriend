@@ -83,7 +83,7 @@ StockfishEngineAdapter → StockfishEnginePool → UciStockfishProcess × N → 
 | `ChesslibPuzzleThemeTagger.kt` | `PuzzleThemeTagger` 구현. 리체스 lichess-puzzler `cook.py` 규칙을 옮김(포크·스큐어·X-ray·디플렉션·정리 희생·간섭·사잇수·유인·트래핑·조용한 수 등) + 직접 정의한 상대 핀. 추크츠방 후보(상대 체크 아님·합법 수 ≤ 15)와 널 무브 FEN 제공 |
 | `PuzzleLine.kt` | 테마 판정용 라인(상대 실수 + 정답 수순의 수·보드 복사본) + `Geometry`(공격자·방어·X-ray 수비·나쁜 자리·절대 핀 줄·갇힘·물질 차) |
 | `LichessOpeningBook.kt` | `OpeningBook` 구현. `resources/openings/{a..e}.tsv`(리체스 chess-openings, CC0 — 같은 폴더 README)의 각 줄 수순을 chesslib로 재생해 마지막 포지션 키(FEN 앞 3필드) → 이름 맵. 첫 조회 때 한 번 읽음(`lazy`), 같은 포지션이 두 번 나오면 먼저 나온 줄 |
-| `ChesslibAdapter.kt` | `ChessRules` 구현. `parsePgn`(메인라인 + 1단계 변형선 추출), `reconstructFens`(SAN→FEN, 부분 재생 허용), `analyzeMove`(**합법 수만으로** 목적지 정적 교환 평가(SEE) → 순손실 ≥ `SACRIFICE_MIN_LOSS`(2)면 `isAtRisk`. 킹에 핀된 기물은 공격자에서 제외) |
+| `ChesslibAdapter.kt` | `ChessRules` 구현. `parsePgn`(메인라인 + 1단계 변형선 추출), `reconstructFens`(SAN→FEN, 부분 재생 허용), `analyzeMove`(**합법 수만으로** 목적지 정적 교환 평가(SEE) → `MoveClassifier.isSacrifice`로 `isAtRisk` 판정: 순손실 ≥ 2, 또는 그 기물을 더 싼 기물이 먼저 잡으며 순손실 ≥ 1(폰 제외). 킹에 핀된 기물은 공격자에서 제외) |
 
 도메인을 chesslib에서 격리하기 위한 유일한 지점 — chesslib 타입은 이 패키지 밖으로 새어나가지 않는다.
 

@@ -129,7 +129,7 @@ cd frontend && pnpm build                # tsc -b && vite build
 - **Evaluation**: 엔진이 판단한 포지션 점수 (centipawn 단위). 분류는 cp를 승률(Win%)로 바꾼 뒤 손실로 판단
 - **Move classification**: 엔진 자동 분류 Brilliant(!!) / Only move(!) / Blunder(??) / Mistake(?) / Inaccuracy(?!). Interesting(!?)은 사용자가 직접 표시
 - **MultiPV**: 엔진이 최선 후보 여러 개를 함께 계산 — Only move 판정에 2개 사용
-- **SEE**: Static Exchange Evaluation — 브릴리언트의 기물 희생 판정에 쓰는 교환 계산
+- **SEE**: Static Exchange Evaluation — 탁월수의 기물 희생 판정에 쓰는 교환 계산
 - **Puzzle / Theme**: 분석한 내 게임에서 상대 실수 직후 장면으로 만든 전술 퍼즐. 테마는 포크·핀 등 18종(`docs/puzzle-themes.md`)
 - **VisitorId**: 로그인이 없어 브라우저가 만든 익명 UUID. 인증이 아니라 방문자별 기록(푼 퍼즐) 구분용
 - **Annotation / GameNote**: 수별 메모·화살표·변형선·!? 표시 / 게임 전체 메모·애칭
