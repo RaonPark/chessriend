@@ -45,6 +45,13 @@ src/
 │   ├── components/         # PuzzlePage · PuzzleSolver(보드 + 패널) · PuzzleBoard(✓/✗ 표시) · PuzzleMoveList(기보) · ThemeTag(설명 툴팁) · PuzzleIcons
 │   ├── types/puzzle.ts     # Puzzle, PuzzleTheme, PuzzleOutcome 등
 │   └── utils/              # puzzleSession(풀이 상태 머신) · puzzleTimeline(기보 재생) · puzzleThemes(한글 이름·설명) · puzzleFormat
+├── features/patchnote/     # 패치 노트: 버전별 글 보기, 상단 메뉴 N 표시, 푸터 버전 링크
+│   ├── api/                # patchNoteApi(목록·버전별 글), React Query 훅(staleTime: Infinity), 쿼리키
+│   ├── components/         # PatchNotePage · PatchNoteLnb(버전 목록) · PatchNoteArticle · PatchNoteMarkdown · PatchNoteNewBadge · CurrentVersionLink
+│   ├── hooks/              # useUnreadPatchNote (안 읽은 새 글이 있는지)
+│   ├── stores/             # patchNoteStore (마지막으로 본 버전, Zustand persist → localStorage)
+│   ├── types/patchNote.ts  # PatchNoteSummary, PatchNote, PatchType
+│   └── utils/              # patchVersion(버전 비교·묶기·날짜, 종류 라벨)
 ├── features/settings/      # 브라우저별 설정 (헤더 "설정" 다이얼로그)
 │   ├── components/         # SettingsDialog
 │   ├── hooks/              # useThemeSync (테마 → <html class="dark">)
@@ -70,6 +77,7 @@ src/
 | `/games/:id` | `GameDetailPage` → `GameViewer` | 애칭 + 대국자 바·보드 + 기보·메모 / 경기 정보 탭. `?move=N`(0-based ply)이면 그 수에서 연다(퍼즐 → 원본 게임) |
 | `/puzzles` | `PuzzlePage` | 전술 퍼즐 — 무작위 퍼즐 풀기 (보드 + 오른쪽 패널) |
 | `/import` | `ImportPage` | 온라인 가져오기 + PGN 붙여넣기 |
+| `/patch-notes` | `PatchNotePage` | 패치 노트 — 왼쪽 버전 목록 + 글. 주소에 버전을 넣지 않고 화면 안에서 고른다 |
 
 설정은 페이지가 아니라 헤더의 **"설정" 다이얼로그**(`SettingsDialog`)다 — 복기 중에도 보드 상태를 잃지 않고 열 수 있다.
 
@@ -171,6 +179,24 @@ src/
 > 테마는 풀기 전에 보여주지 않는다(답을 알려주는 셈이라). 기보도 풀기 전엔 클릭이 안 된다(미리 수를 눌러 보는 걸 막으려고). jsdom 에선 react-chessboard 가 포지션 전환 때 칸 크기를 못 재 throw 하므로 퍼즐 화면 테스트는 보드를 대역으로 바꾼다. 대역은 받은 옵션을 남겨 두고 `onPieceDrop`으로 실제 수를 둬서 ✓/✗(`data-marker`)·실패·정답 흐름을 확인하고, 수 판정 세부는 `puzzleSession` 테스트가 맡는다. 테마 API·`usePuzzleThemes`·서버 테마 필터는 남아 있지만 화면에서는 쓰지 않는다(B안에서 테마 칩 제거).
 
 ---
+
+## 패치 노트 (`features/patchnote/`)
+
+글은 백엔드가 `docs/patch-notes`의 마크다운을 그대로 내려 준다(`GET /api/patch-notes`, `/api/patch-notes/{version}`). 배포할 때만 바뀌므로 두 쿼리 모두 `staleTime: Infinity`.
+
+| 파일 | 역할 |
+|------|------|
+| `components/PatchNotePage` | 제목 + 「현재 버전 v…」, 왼쪽 `PatchNoteLnb` + 오른쪽 `PatchNoteArticle`(md 미만은 세로로 쌓는다). 고른 버전은 `useState`(기본은 최신)라 주소가 바뀌지 않는다. 열면 최신 버전을 본 것으로 기록(`markSeen`). 버전을 바꾸면 화면 맨 위로 스크롤. 상태: 로딩(목록 뼈대 + 스피너) / 오류(다시 시도) / 빈 목록 |
+| `components/PatchNoteLnb` | `nav aria-label="버전 목록"` — `v1.2` 같은 둘째 자리까지로 묶고, 항목은 버전·날짜·제목 버튼(`aria-current`). 아래에 「버전 읽는 법」 |
+| `components/PatchNoteArticle` | 머리(버전 배지·종류 칩·「최신」·날짜·제목·한 줄 예고)는 목록 응답으로 바로 그리고, 본문만 `usePatchNote(version)`로 받는다(로딩·오류 따로). 끝에 「이전 버전」·「다음 버전」 |
+| `components/PatchNoteMarkdown` | react-markdown + remark-gfm. 패치 노트 양식의 모양을 알아보고 꾸민다 — 하이라이트 표(머리 칸이 모두 이모지 + 내용 한 줄) → 카드, `### 이름 — 어디서`, `※` 문단, `**확인 사항**` 상자, `> 💬 **개발자 코멘트**` 상자, `` `[영역]` `` 꼬리표, 제목·문단 맨 앞 이모지 간격, 문단 안 줄바꿈 유지, `---` 숨김. `PatchNoteInline`은 한 줄 예고용(코드·굵게·기울임만). 양식은 `docs/patch-notes/TEMPLATE.md`의 「앱 화면이 알아보는 모양」 |
+| `components/PatchNoteNewBadge` | 상단 메뉴 **패치 노트** 옆 **N**(화면 읽기용 「새 패치 노트」). 안 읽은 새 글이 있을 때만 |
+| `components/CurrentVersionLink` | 푸터의 `v1.2.1` 링크 → `/patch-notes`. 목록을 못 받으면 그리지 않는다 |
+| `hooks/useUnreadPatchNote` | 최신 버전 > 마지막으로 본 버전이면 true. 처음 온 브라우저(본 기록 없음)는 지금 최신을 본 것으로 두고 N을 띄우지 않는다 |
+| `stores/patchNoteStore` | `lastSeenVersion` — localStorage `chessriend-patch-notes`. `markSeen`은 더 새 버전일 때만 올린다(뒤로 가지 않음) |
+| `utils/patchVersion` | `compareVersions`(숫자 비교, 틀린 모양은 가장 오래된 것으로), `groupByMinor`, 날짜 표기, `PATCH_TYPE_LABELS`(대규모 업데이트·업데이트·패치) |
+
+> 종류(`type`)는 백엔드가 버전 모양으로 정해 내려 준다. 프론트는 다시 계산하지 않는다(`.claude/rules/be-fe-sync.md`).
 
 ## 타입 / 유틸
 

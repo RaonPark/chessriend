@@ -98,6 +98,23 @@ POST /api/puzzles/{id}/attempts                   → 결과 기록 (SOLVED/FAIL
   - 결과는 정해지는 순간(첫 오답 = FAILED) 한 번만 기록한다(PK `visitor_id, puzzle_id` + `ON CONFLICT DO NOTHING`). 그래서 틀린 뒤 건너뛰어도 다시 나오지 않는다.
   - 재분석으로 퍼즐을 다시 만들어도 같은 수(`game_id, move_index`)의 퍼즐은 UPSERT 로 ID 를 유지해 기록이 사라지지 않는다. 퍼즐이 지워지면 기록도 CASCADE 로 지워진다.
 
+### 두 번째 컨텍스트: `patchnote/` (DB 없는 읽기 전용)
+
+```
+docs/patch-notes/2026-12-12_*.md      ← 정본 (front matter: version·date·title·summary)
+  → processResources 가 classpath patch-notes/ 로 복사 (build.gradle.kts)
+[ClasspathPatchNoteSource]  port/out PatchNoteSource 구현 — 첫 조회 때 한 번 읽어 메모리에 둔다
+[PatchNoteService]          최신 버전부터 정렬, 없는 버전이면 PatchNoteNotFoundException(404)
+
+GET /api/patch-notes            → 목록 (본문 없음)
+GET /api/patch-notes/{version}  → 그 버전 글 + 마크다운 본문
+```
+
+- 게임과 상관없이 혼자 동작하므로 `game/` 안이 아니라 최상위 컨텍스트로 뒀다(2026-12-12). `game`의 코드를 import하지 않는다.
+- **DB 대신 마크다운 리소스를 읽는다.** 패치 노트는 이미 저장소에 마크다운으로 쓰고 있었고, 코드와 같은 커밋으로 함께 배포돼야 한다. 테이블에 두면 같은 글을 마이그레이션이나 시드로 한 번 더 옮겨 적어야 하고, 글을 고치는 관리 화면도 필요 없다. 그래서 `adapter/out/persistence/` 대신 `adapter/out/markdown/`이 port/out을 구현한다 — 나중에 DB로 옮겨도 이 어댑터만 바꾸면 된다.
+- 버전(`PatchVersion`)은 게임 패치처럼 `큰.중간.작은`이다. 종류(대규모 업데이트·업데이트·패치)는 따로 적지 않고 버전 모양에서 정한다(x.0.0 / x.y.0 / 그 밖). 올리는 규칙은 `docs/patch-notes/TEMPLATE.md`.
+- 프론트는 주소에 버전을 넣지 않는다(`/patch-notes` 하나). 마지막으로 본 버전은 브라우저 localStorage에 두고, 더 새 글이 있으면 상단 메뉴에 N을 띄운다. 로그인이 없어 서버에 저장하지 않는다.
+
 ### SSE (Server-Sent Events) 스트리밍
 
 게임 import는 **end-to-end 스트리밍** 구조:
@@ -151,6 +168,7 @@ frontend/src/
 ├── features/           # 기능 단위 폴더
 │   ├── game/           # 게임 목록·가져오기·복기(보드·기보·분석·메모)·폴더
 │   ├── puzzle/         # 전술 퍼즐 (내 게임에서 상대가 실수한 순간 풀기 — 보드 + 패널)
+│   ├── patchnote/      # 패치 노트 (버전 목록 + 글, 상단 메뉴 N 표시, 푸터 버전 링크)
 │   └── settings/       # 브라우저별 사용자 설정 (헤더 다이얼로그, localStorage — 테마·엔진 최선수 화살표)
 ├── shared/             # 공유 코드
 │   ├── api/            # API 클라이언트 (apiFetch, ApiError)

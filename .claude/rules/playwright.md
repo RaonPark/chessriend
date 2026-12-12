@@ -62,5 +62,6 @@ paths:
 - **가져올 경기 수 옵션**: `/import` 페이지에는 **10 / 50 / 100 / 200** 4가지 버튼만 존재. 그 외 숫자(예: "5게임")가 시나리오에 적혀 있으면 **가장 가까운 옵션(보통 10)** 으로 진행하고 보고서에 명시.
 - **PGN 가져오기 API**: `GET /api/games/import?source={LICHESS|CHESS_COM}&username={name}&max={n}` (선택: `since`·`until`·`timeCategory`·`rated`·`color`·`vs`) — `POST`가 아니라 **GET + 쿼리스트링**이고 응답은 **SSE(`text/event-stream`)**. 브라우저는 EventSource로 받으므로 진행 중에는 응답이 끝나지 않는다. 네트워크 필터링 시 메서드·완료 시점 가정 주의.
 - **엔진 일괄 분석 API**: `GET /api/games/{gameId}/analysis/run` — 이것도 SSE. 결과 저장은 `POST /api/games/{gameId}/analysis`.
-- **화면 경로**: `/games`(목록) · `/games/:id`(복기, `?move=N`이면 그 수에서 열림) · `/puzzles`(전술 퍼즐) · `/import`
+- **화면 경로**: `/games`(목록) · `/games/:id`(복기, `?move=N`이면 그 수에서 열림) · `/puzzles`(전술 퍼즐) · `/import` · `/patch-notes`(패치 노트 — 주소에 버전이 없고 화면 안에서 고른다)
+- **패치 노트 API**: `GET /api/patch-notes`(목록, 본문 없음) · `GET /api/patch-notes/{version}`(본문 `content` 포함, 없는 버전 404, `1.2`처럼 틀린 모양 400). 상단 메뉴 **N** 표시는 localStorage `chessriend-patch-notes`의 `lastSeenVersion`보다 새 글이 있을 때만 — 처음 온 브라우저에서는 안 보이는 게 정상
 - **퍼즐 풀이 기록**은 방문자별이다: 요청 헤더 `X-Visitor-Id`(브라우저 localStorage `chessriend-visitor-id`의 UUID). 새 브라우저 컨텍스트에서는 "푼 퍼즐"이 비어 있는 게 정상.

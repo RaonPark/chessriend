@@ -10,6 +10,7 @@ paths:
 ## 새 기능을 둘 곳
 
 - 자기 테이블과 자기 화면이 있고, `game`이 이 기능을 몰라도 동작한다 → **최상위 컨텍스트** (`achievement/`, `user/`, `collection/` — `docs/achievements_catalog.md` Part D)
+  - 첫 사례: `patchnote/`(2026-12-12). 테이블 대신 `adapter/out/markdown/`이 classpath 마크다운을 읽는다
 - 게임 데이터의 한 측면이다(게임 없이는 의미가 없고 게임 로직과 직접 맞물린다) → **`game/` 안**, `game/domain/` 하위 패키지 (`analysis`, `puzzle`)
 - 어느 쪽인지 애매하면 정하기 전에 묻는다
 - 새 컨텍스트는 `domain/`·`port/in`·`port/out`·`application/`·`adapter/`를 자기 패키지 안에 통째로 둔다. 기존 `game/`은 옮기지 않는다

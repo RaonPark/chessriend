@@ -31,7 +31,7 @@ chess.com / lichess.org에서 자신의 게임을 PGN으로 가져와 분석하�
 
 ## Architecture: Hexagonal (Ports & Adapters)
 
-Domain은 외부 의존성 zero. 의존 방향은 항상 바깥 → 안쪽. 바운디드 컨텍스트는 현재 `game/` 하나(게임·분석·폴더·퍼즐). 새 기능을 둘 곳과 컨텍스트 간 참조 규칙은 `.claude/rules/architecture.md`.
+Domain은 외부 의존성 zero. 의존 방향은 항상 바깥 → 안쪽. 바운디드 컨텍스트는 `game/`(게임·분석·폴더·퍼즐)과 `patchnote/`(앱 안 패치 노트 — DB 없이 `docs/patch-notes`의 마크다운을 리소스로 읽는다). 아래 트리는 `game/`. 새 기능을 둘 곳과 컨텍스트 간 참조 규칙은 `.claude/rules/architecture.md`.
 
 ```
 game/
