@@ -27,11 +27,18 @@ object MoveClassifier {
 
     /**
      * 희생: 둔 기물이 그 칸에서의 교환(SEE)으로 잃는 순손실이 이 값(기물 가치 점수) 이상.
-     * 2 = 마이너 피스와 폰, 룩과 마이너(익스체인지). 폰 희생(1)은 제외한다 — 갬빗이 모두 브릴리언트가 되지 않게.
+     * 2 = 마이너 피스와 폰, 룩과 마이너(익스체인지). 폰 희생(1)은 제외한다 — 갬빗이 모두 탁월수가 되지 않게.
      */
     const val SACRIFICE_MIN_LOSS = 2
 
-    /** 브릴리언트: 수를 둔 뒤 둔 쪽 승률(%)이 이 값 이상이어야 한다. 25% ≈ 약 −3폰 (이보다 나쁘면 이미 진 포지션) */
+    /**
+     * 기물 희생: 순손실이 [SACRIFICE_MIN_LOSS]보다 작아도, 그 기물을 **더 싼 기물이 먼저 잡으면** 이 값부터 희생.
+     * 1 = 나이트·비숍을 주고 폰 두 개(Nxg5 hxg5 Bxg5), 룩을 주고 마이너+폰.
+     * 같은 값 기물이 잡는 순손실 1(Nd5 Nxd5 exd5 Qxd5)은 교환 뒤 폰을 잃은 것이라 제외한다.
+     */
+    const val PIECE_SACRIFICE_MIN_LOSS = 1
+
+    /** 탁월수: 수를 둔 뒤 둔 쪽 승률(%)이 이 값 이상이어야 한다. 25% ≈ 약 −3폰 (이보다 나쁘면 이미 진 포지션) */
     const val BRILLIANT_MIN_WIN_AFTER = 25.0
 
     /** 기물 가치(체스 통념). 킹은 잡힐 수 없으므로 공격자 가치/이동 기물 가치 모두 0으로 둔다. */
@@ -45,6 +52,16 @@ object MoveClassifier {
     )
 
     fun pieceValue(kind: PieceKind): Int = VALUES.getValue(kind)
+
+    /**
+     * 희생 여부. [piece]는 수를 둔 뒤 그 칸에 선 기물(승격이면 승격한 기물),
+     * [netLoss]는 그 칸 교환의 순손실, [firstCapturer]는 교환에서 그 기물을 처음 잡는 상대 기물(없으면 null).
+     */
+    fun isSacrifice(piece: PieceKind, netLoss: Int, firstCapturer: PieceKind?): Boolean {
+        if (netLoss >= SACRIFICE_MIN_LOSS) return true
+        if (piece == PieceKind.PAWN || firstCapturer == null) return false
+        return netLoss >= PIECE_SACRIFICE_MIN_LOSS && pieceValue(firstCapturer) < pieceValue(piece)
+    }
 
     /**
      * 수를 둔 직후 포지션의 평가를 cp로 변환(백 관점).
@@ -96,7 +113,7 @@ object MoveClassifier {
      * - isAtRisk (방어 없이 더 싼 기물에게 노출)
      * - 포획 수라면 이동 기물이 포획 기물보다 비싸야 진짜 희생
      * - 수를 둔 뒤 둔 쪽 승률([moverWinAfter], %)이 [BRILLIANT_MIN_WIN_AFTER] 이상 — 이미 진 포지션에서는
-     *   어떤 수든 승률이 0% 근처라 winLoss가 작게 나와 희생이 브릴리언트로 오인된다
+     *   어떤 수든 승률이 0% 근처라 winLoss가 작게 나와 희생이 탁월수로 오인된다
      */
     fun detectBrilliant(winLoss: Double, piece: PieceKind, captured: PieceKind?, isAtRisk: Boolean, moverWinAfter: Double): Boolean {
         if (winLoss >= BRILLIANT_WIN_TOLERANCE) return false

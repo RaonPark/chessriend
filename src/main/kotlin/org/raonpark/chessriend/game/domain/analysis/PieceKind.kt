@@ -12,7 +12,7 @@ enum class PieceKind {
  *
  * @property piece 이동한 기물
  * @property captured 포획한 기물 (없으면 null)
- * @property isAtRisk 이동 후 기물이 방어 없이, 더 싼 적 기물(킹=0)에게 잡힐 위치에 놓였는지
+ * @property isAtRisk 희생인지 — 그 칸의 교환에서 손해를 보는지 ([MoveClassifier.isSacrifice])
  */
 data class MoveContext(
     val piece: PieceKind,
