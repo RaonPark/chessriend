@@ -12,6 +12,8 @@ import org.raonpark.chessriend.game.domain.*
 import org.raonpark.chessriend.game.port.out.ChessGameClient
 import org.raonpark.chessriend.game.port.out.GameFetchCriteria
 import org.raonpark.chessriend.game.port.out.GameRepository
+import org.raonpark.chessriend.shared.exception.ImportAlreadyInProgressException
+import org.raonpark.chessriend.shared.resilience.LocalDistributedLock
 import java.time.Instant
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -26,7 +28,8 @@ class ImportGameServiceTest : DescribeSpec({
     val openingClassifier = mockk<OpeningClassifier> {
         io.mockk.every { classify(any<Game>()) } answers { firstArg() }
     }
-    val service = ImportGameService(listOf(lichessClient), gameRepository, openingClassifier)
+    val distributedLock = LocalDistributedLock()
+    val service = ImportGameService(listOf(lichessClient), gameRepository, openingClassifier, distributedLock)
 
     val criteria = GameFetchCriteria(username = "testuser")
 
@@ -154,6 +157,19 @@ class ImportGameServiceTest : DescribeSpec({
             val result = service.importGames(GameSource.LICHESS, criteria).toList()
 
             result.size shouldBe 3
+        }
+
+        it("동일 소스와 유저의 가져오기가 이미 진행 중이면 ImportAlreadyInProgressException 을 던진다") {
+            val existingToken = distributedLock.tryLock("import:LICHESS:lockeduser", 1.minutes)
+            try {
+                shouldThrow<ImportAlreadyInProgressException> {
+                    service.importGames(GameSource.LICHESS, GameFetchCriteria(username = "LockedUser")).toList()
+                }
+            } finally {
+                if (existingToken != null) {
+                    distributedLock.unlock("import:LICHESS:lockeduser", existingToken)
+                }
+            }
         }
     }
 })

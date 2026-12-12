@@ -5,7 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.raonpark.chessriend.game.domain.analysis.PositionEval
@@ -13,51 +13,129 @@ import org.raonpark.chessriend.shared.exception.EngineTimeoutException
 import org.raonpark.chessriend.shared.exception.EngineUnavailableException
 import java.io.BufferedReader
 import java.io.BufferedWriter
+import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 private val log = KotlinLogging.logger {}
 
 /**
  * 단일 Stockfish UCI 프로세스 래퍼. 한 번에 한 탐색만 수행한다(상호 배제는 [StockfishEnginePool] 담당).
  *
- * 모든 blocking stdin/stdout I/O 는 호출부에서 [Dispatchers.IO] 위에서만 수행된다.
+ * - 모든 blocking stdin/stdout I/O 는 호출부에서 [Dispatchers.IO] 위에서만 수행된다.
+ * - 시간 초과나 코루틴 취소 때 프로세스를 즉시 죽이지 않고 `stop` 을 보내 현재 탐색만 중단한다.
+ *   유예 시간([stopGraceTimeoutMs]) 안에 `bestmove` 가 오지 않으면 그때만 `destroy` 한다.
  */
 class UciStockfishProcess private constructor(
     private val process: Process,
     private val writer: BufferedWriter,
     private val reader: BufferedReader,
-) {
-    val isAlive: Boolean get() = process.isAlive
+    private val stopGraceTimeoutMs: Long,
+) : EngineProcess {
+    private val writeLock = Any()
+
+    override val isAlive: Boolean get() = process.isAlive
 
     /**
-     * 한 포지션을 [depth] 까지 분석. [timeoutMs] 초과 시 `stop` 으로 조기 종료하고 그때까지의 최선 평가를 반환.
+     * 한 포지션을 [depth] 까지 분석. [timeoutMs] 초과 시 `stop` 으로 조기 종료하고 그때까지의 최선 평가를
+     * `completed = false` 로 반환.
      * 점수 라인을 한 번도 못 받으면 [EngineTimeoutException].
      * 프로세스가 죽으면 [EngineUnavailableException].
      * [searchMoves] 가 있으면 그 수들 중에서만 고른다(UCI `searchmoves`).
      */
-    suspend fun evaluate(fen: String, depth: Int, timeoutMs: Long, searchMoves: List<String> = emptyList()): PositionEval =
-        withContext(Dispatchers.IO) {
-            send("position fen $fen")
-            send(if (searchMoves.isEmpty()) "go depth $depth" else "go depth $depth searchmoves ${searchMoves.joinToString(" ")}")
+    override suspend fun evaluate(
+        fen: String,
+        depth: Int,
+        timeoutMs: Long,
+        searchMoves: List<String>,
+    ): EngineSearchResult = withContext(Dispatchers.IO) {
+        send("position fen $fen")
+        send(
+            if (searchMoves.isEmpty()) "go depth $depth"
+            else "go depth $depth searchmoves ${searchMoves.joinToString(" ")}"
+        )
 
-            // 워치독: timeoutMs 후 stop 을 보내 bestmove 를 유도한다.
-            val watchdog = launch {
+        val finished = AtomicBoolean(false)
+        val stopRequested = AtomicBoolean(false)
+        val forceKillTask = AtomicReference<ScheduledFuture<*>?>(null)
+
+        // 워치독: 시간 초과(delay 가 끝남)와 코루틴 취소(delay 가 CancellationException) 모두 finally 에서 stop 을 보낸다.
+        // 본문이 blocking readLine 에 막혀 있는 동안에는 이 코루틴의 Job 이 완료되지 않아 invokeOnCompletion 이 불리지 않는다.
+        // 자식 코루틴은 부모가 취소되는 즉시 취소되므로 그 finally 를 쓴다.
+        val watchdog = launch {
+            try {
                 delay(timeoutMs)
                 log.warn { "engine search exceeded ${timeoutMs}ms; sending stop" }
-                runCatching { send("stop") }.throwCancellation()
-            }
-            val cancellationHandler = currentCoroutineContext().job.invokeOnCompletion { cause ->
-                if (cause is CancellationException) {
-                    process.destroy()
+            } finally {
+                if (!finished.get()) {
+                    stopRequested.set(true)
+                    forceKillTask.set(requestStop(finished))
                 }
             }
+        }
+
+        try {
+            val eval = readEval(fen)
+            finished.set(true)
+            currentCoroutineContext().ensureActive()
+            EngineSearchResult(eval = eval, completed = !stopRequested.get())
+        } finally {
+            finished.set(true)
+            watchdog.cancel()
+            forceKillTask.get()?.cancel(false)
+        }
+    }
+
+    /**
+     * 탐색 중단을 요청한다. 유예 시간([stopGraceTimeoutMs]) 안에 `bestmove` 가 오지 않으면 그때만 강제 종료해
+     * blocking readLine 을 풀어 준다(그러면 풀이 새 프로세스로 교체한다).
+     */
+    private fun requestStop(finished: AtomicBoolean): ScheduledFuture<*>? {
+        try {
+            send("stop")
+        } catch (e: IOException) {
+            log.warn(e) { "failed to send stop; destroying process" }
+            process.destroy()
+            return null
+        }
+        return cancelGraceScheduler.schedule({
+            if (!finished.get()) {
+                log.warn { "engine did not stop within ${stopGraceTimeoutMs}ms; destroying process" }
+                process.destroy()
+            }
+        }, stopGraceTimeoutMs, TimeUnit.MILLISECONDS)
+    }
+
+    override suspend fun ensureReady(timeoutMs: Long): Boolean {
+        if (!isAlive) return false
+        return withContext(Dispatchers.IO) {
+            val ready = AtomicBoolean(false)
+            val killTimer = cancelGraceScheduler.schedule({
+                if (!ready.get()) {
+                    log.warn { "engine did not reply readyok within ${timeoutMs}ms; destroying process" }
+                    process.destroy()
+                }
+            }, timeoutMs, TimeUnit.MILLISECONDS)
 
             try {
-                readEval(fen)
+                send("isready")
+                readUntil("readyok")
+                ready.set(true)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn(e) { "engine readiness check failed" }
+                false
             } finally {
-                cancellationHandler.dispose()
-                watchdog.cancel()
+                ready.set(true)
+                killTimer.cancel(false)
             }
         }
+    }
 
     private fun readEval(fen: String): PositionEval {
         // bestmove 가 올 때까지 모든 라인을 모은 뒤 MultiPV 1·2순위를 한 번에 추출한다.
@@ -73,7 +151,7 @@ class UciStockfishProcess private constructor(
             ?: throw EngineTimeoutException("No evaluation produced for position")
     }
 
-    private fun send(command: String) {
+    private fun send(command: String) = synchronized(writeLock) {
         writer.write(command)
         writer.newLine()
         writer.flush()
@@ -87,12 +165,16 @@ class UciStockfishProcess private constructor(
         }
     }
 
-    fun close() {
+    override fun close() {
         runCatching { send("quit") }.throwCancellation()
         runCatching { process.destroy() }.throwCancellation()
     }
 
     companion object {
+        private val cancelGraceScheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "stockfish-stop-grace").apply { isDaemon = true }
+        }
+
         /** 프로세스를 띄우고 UCI 핸드셰이크 + 옵션 설정까지 마친 인스턴스를 반환. blocking — IO 디스패처에서 호출. */
         fun start(props: ChessEngineProperties): UciStockfishProcess {
             val process = try {
@@ -105,6 +187,7 @@ class UciStockfishProcess private constructor(
                 process = process,
                 writer = process.outputStream.bufferedWriter(),
                 reader = process.inputStream.bufferedReader(),
+                stopGraceTimeoutMs = props.stopGraceTimeoutMs,
             )
             instance.send("uci")
             instance.readUntil("uciok")

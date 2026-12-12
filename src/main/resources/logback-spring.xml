@@ -9,15 +9,16 @@
         </encoder>
     </appender>
 
-    <!-- Loki Appender (test 프로파일에서는 비활성화) -->
-    <springProfile name="!test">
+    <!-- Loki Appender (monitoring 프로파일 활성화 시에만 Loki 로 푸시) -->
+    <springProfile name="monitoring">
         <appender name="LOKI" class="com.github.loki4j.logback.Loki4jAppender">
             <http>
-                <url>http://localhost:3100/loki/api/v1/push</url>
+                <url>${LOKI_URL:-http://localhost:3100/loki/api/v1/push}</url>
             </http>
             <format>
+                <!-- 카디널리티 폭발 방지를 위해 라벨은 application/level 만 두고 logger 는 JSON 본문에 남긴다 -->
                 <label>
-                    <pattern>application=${appName},level=%level,logger=%logger{36}</pattern>
+                    <pattern>application=${appName},level=%level</pattern>
                 </label>
                 <message>
                     <pattern>
@@ -35,16 +36,14 @@
                 <sortByTime>true</sortByTime>
             </format>
         </appender>
-    </springProfile>
 
-    <springProfile name="!test">
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>
             <appender-ref ref="LOKI"/>
         </root>
     </springProfile>
 
-    <springProfile name="test">
+    <springProfile name="!monitoring">
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>
         </root>

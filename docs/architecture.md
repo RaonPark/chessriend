@@ -159,6 +159,32 @@ eventSource.onerror = () => eventSource.close();
 curl -N "http://localhost:8081/api/games/import?source=LICHESS&username=magnus&max=5"
 ```
 
+### 캐시 · 복원력 아키텍처 (Local vs Redis 전환)
+
+엔진 과부하(Stockfish CPU 점유)와 외부 API(Lichess · Chess.com) 과도한 호출·차단을 막기 위해 캐시·Rate Limiter·분산 락을 인터페이스 뒤에 두고 `chessriend.infra.store` 프로퍼티(`local` | `redis`)로 구현체를 전환한다.
+
+```
+[StockfishEngineAdapter]
+  ├── PositionEvalCache (port/out)
+  │     ├── local (기본): Caffeine L1 + PostgreSQL position_eval_cache L2
+  │     └── redis (운영): ReactiveStringRedisTemplate (TTL 기반 공유 캐시, fail-open)
+  └── StockfishEnginePool (Bulkhead: 대기열 상한 + 대기 타임아웃 + 취소 시 stop 재사용)
+
+[RunGameAnalysisService]
+  └── 동일 gameId Single-flight 합치기 (진행 중 분석 공유, 마지막 구독자 이탈 시에만 취소)
+
+[LichessClient / ChessComClient] → [ExternalApiClientSupport]
+  ├── WebClient Netty connect/response 타임아웃
+  ├── Outbound RateLimiter (local: Caffeine / redis: Lua 원자 스크립트)
+  ├── 429는 Retry-After가 있을 때만 재시도 · 5xx 지수 백오프 재시도
+  └── 소스별 3-상태 CircuitBreaker (404는 장애 비집계)
+
+[ImportGameService]
+  └── DistributedLock (local: 인메모리 / redis: SET NX PX + Lua 토큰 검증 해제)으로 동일 대상 중복 임포트 차단
+```
+
+- **모니터링 스택 분리**: `docker-compose.yml`에서 Prometheus·Loki·Tempo·Grafana는 `profiles: ["monitoring"]`, Redis는 `profiles: ["redis"]`로 분리해 평소 로컬 개발은 PostgreSQL만 가볍게 띄운다. Spring도 `monitoring` 프로파일일 때만 Loki 푸시와 OTLP 트레이싱을 켠다.
+
 ## Frontend: Feature-based Structure
 
 ### 구조

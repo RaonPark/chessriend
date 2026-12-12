@@ -2,6 +2,9 @@ spring:
   application:
     name: chessriend
 
+  reactor:
+    context-propagation: auto
+
   r2dbc:
     url: r2dbc:postgresql://localhost:5432/chessriend
     username: chessriend
@@ -12,6 +15,23 @@ spring:
     user: chessriend
     password: chessriend
     locations: classpath:db/migration
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+# 캐시 · Rate Limiter · 분산 락 백엔드 전환
+# - local(기본): Caffeine L1 + PostgreSQL L2 + 인메모리 Rate Limiter/락
+# - redis(프로덕션): Reactive Redis + Lua 스크립트 원자 처리
+chessriend:
+  infra:
+    store: ${CHESSRIEND_INFRA_STORE:local}
+    local-cache:
+      max-size: ${CHESSRIEND_LOCAL_CACHE_MAX_SIZE:50000}
+      expire-after-access-minutes: ${CHESSRIEND_LOCAL_CACHE_EXPIRE_MIN:120}
+    redis-cache:
+      eval-ttl-hours: ${CHESSRIEND_REDIS_EVAL_TTL_HOURS:168}
 
 lichess:
   api:
@@ -35,6 +55,21 @@ chess:
     pool-size: ${CHESS_ENGINE_POOL_SIZE:2}
     multi-pv: ${CHESS_ENGINE_MULTI_PV:2}
     per-position-timeout-ms: ${CHESS_ENGINE_TIMEOUT_MS:15000}
+    max-waiting-requests: ${CHESS_ENGINE_MAX_WAITING:16}
+    acquire-timeout-ms: ${CHESS_ENGINE_ACQUIRE_TIMEOUT_MS:30000}
+    stop-grace-timeout-ms: ${CHESS_ENGINE_STOP_GRACE_MS:1500}
+
+  external-api:
+    connect-timeout-ms: ${CHESS_API_CONNECT_TIMEOUT_MS:5000}
+    response-timeout-ms: ${CHESS_API_RESPONSE_TIMEOUT_MS:30000}
+    max-retries: ${CHESS_API_MAX_RETRIES:2}
+    initial-backoff-ms: ${CHESS_API_INITIAL_BACKOFF_MS:500}
+    max-retry-after-seconds: ${CHESS_API_MAX_RETRY_AFTER_SEC:10}
+    rate-limit-window-ms: ${CHESS_API_RATE_LIMIT_WINDOW_MS:1000}
+    lichess-permits-per-window: ${CHESS_API_LICHESS_PERMITS:2}
+    chess-com-permits-per-window: ${CHESS_API_CHESSCOM_PERMITS:2}
+    circuit-failure-threshold: ${CHESS_API_CIRCUIT_FAILURE_THRESHOLD:5}
+    circuit-open-duration-ms: ${CHESS_API_CIRCUIT_OPEN_MS:30000}
 
 server:
   port: 8081
@@ -44,6 +79,10 @@ management:
     web:
       exposure:
         include: health,info,metrics,prometheus
+  health:
+    # local 모드에서는 Redis 가 없어도 /actuator/health 가 UP 을 유지하도록 기본 비활성화
+    redis:
+      enabled: false
   metrics:
     tags:
       application: ${spring.application.name}
@@ -51,12 +90,41 @@ management:
       percentiles-histogram:
         http.server.requests: true
   tracing:
+    # 기본 로컬 개발에서는 Tempo 전송 노이즈를 막기 위해 비활성화 (monitoring 프로파일에서 활성화)
+    enabled: false
     sampling:
-      probability: 1.0
-  otlp:
-    tracing:
-      endpoint: http://localhost:4318/v1/traces
+      probability: 0.0
 
 logging:
   pattern:
     correlation: "[${spring.application.name:},%mdc{traceId:-},%mdc{spanId:-}] "
+
+---
+spring:
+  config:
+    activate:
+      on-profile: monitoring
+
+management:
+  tracing:
+    enabled: true
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: redis
+
+chessriend:
+  infra:
+    store: redis
+
+management:
+  health:
+    redis:
+      enabled: true

@@ -13,7 +13,7 @@ chess.com / lichess.org에서 자신의 게임을 PGN으로 가져와 분석하�
   - 프론트: chess.js + react-chessboard + Stockfish WASM(`@lichess-org/stockfish-web`) — 실시간 평가·변형선
   - 백엔드: chesslib(SAN→FEN, 공격자/방어자 계산) + 네이티브 Stockfish(UCI 프로세스 풀) — 게임 일괄 분석·퍼즐 생성
 - **Test**: Kotest 6 + MockK + Testcontainers + MockWebServer / Vitest 4 + Testing Library + MSW
-- **Observability**: Prometheus · Loki · Tempo · Grafana (`docker-compose.yml`, `monitoring/`)
+- **Observability**: Prometheus · Loki · Tempo · Grafana (`docker-compose.yml`, `monitoring/`) — compose·Spring 모두 `monitoring` 프로파일일 때만 켜진다
 
 ## Behavioral Rules
 
@@ -66,7 +66,7 @@ Shared code: `shared/` (`config/`, `exception/`, `id/` Snowflake ID, `domain/`)
 
 ```bash
 # Infra
-docker compose up -d postgres            # DB만 (모니터링 스택까지: docker compose up -d)
+docker compose up -d postgres            # DB만 (모니터링 스택: docker compose --profile monitoring up -d + bootRun --args='--spring.profiles.active=monitoring')
 
 # Backend (:8081)
 ./gradlew bootRun

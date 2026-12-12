@@ -9,8 +9,9 @@ adapter/
 ├── in/web/         # REST Controller (suspend / Flow SSE) + DTO
 └── out/
     ├── persistence/  # R2DBC + jOOQ
-    ├── client/       # Lichess / Chess.com API (WebClient)
-    ├── engine/       # Stockfish UCI 프로세스 풀
+    ├── cache/        # 포지션 평가 캐시 (로컬: Caffeine+Postgres / 프로덕션: Reactive Redis)
+    ├── client/       # Lichess / Chess.com API (WebClient + Rate Limit/Retry/CircuitBreaker)
+    ├── engine/       # Stockfish UCI 프로세스 풀 (Bulkhead + stop 재사용)
     └── chess/        # chesslib (PGN 파싱·FEN 재구성·희생 판정·퍼즐 테마) + 리체스 오프닝 표
 ```
 
@@ -38,6 +39,14 @@ adapter/
 | `GameAnalysisPersistenceAdapter.kt` | `game_analyses` UPSERT(`onConflict(GAME_ID).doUpdate()`), 조회/일괄 조회(`IN`)/존재/삭제 |
 | `PuzzlePersistenceAdapter.kt` | `puzzles` + `puzzle_generations`(게임별 생성 완료 표시 — 0개여도 남겨 백필 재처리 방지). 정답은 공백 구분 UCI, 테마는 `VARCHAR[]` — 필터 `:theme = ANY(themes)`, 테마별 수 `unnest` 집계, 모르는 테마 이름은 무시. 게임 삭제 시 FK CASCADE. 재생성은 `ON CONFLICT (game_id, move_index) DO UPDATE` — 같은 수의 퍼즐은 ID가 유지돼 풀이 기록이 남고, 사라진 수의 퍼즐만 삭제. `puzzle_attempts`(방문자·퍼즐 PK)도 담당: 기록은 `INSERT ... SELECT FROM puzzles ... ON CONFLICT DO NOTHING`(첫 결과만), 안 푼 퍼즐은 `NOT EXISTS`, 안 푼 수는 `count(*) FILTER (WHERE NOT EXISTS ...)` |
 | `FolderPersistenceAdapter.kt` | `folders`/`game_folders`. 게임 넣기는 `INSERT ... SELECT ... ON CONFLICT DO NOTHING`(없는·중복 게임 무시), 유니크 위반 → `DuplicateFolderNameException` |
+| `PositionEvalCachePersistenceAdapter.kt` | `position_eval_cache`(복합 PK `fen_key, depth, multi_pv`). `ON CONFLICT DO UPDATE`로 포지션 평가 영속 캐시 저장·조회(로컬 L2) |
+
+## out/cache — 포지션 평가 캐시
+
+| 파일 | 내용 |
+| --- | --- |
+| `LocalPositionEvalCacheAdapter.kt` | `chessriend.infra.store=local`(기본). Caffeine L1 + PostgreSQL(`PositionEvalRepository`) L2 2단 캐시 + Micrometer `chessriend.cache.eval`·`CaffeineCacheMetrics` |
+| `RedisPositionEvalCacheAdapter.kt` | `chessriend.infra.store=redis`. `ReactiveStringRedisTemplate` 기반 공유 캐시(설정 TTL, 장애 시 fail-open) |
 
 **jOOQ → R2DBC 패턴**(`GamePersistenceAdapter.bindQuery`):
 ```kotlin
@@ -56,11 +65,12 @@ query.params.entries.forEachIndexed { i, (_, p) ->
 
 | 파일 | 내용 |
 | --- | --- |
-| `LichessClient.kt` (+ `LichessConfig`) | `lichess.org` NDJSON 스트림 → `Flow<Game>`. 토큰 있으면 `Authorization: Bearer`. 시계 배열로 `timeSpent` 계산 |
-| `ChessComClient.kt` (+ `ChessComConfig`) | `api.chess.com` 월별 아카이브 조회 → 날짜 필터 → 최신순 정렬 → `Flow<Game>`. User-Agent `Chessriend/1.0`, maxInMemorySize 16MB |
+| `LichessClient.kt` (+ `LichessConfig`) | `lichess.org` NDJSON 스트림 → `Flow<Game>`. 토큰 있으면 `Authorization: Bearer`. 시계 배열로 `timeSpent` 계산. `ExternalApiClientSupport` 경유 |
+| `ChessComClient.kt` (+ `ChessComConfig`) | `api.chess.com` 월별 아카이브 조회 → 날짜 필터 → 최신순 정렬 → `Flow<Game>`. User-Agent `Chessriend/1.0`, maxInMemorySize 16MB. `ExternalApiClientSupport` 경유 |
+| `ExternalApiClientSupport.kt` (+ `ExternalApiResilienceProperties`) | Netty 타임아웃 적용 WebClient 생성 + Outbound `RateLimiter` 스로틀링 + 429 재시도(`Retry-After`가 있을 때만)·5xx 백오프 재시도 + 소스별 `CircuitBreaker` + Micrometer 요청/서킷 지표 |
 
 - 코루틴 WebClient 확장(`awaitBody`/`bodyToFlow`)만 사용, **`.block()` 금지**.
-- API 오류 → `shared`의 외부 API 예외로 변환: `429 → ExternalApiRateLimitException`, `404 → ExternalApiUserNotFoundException`, 그 외 → `ExternalApiException`.
+- API 오류 → `shared`의 외부 API 예외로 변환: `429 → ExternalApiRateLimitException`, `404 → ExternalApiUserNotFoundException`, 서킷 오픈 → `ExternalApiCircuitOpenException`(502), 그 외 → `ExternalApiException`.
 
 ## out/engine — Stockfish UCI
 
@@ -70,10 +80,10 @@ StockfishEngineAdapter → StockfishEnginePool → UciStockfishProcess × N → 
 
 | 파일 | 내용 |
 | --- | --- |
-| `ChessEngineProperties.kt` | `@ConfigurationProperties("chess.engine")` — path/depth/threads/hashMb/poolSize/timeout |
-| `StockfishEngineAdapter.kt` | `ChessEngine` 구현 — 풀에서 프로세스 빌려 `evaluate`. `evaluateAmong`은 `go depth N searchmoves …`로 정해 준 수 안에서만 탐색(빈 목록은 거부) |
-| `StockfishEnginePool.kt` | Channel 기반 프로세스 풀. **지연 초기화**(첫 borrow까지 프로세스 안 띄움 → Stockfish 미설치 환경에서도 앱 기동 OK). 죽은 프로세스 자동 교체, `DisposableBean`로 종료 정리 |
-| `UciStockfishProcess.kt` | 프로세스 1개 래퍼. `Dispatchers.IO`에서 blocking UCI I/O, 타임아웃 시 `stop` 전송, 취소 시 `destroy` |
+| `ChessEngineProperties.kt` | `@ConfigurationProperties("chess.engine")` — path/depth/threads/hashMb/poolSize/timeout + Bulkhead(`maxWaitingRequests`, `acquireTimeoutMs`, `stopGraceTimeoutMs`) |
+| `StockfishEngineAdapter.kt` | `ChessEngine` 구현 — `evaluate`는 `PositionEvalCache` 먼저 조회 후 미스 시 풀에서 평가하고, 목표 depth까지 끝까지 탐색한 결과만 캐시에 저장(시간 초과로 `stop`된 결과는 저장하지 않음). `evaluateAmong`은 `go depth N searchmoves …`로 정해 준 수 안에서만 탐색(빈 목록은 거부) |
+| `StockfishEnginePool.kt` | Channel 기반 프로세스 풀. **지연 초기화**, **Bulkhead**(대기열 상한·타임아웃 초과 시 `EngineBusyException` 503), 오류·취소 시 `ensureReady` 점검 후 살아 있으면 재사용·응답 없을 때만 교체, `DisposableBean`로 종료 정리 |
+| `UciStockfishProcess.kt` (+ `EngineProcess.kt`) | 프로세스 1개 래퍼. `Dispatchers.IO`에서 blocking UCI I/O, 타임아웃·취소 시 `stop` 전송(유예 시간 초과 시에만 `destroy`) 및 `isready`/`readyok` 검증 |
 | `UciParser.kt` | `info ... score cp|mate` 파싱 + side-to-move → 백 관점 부호 보정(`flipFor`) |
 
 ## out/chess — 체스 규칙 (chesslib)

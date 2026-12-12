@@ -11,9 +11,23 @@ services:
     volumes:
       - chessriend-data:/var/lib/postgresql/data
 
+  # 프로덕션 캐시/분산 락/Rate Limiter 테스트 시: docker compose --profile redis up -d
+  redis:
+    image: redis:7-alpine
+    container_name: chessriend-redis
+    profiles: ["redis"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: ["redis-server", "--appendonly", "yes"]
+    restart: unless-stopped
+
+  # 모니터링 스택이 필요할 때만: docker compose --profile monitoring up -d
   prometheus:
     image: prom/prometheus:v3.4.0
     container_name: chessriend-prometheus
+    profiles: ["monitoring"]
     ports:
       - "9090:9090"
     volumes:
@@ -29,6 +43,7 @@ services:
   loki:
     image: grafana/loki:3.5.0
     container_name: chessriend-loki
+    profiles: ["monitoring"]
     ports:
       - "3100:3100"
     volumes:
@@ -40,6 +55,7 @@ services:
   tempo:
     image: grafana/tempo:2.7.2
     container_name: chessriend-tempo
+    profiles: ["monitoring"]
     ports:
       - "3200:3200"   # Tempo HTTP API
       - "4317:4317"   # OTLP gRPC
@@ -55,6 +71,7 @@ services:
   grafana:
     image: grafana/grafana:12.0.1
     container_name: chessriend-grafana
+    profiles: ["monitoring"]
     ports:
       - "3000:3000"
     environment:
@@ -72,6 +89,7 @@ services:
 
 volumes:
   chessriend-data:
+  redis-data:
   prometheus-data:
   grafana-data:
   loki-data:

@@ -1,9 +1,9 @@
 package org.raonpark.chessriend.game.adapter.out.client
 
 import io.github.oshai.kotlinlogging.KotlinLogging
-import tools.jackson.databind.JsonNode
-import tools.jackson.databind.ObjectMapper
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.reactive.asFlow
 import org.raonpark.chessriend.game.domain.*
@@ -19,6 +19,8 @@ import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.bodyToFlux
 import reactor.core.publisher.Mono
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 
@@ -29,23 +31,36 @@ private val log = KotlinLogging.logger {}
 class LichessClient(
     private val lichessConfig: LichessConfig,
     private val objectMapper: ObjectMapper,
+    private val support: ExternalApiClientSupport,
 ) : ChessGameClient {
 
     override val source: GameSource = GameSource.LICHESS
 
     private val webClient: WebClient by lazy {
-        WebClient.builder()
-            .baseUrl(lichessConfig.baseUrl)
-            .apply {
-                if (lichessConfig.token.isNotBlank()) {
-                    it.defaultHeader("Authorization", "Bearer ${lichessConfig.token}")
-                }
+        support.createWebClient(lichessConfig.baseUrl) { builder ->
+            if (lichessConfig.token.isNotBlank()) {
+                builder.defaultHeader("Authorization", "Bearer ${lichessConfig.token}")
             }
-            .build()
+        }
     }
 
-    override fun fetchGames(criteria: GameFetchCriteria): Flow<Game> {
-        return webClient.get()
+    override fun fetchGames(criteria: GameFetchCriteria): Flow<Game> = flow {
+        // 스트림을 열기 전에 Rate Limit · Circuit Breaker · Retry 를 거치고,
+        // 첫 응답 헤더가 정상(200)으로 열리면 NDJSON 을 끝까지 스트리밍한다.
+        // 이미 게임을 emit 하기 시작한 뒤의 오류는 중복 emit 방지를 위해 재시도하지 않는다.
+        var emittedAny = false
+        support.execute(ExternalApiClientSupport.SOURCE_LICHESS) {
+            if (emittedAny) return@execute
+            val stream = openNdjsonStream(criteria)
+            stream.collect { game ->
+                emittedAny = true
+                emit(game)
+            }
+        }
+    }
+
+    private fun openNdjsonStream(criteria: GameFetchCriteria): Flow<Game> =
+        webClient.get()
             .uri { builder ->
                 builder.path("/api/games/user/{username}")
                     .queryParamIfPresent("since", criteria.since?.toEpochMilli())
@@ -66,13 +81,13 @@ class LichessClient(
             .accept(MediaType.parseMediaType("application/x-ndjson"))
             .retrieve()
             .onStatus({ it == HttpStatus.TOO_MANY_REQUESTS }) { response ->
-                response.createException().map { cause ->
+                response.createException().map {
                     val retryAfter = response.headers().header("Retry-After").firstOrNull()?.toLongOrNull()
-                    ExternalApiRateLimitException("lichess", retryAfter) as Throwable
+                    ExternalApiRateLimitException(ExternalApiClientSupport.SOURCE_LICHESS, retryAfter) as Throwable
                 }
             }
             .onStatus({ it == HttpStatus.NOT_FOUND }) {
-                Mono.just(ExternalApiUserNotFoundException("lichess", criteria.username) as Throwable)
+                Mono.just(ExternalApiUserNotFoundException(ExternalApiClientSupport.SOURCE_LICHESS, criteria.username) as Throwable)
             }
             .onStatus({ it.is4xxClientError || it.is5xxServerError }) { response ->
                 response.createException().map { cause ->
@@ -84,7 +99,6 @@ class LichessClient(
             .map { line -> parseGame(line) }
             .asFlow()
             .onStart { log.debug { "lichess ndjson stream opened: username=${criteria.username}" } }
-    }
 
     private fun parseGame(ndjsonLine: String): Game {
         val node = objectMapper.readTree(ndjsonLine)

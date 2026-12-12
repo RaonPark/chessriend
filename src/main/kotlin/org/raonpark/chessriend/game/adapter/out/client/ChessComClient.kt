@@ -1,8 +1,6 @@
 package org.raonpark.chessriend.game.adapter.out.client
 
 import io.github.oshai.kotlinlogging.KotlinLogging
-import tools.jackson.databind.JsonNode
-import tools.jackson.databind.ObjectMapper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.reactor.awaitSingle
@@ -19,6 +17,8 @@ import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.bodyToMono
 import reactor.core.publisher.Mono
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneOffset
@@ -31,16 +31,17 @@ private val log = KotlinLogging.logger {}
 class ChessComClient(
     private val chessComConfig: ChessComConfig,
     private val objectMapper: ObjectMapper,
+    private val support: ExternalApiClientSupport,
 ) : ChessGameClient {
 
     override val source: GameSource = GameSource.CHESS_COM
 
     private val webClient: WebClient by lazy {
-        WebClient.builder()
-            .baseUrl(chessComConfig.baseUrl)
-            .defaultHeader("User-Agent", chessComConfig.userAgent)
-            .codecs { it.defaultCodecs().maxInMemorySize(16 * 1024 * 1024) } // 16MB (월별 아카이브가 클 수 있음)
-            .build()
+        support.createWebClient(chessComConfig.baseUrl) { builder ->
+            builder
+                .defaultHeader("User-Agent", chessComConfig.userAgent)
+                .codecs { it.defaultCodecs().maxInMemorySize(16 * 1024 * 1024) } // 16MB (월별 아카이브가 클 수 있음)
+        }
     }
 
     override fun fetchGames(criteria: GameFetchCriteria): Flow<Game> = flow {
@@ -59,58 +60,62 @@ class ChessComClient(
         }
     }
 
-    private suspend fun fetchArchiveUrls(username: String): List<String> {
-        val body = webClient.get()
-            .uri("/pub/player/{username}/games/archives", username)
-            .retrieve()
-            .onStatus({ it == HttpStatus.TOO_MANY_REQUESTS }) {
-                Mono.just(ExternalApiRateLimitException("chess.com") as Throwable)
-            }
-            .onStatus({ it == HttpStatus.NOT_FOUND }) {
-                Mono.just(ExternalApiUserNotFoundException("chess.com", username) as Throwable)
-            }
-            .onStatus({ it.is4xxClientError || it.is5xxServerError }) { response ->
-                response.createException().map { cause ->
-                    ExternalApiException("chess.com API error: ${response.statusCode()}", cause) as Throwable
+    private suspend fun fetchArchiveUrls(username: String): List<String> =
+        support.execute(ExternalApiClientSupport.SOURCE_CHESS_COM) {
+            val body = webClient.get()
+                .uri("/pub/player/{username}/games/archives", username)
+                .retrieve()
+                .onStatus({ it == HttpStatus.TOO_MANY_REQUESTS }) { response ->
+                    val retryAfter = response.headers().header("Retry-After").firstOrNull()?.toLongOrNull()
+                    Mono.just(ExternalApiRateLimitException(ExternalApiClientSupport.SOURCE_CHESS_COM, retryAfter) as Throwable)
                 }
-            }
-            .bodyToMono<String>()
-            .awaitSingle()
+                .onStatus({ it == HttpStatus.NOT_FOUND }) {
+                    Mono.just(ExternalApiUserNotFoundException(ExternalApiClientSupport.SOURCE_CHESS_COM, username) as Throwable)
+                }
+                .onStatus({ it.is4xxClientError || it.is5xxServerError }) { response ->
+                    response.createException().map { cause ->
+                        ExternalApiException("chess.com API error: ${response.statusCode()}", cause) as Throwable
+                    }
+                }
+                .bodyToMono<String>()
+                .awaitSingle()
 
-        val node = objectMapper.readTree(body)
-        return buildList {
-            node["archives"]?.forEach { add(it.textValue()) }
+            val node = objectMapper.readTree(body)
+            buildList {
+                node["archives"]?.forEach { add(it.textValue()) }
+            }
         }
-    }
 
     /**
      * 특정 월의 게임 목록을 **최신 → 오래된 순**으로 반환.
      * chess.com API는 end_time 오름차순(오래된 것부터)으로 반환하므로 내부에서 뒤집어 통일된 순서를 보장.
      */
-    private suspend fun fetchMonthlyGames(archiveUrl: String): List<JsonNode> {
-        // archiveUrl은 전체 URL (https://api.chess.com/pub/player/.../games/2026/04)
-        // baseUrl을 제거하고 상대 경로로 요청
-        val path = archiveUrl.removePrefix(chessComConfig.baseUrl)
+    private suspend fun fetchMonthlyGames(archiveUrl: String): List<JsonNode> =
+        support.execute(ExternalApiClientSupport.SOURCE_CHESS_COM) {
+            // archiveUrl은 전체 URL (https://api.chess.com/pub/player/.../games/2026/04)
+            // baseUrl을 제거하고 상대 경로로 요청
+            val path = archiveUrl.removePrefix(chessComConfig.baseUrl)
 
-        val body = webClient.get()
-            .uri(path)
-            .retrieve()
-            .onStatus({ it == HttpStatus.TOO_MANY_REQUESTS }) {
-                Mono.just(ExternalApiRateLimitException("chess.com") as Throwable)
-            }
-            .onStatus({ it.is4xxClientError || it.is5xxServerError }) { response ->
-                response.createException().map { cause ->
-                    ExternalApiException("chess.com API error: ${response.statusCode()}", cause) as Throwable
+            val body = webClient.get()
+                .uri(path)
+                .retrieve()
+                .onStatus({ it == HttpStatus.TOO_MANY_REQUESTS }) { response ->
+                    val retryAfter = response.headers().header("Retry-After").firstOrNull()?.toLongOrNull()
+                    Mono.just(ExternalApiRateLimitException(ExternalApiClientSupport.SOURCE_CHESS_COM, retryAfter) as Throwable)
                 }
-            }
-            .bodyToMono<String>()
-            .awaitSingleOrNull() ?: return emptyList()
+                .onStatus({ it.is4xxClientError || it.is5xxServerError }) { response ->
+                    response.createException().map { cause ->
+                        ExternalApiException("chess.com API error: ${response.statusCode()}", cause) as Throwable
+                    }
+                }
+                .bodyToMono<String>()
+                .awaitSingleOrNull() ?: return@execute emptyList()
 
-        val node = objectMapper.readTree(body)
-        return buildList {
-            node["games"]?.forEach { add(it) }
-        }.asReversed()
-    }
+            val node = objectMapper.readTree(body)
+            buildList {
+                node["games"]?.forEach { add(it) }
+            }.asReversed()
+        }
 
     private fun filterArchivesByDate(
         urls: List<String>,

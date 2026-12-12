@@ -7,6 +7,7 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlinx.coroutines.flow.toList
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -15,6 +16,8 @@ import org.raonpark.chessriend.game.port.out.GameFetchCriteria
 import org.raonpark.chessriend.shared.exception.ExternalApiRateLimitException
 import org.raonpark.chessriend.shared.exception.ExternalApiUserNotFoundException
 import org.raonpark.chessriend.shared.exception.ExternalApiException
+import org.raonpark.chessriend.shared.resilience.LocalRateLimiter
+import java.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 class LichessClientTest : DescribeSpec({
@@ -30,7 +33,13 @@ class LichessClientTest : DescribeSpec({
             baseUrl = mockServer.url("/").toString().trimEnd('/'),
             token = "",
         )
-        client = LichessClient(config, objectMapper)
+        val support = ExternalApiClientSupport(
+            rateLimiter = LocalRateLimiter(),
+            props = ExternalApiResilienceProperties(maxRetries = 0, lichessPermitsPerWindow = 100),
+            meterRegistry = SimpleMeterRegistry(),
+            clock = Clock.systemUTC(),
+        )
+        client = LichessClient(config, objectMapper, support)
     }
 
     afterEach {
@@ -125,7 +134,13 @@ class LichessClientTest : DescribeSpec({
                 baseUrl = mockServer.url("/").toString().trimEnd('/'),
                 token = "lip_test_token_123",
             )
-            val clientWithToken = LichessClient(configWithToken, objectMapper)
+            val tokenSupport = ExternalApiClientSupport(
+                rateLimiter = LocalRateLimiter(),
+                props = ExternalApiResilienceProperties(maxRetries = 0, lichessPermitsPerWindow = 100),
+                meterRegistry = SimpleMeterRegistry(),
+                clock = Clock.systemUTC(),
+            )
+            val clientWithToken = LichessClient(configWithToken, objectMapper, tokenSupport)
 
             mockServer.enqueue(
                 MockResponse.Builder()

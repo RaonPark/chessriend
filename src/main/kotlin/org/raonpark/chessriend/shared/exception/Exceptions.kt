@@ -31,13 +31,27 @@ open class ExternalApiException(message: String, cause: Throwable? = null) :
 /**
  * 외부 API Rate Limit 초과 (HTTP 429)
  */
-class ExternalApiRateLimitException(source: String, retryAfterSeconds: Long? = null) :
-    ExternalApiException(
-        buildString {
-            append("$source API rate limit exceeded")
-            if (retryAfterSeconds != null) append(". Retry after ${retryAfterSeconds}s")
-        }
-    )
+class ExternalApiRateLimitException(
+    source: String,
+    val retryAfterSeconds: Long? = null,
+) : ExternalApiException(
+    buildString {
+        append("$source API rate limit exceeded")
+        if (retryAfterSeconds != null) append(". Retry after ${retryAfterSeconds}s")
+    }
+)
+
+/**
+ * 외부 API 서킷 브레이커가 열려 호출이 차단됨 (HTTP 502)
+ */
+class ExternalApiCircuitOpenException(source: String) :
+    ExternalApiException("$source API circuit breaker is open")
+
+/**
+ * 동일 대상 게임 가져오기가 이미 진행 중 (HTTP 409)
+ */
+class ImportAlreadyInProgressException(source: String, username: String) :
+    ConflictException("Game import already in progress for $source:$username")
 
 /**
  * 외부 API에서 사용자를 찾을 수 없음 (HTTP 404)
@@ -62,6 +76,12 @@ open class EngineException(message: String, cause: Throwable? = null) :
  */
 class EngineUnavailableException(message: String, cause: Throwable? = null) :
     EngineException(message, cause)
+
+/**
+ * 엔진 풀이 포화되어 대기 시간/대기열 한도를 초과 (HTTP 503)
+ */
+class EngineBusyException(message: String) :
+    EngineException(message)
 
 /**
  * 포지션 분석이 제한 시간을 초과 (HTTP 504)
