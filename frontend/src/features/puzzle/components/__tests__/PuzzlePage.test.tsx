@@ -23,10 +23,25 @@ vi.mock('react-chessboard', () => ({
   },
 }))
 
+// 분석 보드의 브라우저 Stockfish(WASM)는 jsdom 에서 띄우지 않는다 — 로딩 중인 엔진 대역
+vi.mock('@/features/game/hooks/useStockfish', () => ({
+  useStockfish: () => ({ isReady: false, evaluation: null, isEvaluating: false, evaluationFen: null, evaluate: () => {} }),
+}))
+
 function drop(from: string, to: string) {
   act(() => {
     board.options?.onPieceDrop?.({ sourceSquare: from, targetSquare: to })
   })
+}
+
+/** 기본 포크 퍼즐을 끝까지 맞게 풀어 결과가 나올 때까지 */
+async function solveForkPuzzle() {
+  renderWithProviders(<PuzzlePage />)
+  await screen.findByRole('complementary', { name: '퍼즐 패널' })
+  drop('d5', 'c7')
+  await waitFor(() => expect(screen.getByTestId('chessboard').getAttribute('data-position')).toMatch(/^r7\/2N1k3\//))
+  drop('c7', 'a8')
+  await screen.findByLabelText('퍼즐 결과')
 }
 
 /** 보드 칸 위 정답/오답 표시 ("good:c7" 등, 없으면 null) */
@@ -63,14 +78,20 @@ function mockPuzzles(respond: (params: URLSearchParams) => RandomBody, themes = 
 }
 
 describe('PuzzlePage', () => {
-  it('보드 옆 패널에 상대·진행·기보를 보여주고, 내 색 안내·진행 문구·테마 칩·테마는 없다', async () => {
+  it('보드 옆 패널에 기보와 버튼(힌트·정답 보기·건너뛰기)을 보여주고, 상대·정답 길이·내 색 안내·진행 문구·테마는 없다', async () => {
     const requests = mockPuzzles(() => ({ puzzle: createPuzzle(), totalCount: 2 }))
 
     renderWithProviders(<PuzzlePage />)
 
     const panel = await screen.findByRole('complementary', { name: '퍼즐 패널' })
-    expect(panel).toHaveTextContent('vs Sukhsahej_1 (1620)')
-    expect(within(panel).getByRole('img', { name: '내 수 0/2' })).toBeInTheDocument()
+    // 상대·레이팅·시간 분류·날짜와 정답 길이(내 수 n/m)는 드러내지 않는다
+    expect(panel).not.toHaveTextContent('Sukhsahej_1')
+    expect(panel).not.toHaveTextContent('래피드')
+    expect(within(panel).queryByRole('img', { name: /내 수/ })).not.toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: '힌트' })).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: '정답 보기' })).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: '건너뛰기' })).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: '분석' })).not.toBeInTheDocument()
     // 기보: 게임 수순 + 상대의 실수(기보 기호)
     expect(screen.getByLabelText('기보')).toHaveTextContent('1.Nd5Ke8??')
     // 내 색이 아래 (백 퍼즐)
@@ -125,14 +146,12 @@ describe('PuzzlePage', () => {
 
     await user.click(within(panel).getByRole('button', { name: '힌트' }))
     expect(within(panel).getByRole('button', { name: '힌트' })).toBeDisabled()
-    expect(panel).toHaveTextContent('힌트 사용')
 
     drop('d5', 'c7')
     expect(boardMarker()).toBe('good:c7')
     // 상대 응수(Ke7) 뒤 내 차례
     await waitFor(() => expect(screen.getByTestId('chessboard').getAttribute('data-position')).toMatch(/^r7\/2N1k3\//))
     expect(boardMarker()).toBeNull()
-    expect(within(panel).getByRole('img', { name: '내 수 1/2' })).toBeInTheDocument()
 
     drop('c7', 'a8')
 
@@ -144,9 +163,11 @@ describe('PuzzlePage', () => {
     expect(requests.attempts[0].body).toEqual({ outcome: 'SOLVED', hintUsed: true })
     expect(within(panel).getByRole('button', { name: /다음 퍼즐/ })).toBeInTheDocument()
     expect(within(panel).getByRole('button', { name: /다시 풀기/ })).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: '분석' })).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: '정답 보기' })).not.toBeInTheDocument()
   })
 
-  it('정답 보기를 누르면 정답을 재생한 뒤 결과(실패·실전 여부·정답 수순·테마·원본 게임)를 공개하고, 결과를 한 번 기록한다', async () => {
+  it('정답 보기를 누르면 정답을 재생한 뒤 결과(실패·실전 여부·정답 수순·테마·경기 보러 가기)를 공개하고, 결과를 한 번 기록한다', async () => {
     const requests = mockPuzzles(() => ({ puzzle: createPuzzle(), totalCount: 2 }))
     const user = userEvent.setup()
     renderWithProviders(<PuzzlePage />)
@@ -162,10 +183,13 @@ describe('PuzzlePage', () => {
     expect(within(result).getByText('실전에서 놓친 수')).toBeInTheDocument()
     expect(result).toHaveTextContent('실전: 2.Kf2')
     expect(within(result).getByText('2.Nc7+ Ke7 3.Nxa8')).toBeInTheDocument()
-    expect(within(result).getByRole('link', { name: /원본 게임에서 보기/ })).toHaveAttribute(
+    expect(within(result).getByRole('button', { name: '포크' })).toBeInTheDocument()
+    // 실전에서 놓친 퍼즐 → 정답 수순을 변형선으로 넣도록 line 을 넘긴다
+    expect(within(result).getByRole('link', { name: '경기 보러 가기' })).toHaveAttribute(
       'href',
-      '/games/351049825678000128?move=1',
+      '/games/351049825678000128?move=1&line=d5c7,e8e7,c7a8',
     )
+    expect(screen.getByRole('button', { name: '분석' })).toBeInTheDocument()
     // 틀리지 않고 정답을 봤다 → REVEALED, 같은 방문자 ID 로
     await waitFor(() => expect(requests.attempts).toHaveLength(1))
     expect(requests.attempts[0]).toEqual({
@@ -173,6 +197,58 @@ describe('PuzzlePage', () => {
       visitorId: requests.visitorIds[0],
       body: { outcome: 'REVEALED', hintUsed: false },
     })
+  })
+
+  it('실전에서 찾은 퍼즐이면 경기 보러 가기는 그 장면만 연다 (변형선 없이)', async () => {
+    mockPuzzles(() => ({ puzzle: createPuzzle({ foundInGame: true, playedSan: 'Nc7+' }), totalCount: 2 }))
+    await solveForkPuzzle()
+
+    const result = screen.getByLabelText('퍼즐 결과')
+    expect(within(result).getByText('실전에서 찾은 수')).toBeInTheDocument()
+    expect(within(result).getByRole('link', { name: '경기 보러 가기' })).toHaveAttribute(
+      'href',
+      '/games/351049825678000128?move=1',
+    )
+  })
+
+  it('분석을 누르면 퍼즐 수순만 담은 분석 보드로 바뀌고, 양쪽 수를 두며 이어 보다가 ✕ 로 결과로 돌아온다', async () => {
+    mockPuzzles(() => ({ puzzle: createPuzzle(), totalCount: 2 }))
+    const user = userEvent.setup()
+    await solveForkPuzzle()
+
+    await user.click(screen.getByRole('button', { name: '분석' }))
+
+    const analysis = screen.getByRole('complementary', { name: '퍼즐 분석 패널' })
+    expect(screen.queryByRole('complementary', { name: '퍼즐 패널' })).not.toBeInTheDocument()
+    expect(analysis).toHaveTextContent('Stockfish 로딩 중...')
+    // 기보는 상대 실수 + 정답 수순만 (게임 앞 수순 Nd5 는 없다), 정답 마지막 수에서 시작
+    const moves = within(analysis).getByLabelText('분석 기보')
+    expect(moves).toHaveTextContent(/Ke8.*Nc7\+.*Ke7.*Nxa8/)
+    expect(moves).not.toHaveTextContent('Nd5')
+    expect(screen.getByTestId('chessboard').getAttribute('data-position')).toMatch(/^N7\//)
+    expect(within(analysis).getByRole('link', { name: '경기 보러 가기' })).toHaveAttribute(
+      'href',
+      '/games/351049825678000128?move=1&line=d5c7,e8e7,c7a8',
+    )
+    expect(within(analysis).getByRole('button', { name: /다음 퍼즐/ })).toBeInTheDocument()
+
+    // 상대(흑) 수도 둘 수 있다 — 정답 뒤에 이어 붙는다
+    drop('e7', 'd6')
+    expect(screen.getByTestId('chessboard').getAttribute('data-position')).toMatch(/^N7\/8\/3k4\//)
+    expect(moves).toHaveTextContent('Kd6')
+
+    // 수 넘기기: 이전 수 → 정답 끝, 상대 실수 칸 → 퍼즐 시작 장면
+    await user.click(screen.getByRole('button', { name: '이전 수' }))
+    expect(screen.getByTestId('chessboard').getAttribute('data-position')).toMatch(/^N7\/4k3\//)
+    await user.click(within(moves).getByRole('button', { name: /^Ke8/ }))
+    expect(screen.getByTestId('chessboard')).toHaveAttribute('data-position', 'r3k3/8/8/3N4/8/8/8/6K1 w - - 1 2')
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByTestId('chessboard').getAttribute('data-position')).toMatch(/^r3k3\/2N5\//)
+
+    await user.click(within(analysis).getByRole('button', { name: '분석 끝내기' }))
+
+    expect(screen.getByRole('complementary', { name: '퍼즐 패널' })).toBeInTheDocument()
+    expect(screen.getByLabelText('퍼즐 결과')).toBeInTheDocument()
   })
 
   it('결과의 테마 태그에 마우스를 올리면 설명이 뜬다', async () => {

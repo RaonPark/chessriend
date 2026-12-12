@@ -9,11 +9,22 @@ export interface EvalResult {
   bestMove: string | null  // 엔진 최선수 (UCI, 예: "e2e4", "e7e8q"). 캐시된 평가에는 없음.
 }
 
-export function useStockfish(depth = ANALYSIS_DEPTH) {
+interface StockfishOptions {
+  /** 한 포지션의 탐색이 끝날 때마다 (그 포지션 FEN, 최종 평가). 여러 포지션을 차례로 평가해 모아 둘 때 쓴다 */
+  onResult?: (fen: string, result: EvalResult) => void
+}
+
+export function useStockfish(depth = ANALYSIS_DEPTH, { onResult }: StockfishOptions = {}) {
   const engineRef = useRef<{ uci: (cmd: string) => void; listen: (line: string) => void } | null>(null)
   const [isReady, setIsReady] = useState(false)
   const [evaluation, setEvaluation] = useState<EvalResult | null>(null)
   const [isEvaluating, setIsEvaluating] = useState(false)
+  /** evaluation이 어느 포지션의 평가인지 — evaluation과 함께 갱신해, 새 탐색의 첫 info 전까지 이전 포지션 값임을 알 수 있다 */
+  const [evaluationFen, setEvaluationFen] = useState<string | null>(null)
+  const onResultRef = useRef(onResult)
+  useEffect(() => {
+    onResultRef.current = onResult
+  }, [onResult])
   const pendingFenRef = useRef<string | null>(null)
   const currentFenRef = useRef<string>('')
   // 마지막 info를 누적하고, bestmove 시점에 반영
@@ -71,6 +82,7 @@ export function useStockfish(depth = ANALYSIS_DEPTH) {
               // depth 진행 중에도 UI 업데이트 (최신 depth만)
               if (latestInfoRef.current) {
                 setEvaluation({ ...latestInfoRef.current })
+                setEvaluationFen(fen)
               }
             }
           }
@@ -81,7 +93,9 @@ export function useStockfish(depth = ANALYSIS_DEPTH) {
             // 잘못 false로 떨어뜨려 EvalBar가 50:50 + 빈 숫자로 멈춰 보인다.
             if (latestInfoRef.current) {
               setEvaluation({ ...latestInfoRef.current })
+              setEvaluationFen(currentFenRef.current)
               setIsEvaluating(false)
+              onResultRef.current?.(currentFenRef.current, { ...latestInfoRef.current })
             }
           }
         }
@@ -131,5 +145,5 @@ export function useStockfish(depth = ANALYSIS_DEPTH) {
     setIsEvaluating(true)
   }, [depth])
 
-  return { isReady, evaluation, isEvaluating, evaluate }
+  return { isReady, evaluation, isEvaluating, evaluationFen, evaluate }
 }

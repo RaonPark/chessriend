@@ -709,3 +709,73 @@ describe('boardStore — 흥미로운 수(!?)', () => {
     expect(getState().interestingMoves).toEqual([])
   })
 })
+
+describe('boardStore — openLine (퍼즐 → 경기 보러 가기)', () => {
+  beforeEach(() => {
+    getState().loadMoves(SAMPLE_MOVES)
+    getState().loadAnnotations(SAMPLE_ANNOTATIONS) // 1...e5 뒤 Bc4 d6 저장된 변형선
+  })
+
+  it('저장된 변형선이 없으면 저장 전 변형선으로 넣고, 보드는 갈라진 장면을 보여 준다', () => {
+    getState().openLine(1, ['f1c4', 'g8f6'])
+
+    const s = getState()
+    expect(s.isInVariation).toBe(true)
+    expect(s.activeVariationIndex).toBe(-1)
+    expect(s.variationStartIndex).toBe(1)
+    expect(s.variationMoves).toEqual(['Bc4', 'Nf6'])
+    expect(s.variationIndex).toBe(-1)
+    expect(s.currentIndex).toBe(1)
+    expect(s.currentFen).toBe(s.mainlineFens[2])
+    expect(selectHasUnsavedVariationMoves(s)).toBe(true)
+  })
+
+  it('넣은 변형선은 saveCurrentVariation 한 번으로 저장 목록에 들어간다', () => {
+    getState().openLine(1, ['f1c4', 'g8f6'])
+    getState().saveCurrentVariation()
+
+    const s = getState()
+    expect(s.savedVariations).toHaveLength(2)
+    expect(s.savedVariations[1]).toMatchObject({ startMoveIndex: 1, moves: ['Bc4', 'Nf6'] })
+    expect(s.activeVariationIndex).toBe(1)
+    expect(s.annotationsDirty).toBe(true)
+  })
+
+  it('같은 자리에서 이 수순으로 시작하는 저장된 변형선이 있으면 그 변형선을 연다', () => {
+    getState().openLine(1, ['f1c4'])
+
+    const s = getState()
+    expect(s.activeVariationIndex).toBe(0)
+    expect(s.variationMoves).toEqual(['Bc4', 'd6'])
+    expect(s.variationIndex).toBe(-1)
+    expect(s.currentFen).toBe(s.mainlineFens[2])
+    expect(s.savedVariations).toHaveLength(1)
+  })
+
+  it('실전 수순과 같으면 변형선 없이 그 장면만 보여 준다', () => {
+    getState().openLine(1, ['g1f3', 'b8c6'])
+
+    const s = getState()
+    expect(s.isInVariation).toBe(false)
+    expect(s.currentIndex).toBe(1)
+  })
+
+  it('첫 수부터 둘 수 없으면 변형선 없이 그 장면만', () => {
+    getState().openLine(1, ['a1a5'])
+
+    expect(getState().isInVariation).toBe(false)
+    expect(getState().currentIndex).toBe(1)
+  })
+
+  it('게임에 없는 수 번호면 아무것도 넣지 않는다', () => {
+    getState().openLine(10, ['f1c4'])
+
+    expect(getState().isInVariation).toBe(false)
+  })
+
+  it('둘 수 없는 수가 중간에 있으면 그 앞까지만 넣는다', () => {
+    getState().openLine(1, ['f1c4', 'g8f6', 'a1a8'])
+
+    expect(getState().variationMoves).toEqual(['Bc4', 'Nf6'])
+  })
+})

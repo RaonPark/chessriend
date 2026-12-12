@@ -207,11 +207,6 @@ export function hintSquare(state: PuzzleSession): string | null {
   return uci ? parseUci(uci).from : null
 }
 
-/** 내가 둘 차례에 남은 수 / 전체 내 수 */
-export function playerProgress(state: PuzzleSession): { done: number; total: number } {
-  return { done: Math.ceil(state.step / 2), total: Math.ceil(state.solution.length / 2) }
-}
-
 export function isFinished(phase: PuzzlePhase): boolean {
   return phase === 'solved' || phase === 'revealed'
 }

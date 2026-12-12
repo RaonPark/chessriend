@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { LoadingSpinner } from '@/shared/components/LoadingSpinner'
 import { ErrorMessage } from '@/shared/components/ErrorMessage'
@@ -7,6 +8,7 @@ import { useGame } from '../api/queries'
 import { useDeleteGame, useUpdateAnnotations } from '../api/mutations'
 import { useBoardStore } from '../stores/boardStore'
 import { getPlayerBadge } from '../utils/outcome'
+import { parseLineParam } from '../utils/lineParam'
 import { GameViewer } from './GameViewer'
 import { GameInfoPanel } from './GameInfoPanel'
 import { PlayerBar } from './PlayerBar'
@@ -18,6 +20,12 @@ export function GameDetailPage() {
   // ?move=N — 그 수(0-based ply)를 둔 직후 포지션으로 열기 (퍼즐 → "원본 게임에서 보기")
   const [searchParams] = useSearchParams()
   const initialMoveIndex = parseMoveParam(searchParams.get('move'))
+  // &line=uci,uci — 그 장면에서 변형선으로 넣을 수순 (퍼즐 → 경기 보러 가기, 실전에서 놓친 정답). move 가 있어야 쓴다
+  const rawLine = searchParams.get('line')
+  const initialLine = useMemo(
+    () => (initialMoveIndex != null ? parseLineParam(rawLine) : undefined),
+    [initialMoveIndex, rawLine],
+  )
   const { data: game, isLoading, error, refetch } = useGame(id!)
   const deleteMutation = useDeleteGame()
   const annotationMutation = useUpdateAnnotations(id!)
@@ -64,6 +72,7 @@ export function GameDetailPage() {
         <GameViewer
           game={game}
           initialMoveIndex={initialMoveIndex}
+          initialLine={initialLine}
           onSaveAnnotations={handleSaveAnnotations}
           isSaving={annotationMutation.isPending}
           onDelete={handleDelete}

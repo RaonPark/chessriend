@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { Chess } from 'chess.js'
 import type { AnnotationRequest, AnnotationResponse, BoardArrow, GameAnalysis, MoveArrows, MoveClassification, MoveResponse, VariationResponse } from '../types/game'
+import { playUciLine } from '../utils/lineParam'
 
 interface BoardState {
   // 원래 기보 (mainline)
@@ -53,6 +54,12 @@ interface BoardState {
   deleteCurrentVariation: () => void
   /** moveIndex: 진입할 변형선 내 수 (기본 0 = 첫 수). 분기 포지션(-1)이 아니라 수로 바로 가야 메모·화살표가 함께 보인다 */
   enterSavedVariation: (variation: VariationResponse, index: number, moveIndex?: number) => void
+  /**
+   * 메인라인 startIndex 수 뒤 장면에서 UCI 수순을 변형선으로 연다 (퍼즐 → 경기 보러 가기).
+   * 실전 수순과 같으면 변형선 없이 그 장면만, 이 수순으로 시작하는 저장된 변형선이 있으면 그 변형선,
+   * 없으면 저장 전 변형선으로 넣는다. 어느 경우든 보드는 갈라진 장면(startIndex 수 뒤)을 보여 준다.
+   */
+  openLine: (startIndex: number, ucis: string[]) => void
   setAnalysis: (analysis: GameAnalysis) => void
   clearAnalysis: () => void
   toggleArrow: (arrow: BoardArrow) => void
@@ -481,6 +488,37 @@ export const useBoardStore = create<BoardState>((set, get) => ({
       currentIndex: variation.startMoveIndex,
       currentFen: fens[target + 1],
       activeVariationIndex: index,
+    })
+  },
+
+  openLine: (startIndex, ucis) => {
+    get().goToMove(startIndex)
+    const { mainlineFens, mainlineMoves, savedVariations, currentIndex } = get()
+    if (currentIndex !== startIndex) return // 게임에 없는 수 번호
+    const startFen = mainlineFens[startIndex + 1]
+    const { sans, fens } = playUciLine(startFen, ucis)
+    if (sans.length === 0) return
+    // 실전에서 둔 수순과 같으면 변형선을 만들지 않는다
+    if (sans.every((san, i) => mainlineMoves[startIndex + 1 + i]?.san === san)) return
+
+    const savedIndex = savedVariations.findIndex(
+      (v) => v.startMoveIndex === startIndex && v.moves.length >= sans.length && sans.every((san, i) => v.moves[i] === san),
+    )
+    if (savedIndex >= 0) {
+      get().enterSavedVariation(savedVariations[savedIndex], savedIndex)
+      get().goToVariationMove(-1)
+      return
+    }
+    set({
+      isInVariation: true,
+      variationStartIndex: startIndex,
+      variationMoves: sans,
+      variationFens: [startFen, ...fens],
+      variationIndex: -1,
+      currentIndex: startIndex,
+      currentFen: startFen,
+      activeVariationIndex: -1,
+      draftVariationArrows: {},
     })
   },
 

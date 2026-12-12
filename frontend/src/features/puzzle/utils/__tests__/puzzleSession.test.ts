@@ -5,7 +5,6 @@ import {
   isFinished,
   outcomeOf,
   parseUci,
-  playerProgress,
   puzzleReducer,
   solutionToSan,
   type PuzzleAction,
@@ -71,7 +70,7 @@ describe('puzzleReducer', () => {
     )
     expect(s.phase).toBe('solved')
     expect(isFinished(s.phase)).toBe(true)
-    expect(playerProgress(s)).toEqual({ done: 2, total: 2 })
+    expect(s.step).toBe(FORK_SOLUTION.length)
     expect(s.played).toEqual(FORK_SOLUTION)
     expect(outcomeOf(s)).toBe('SOLVED')
   })
