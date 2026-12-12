@@ -56,7 +56,7 @@ frontend/src/
 
 ### 현재 경계 위반 (정리 예정)
 
-feature → 다른 feature 내부 경로 import가 7곳 있다. 새 위반은 늘리지 않는다.
+feature → 다른 feature 내부 경로 import가 4곳 있다. 새 위반은 늘리지 않는다.
 
 | 가져다 쓰는 곳 | 가져오는 것 |
 |---|---|

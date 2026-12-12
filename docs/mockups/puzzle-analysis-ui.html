@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chessriend — 퍼즐 분석 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+  @custom-variant dark (&:where(.dark, .dark *));
+  @theme {
+    --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", sans-serif;
+  }
+</style>
+<style>
+  /* 보드 (react-chessboard 기본 색과 같음) */
+  .board { position: relative; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); border-radius: 6px; overflow: hidden; user-select: none; }
+  .sq { position: relative; }
+  .sq.l { background: #f0d9b5; }
+  .sq.d { background: #b58863; }
+  .sq .hl { position: absolute; inset: 0; }
+  .hl.last { background: rgba(255, 191, 64, 0.55); }
+  .sq .pc { position: absolute; inset: 0; }
+  .sq .pc svg { width: 100%; height: 100%; }
+  .coord { position: absolute; font-weight: 600; line-height: 1; z-index: 1; }
+  .coord.r { top: 4%; left: 5%; }
+  .coord.f { bottom: 4%; right: 6%; }
+  .sq.l .coord { color: #b58863; }
+  .sq.d .coord { color: #f0d9b5; }
+  .mk { position: absolute; top: 3%; right: 3%; width: 36%; height: 36%; border-radius: 9999px; display: flex; align-items: center; justify-content: center; color: #fff; z-index: 3; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+  .mk.good { background: #10b981; }
+  .mk svg { width: 68%; height: 68%; }
+  .arrows { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+  .scroll-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+  .scroll-thin::-webkit-scrollbar-thumb { background: rgba(180, 120, 40, 0.35); border-radius: 9999px; }
+</style>
+</head>
+<body class="min-h-screen bg-amber-50 font-sans dark:bg-gray-900">
+
+<!-- 검토용 컨트롤 (실제 화면 아님) -->
+<div class="sticky top-0 z-50 border-b-2 border-dashed border-indigo-300 bg-indigo-50/95 backdrop-blur dark:border-indigo-700 dark:bg-indigo-950/95">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-6 py-3">
+    <span class="rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white">시안 검토용</span>
+    <div id="variantTabs" class="flex flex-wrap gap-1"></div>
+    <span class="h-5 w-px bg-indigo-200 dark:bg-indigo-800"></span>
+    <div id="stateTabs" class="flex flex-wrap gap-1"></div>
+    <button id="darkToggle" type="button" class="ml-auto rounded-md border border-indigo-300 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900">다크 모드</button>
+  </div>
+  <div class="mx-auto max-w-6xl px-6 pb-3">
+    <p id="variantDesc" class="text-sm text-indigo-900 dark:text-indigo-100"></p>
+    <p id="stateDesc" class="mt-1 text-xs text-indigo-600/80 dark:text-indigo-300/70"></p>
+  </div>
+</div>
+
+<!-- 앱 헤더 (실제와 같음) -->
+<header class="border-b border-amber-200 bg-amber-900 dark:border-amber-800 dark:bg-gray-950">
+  <div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+    <span class="flex items-center gap-2 text-xl font-bold text-amber-50"><span class="text-2xl">&#9822;</span>Chessriend</span>
+    <nav class="flex gap-6 text-sm font-medium">
+      <span class="text-amber-400">내 게임</span>
+      <span class="text-amber-200">퍼즐</span>
+      <span class="text-amber-400">가져오기</span>
+      <span class="text-amber-400">패치 노트</span>
+    </nav>
+  </div>
+</header>
+
+<main class="mx-auto max-w-6xl px-6 py-8">
+  <div id="stage"></div>
+</main>
+
+<script>
+const PIECES = {"wP":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><path d=\"m 22.5,9 c -2.21,0 -4,1.79 -4,4 0,0.89 0.29,1.71 0.78,2.38 C 17.33,16.5 16,18.59 16,21 c 0,2.03 0.94,3.84 2.41,5.03 C 15.41,27.09 11,31.58 11,39.5 H 34 C 34,31.58 29.59,27.09 26.59,26.03 28.06,24.84 29,23.03 29,21 29,18.59 27.67,16.5 25.72,15.38 26.21,14.71 26.5,13.89 26.5,13 c 0,-2.21 -1.79,-4 -4,-4 z\" style=\"opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path></svg>","wR":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,36 L 12,32 L 33,32 L 33,36 L 12,36 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 11,14 L 11,9 L 15,9 L 15,11 L 20,11 L 20,9 L 25,9 L 25,11 L 30,11 L 30,9 L 34,9 L 34,14\" style=\"stroke-linecap:butt\"></path><path d=\"M 34,14 L 31,17 L 14,17 L 11,14\"></path><path d=\"M 31,17 L 31,29.5 L 14,29.5 L 14,17\" style=\"stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 31,29.5 L 32.5,32 L 12.5,32 L 14,29.5\"></path><path d=\"M 11,14 L 34,14\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path></g></svg>","wN":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 9.5 25.5 A 0.5 0.5 0 1 1 8.5,25.5 A 0.5 0.5 0 1 1 9.5 25.5 z\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 15 15.5 A 0.5 1.5 0 1 1  14,15.5 A 0.5 1.5 0 1 1  15 15.5 z\" transform=\"matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)\" style=\"fill:#000000;stroke:#000000\"></path></g></svg>","wB":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-rule:evenodd;fill-opacity:1;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><g style=\"fill:#ffffff;stroke:#000000;stroke-linecap:butt\"><path d=\"M 9,36 C 12.39,35.03 19.11,36.43 22.5,34 C 25.89,36.43 32.61,35.03 36,36 C 36,36 37.65,36.54 39,38 C 38.32,38.97 37.35,38.99 36,38.5 C 32.61,37.53 25.89,38.96 22.5,37.5 C 19.11,38.96 12.39,37.53 9,38.5 C 7.65,38.99 6.68,38.97 6,38 C 7.35,36.54 9,36 9,36 z\"></path><path d=\"M 15,32 C 17.5,34.5 27.5,34.5 30,32 C 30.5,30.5 30,30 30,30 C 30,27.5 27.5,26 27.5,26 C 33,24.5 33.5,14.5 22.5,10.5 C 11.5,14.5 12,24.5 17.5,26 C 17.5,26 15,27.5 15,30 C 15,30 14.5,30.5 15,32 z\"></path><path d=\"M 25 8 A 2.5 2.5 0 1 1  20,8 A 2.5 2.5 0 1 1  25 8 z\"></path></g><path d=\"M 17.5,26 L 27.5,26 M 15,30 L 30,30 M 22.5,15.5 L 22.5,20.5 M 20,18 L 25,18\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path></g></svg>","wQ":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:#ffffff;stroke:#000000;stroke-width:1.5;stroke-linejoin:round\"><path d=\"M 9,26 C 17.5,24.5 30,24.5 36,26 L 38.5,13.5 L 31,25 L 30.7,10.9 L 25.5,24.5 L 22.5,10 L 19.5,24.5 L 14.3,10.9 L 14,25 L 6.5,13.5 L 9,26 z\"></path><path d=\"M 9,26 C 9,28 10.5,28 11.5,30 C 12.5,31.5 12.5,31 12,33.5 C 10.5,34.5 11,36 11,36 C 9.5,37.5 11,38.5 11,38.5 C 17.5,39.5 27.5,39.5 34,38.5 C 34,38.5 35.5,37.5 34,36 C 34,36 34.5,34.5 33,33.5 C 32.5,31 32.5,31.5 33.5,30 C 34.5,28 36,28 36,26 C 27.5,24.5 17.5,24.5 9,26 z\"></path><path d=\"M 11.5,30 C 15,29 30,29 33.5,30\" style=\"fill:none\"></path><path d=\"M 12,33.5 C 18,32.5 27,32.5 33,33.5\" style=\"fill:none\"></path><circle cx=\"6\" cy=\"12\" r=\"2\"></circle><circle cx=\"14\" cy=\"9\" r=\"2\"></circle><circle cx=\"22.5\" cy=\"8\" r=\"2\"></circle><circle cx=\"31\" cy=\"9\" r=\"2\"></circle><circle cx=\"39\" cy=\"12\" r=\"2\"></circle></g></svg>","wK":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22.5,11.63 L 22.5,6\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 20,8 L 25,8\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 22.5,25 C 22.5,25 27,17.5 25.5,14.5 C 25.5,14.5 24.5,12 22.5,12 C 20.5,12 19.5,14.5 19.5,14.5 C 18,17.5 22.5,25 22.5,25\" style=\"fill:#ffffff;stroke:#000000;stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 12.5,37 C 18,40.5 27,40.5 32.5,37 L 32.5,30 C 32.5,30 41.5,25.5 38.5,19.5 C 34.5,13 25,16 22.5,23.5 L 22.5,27 L 22.5,23.5 C 20,16 10.5,13 6.5,19.5 C 3.5,25.5 12.5,30 12.5,30 L 12.5,37\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 12.5,30 C 18,27 27,27 32.5,30\" style=\"fill:none;stroke:#000000\"></path><path d=\"M 12.5,33.5 C 18,30.5 27,30.5 32.5,33.5\" style=\"fill:none;stroke:#000000\"></path><path d=\"M 12.5,37 C 18,34 27,34 32.5,37\" style=\"fill:none;stroke:#000000\"></path></g></svg>","bP":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><path d=\"m 22.5,9 c -2.21,0 -4,1.79 -4,4 0,0.89 0.29,1.71 0.78,2.38 C 17.33,16.5 16,18.59 16,21 c 0,2.03 0.94,3.84 2.41,5.03 C 15.41,27.09 11,31.58 11,39.5 H 34 C 34,31.58 29.59,27.09 26.59,26.03 28.06,24.84 29,23.03 29,21 29,18.59 27.67,16.5 25.72,15.38 26.21,14.71 26.5,13.89 26.5,13 c 0,-2.21 -1.79,-4 -4,-4 z\" style=\"opacity:1;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path></svg>","bR":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:#000000;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12.5,32 L 14,29.5 L 31,29.5 L 32.5,32 L 12.5,32 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,36 L 12,32 L 33,32 L 33,36 L 12,36 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 14,29.5 L 14,16.5 L 31,16.5 L 31,29.5 L 14,29.5 z \" style=\"stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 14,16.5 L 11,14 L 34,14 L 31,16.5 L 14,16.5 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 11,14 L 11,9 L 15,9 L 15,11 L 20,11 L 20,9 L 25,9 L 25,11 L 30,11 L 30,9 L 34,9 L 34,14 L 11,14 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,35.5 L 33,35.5 L 33,35.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 13,31.5 L 32,31.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 14,29.5 L 31,29.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 14,16.5 L 31,16.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 11,14 L 34,14\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path></g></svg>","bN":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 9.5 25.5 A 0.5 0.5 0 1 1 8.5,25.5 A 0.5 0.5 0 1 1 9.5 25.5 z\" style=\"fill:#ffffff;stroke:#ffffff\"></path><path d=\"M 15 15.5 A 0.5 1.5 0 1 1  14,15.5 A 0.5 1.5 0 1 1  15 15.5 z\" transform=\"matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)\" style=\"fill:#ffffff;stroke:#ffffff\"></path><path d=\"M 24.55,10.4 L 24.1,11.85 L 24.6,12 C 27.75,13 30.25,14.49 32.5,18.75 C 34.75,23.01 35.75,29.06 35.25,39 L 35.2,39.5 L 37.45,39.5 L 37.5,39 C 38,28.94 36.62,22.15 34.25,17.66 C 31.88,13.17 28.46,11.02 25.06,10.5 L 24.55,10.4 z \" style=\"fill:#ffffff;stroke:none\"></path></g></svg>","bB":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-rule:evenodd;fill-opacity:1;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><g style=\"fill:#000000;stroke:#000000;stroke-linecap:butt\"><path d=\"M 9,36 C 12.39,35.03 19.11,36.43 22.5,34 C 25.89,36.43 32.61,35.03 36,36 C 36,36 37.65,36.54 39,38 C 38.32,38.97 37.35,38.99 36,38.5 C 32.61,37.53 25.89,38.96 22.5,37.5 C 19.11,38.96 12.39,37.53 9,38.5 C 7.65,38.99 6.68,38.97 6,38 C 7.35,36.54 9,36 9,36 z\"></path><path d=\"M 15,32 C 17.5,34.5 27.5,34.5 30,32 C 30.5,30.5 30,30 30,30 C 30,27.5 27.5,26 27.5,26 C 33,24.5 33.5,14.5 22.5,10.5 C 11.5,14.5 12,24.5 17.5,26 C 17.5,26 15,27.5 15,30 C 15,30 14.5,30.5 15,32 z\"></path><path d=\"M 25 8 A 2.5 2.5 0 1 1  20,8 A 2.5 2.5 0 1 1  25 8 z\"></path></g><path d=\"M 17.5,26 L 27.5,26 M 15,30 L 30,30 M 22.5,15.5 L 22.5,20.5 M 20,18 L 25,18\" style=\"fill:none;stroke:#ffffff;stroke-linejoin:miter\"></path></g></svg>","bQ":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:#000000;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round\"><path d=\"M 9,26 C 17.5,24.5 30,24.5 36,26 L 38.5,13.5 L 31,25 L 30.7,10.9 L 25.5,24.5 L 22.5,10 L 19.5,24.5 L 14.3,10.9 L 14,25 L 6.5,13.5 L 9,26 z\" style=\"stroke-linecap:butt;fill:#000000\"></path><path d=\"m 9,26 c 0,2 1.5,2 2.5,4 1,1.5 1,1 0.5,3.5 -1.5,1 -1,2.5 -1,2.5 -1.5,1.5 0,2.5 0,2.5 6.5,1 16.5,1 23,0 0,0 1.5,-1 0,-2.5 0,0 0.5,-1.5 -1,-2.5 -0.5,-2.5 -0.5,-2 0.5,-3.5 1,-2 2.5,-2 2.5,-4 -8.5,-1.5 -18.5,-1.5 -27,0 z\"></path><path d=\"M 11.5,30 C 15,29 30,29 33.5,30\"></path><path d=\"m 12,33.5 c 6,-1 15,-1 21,0\"></path><circle cx=\"6\" cy=\"12\" r=\"2\"></circle><circle cx=\"14\" cy=\"9\" r=\"2\"></circle><circle cx=\"22.5\" cy=\"8\" r=\"2\"></circle><circle cx=\"31\" cy=\"9\" r=\"2\"></circle><circle cx=\"39\" cy=\"12\" r=\"2\"></circle><path d=\"M 11,38.5 A 35,35 1 0 0 34,38.5\" style=\"fill:none;stroke:#000000;stroke-linecap:butt\"></path><g style=\"fill:none;stroke:#ffffff\"><path d=\"M 11,29 A 35,35 1 0 1 34,29\"></path><path d=\"M 12.5,31.5 L 32.5,31.5\"></path><path d=\"M 11.5,34.5 A 35,35 1 0 0 33.5,34.5\"></path><path d=\"M 10.5,37.5 A 35,35 1 0 0 34.5,37.5\"></path></g></g></svg>","bK":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22.5,11.63 L 22.5,6\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\" id=\"path6570\"></path><path d=\"M 22.5,25 C 22.5,25 27,17.5 25.5,14.5 C 25.5,14.5 24.5,12 22.5,12 C 20.5,12 19.5,14.5 19.5,14.5 C 18,17.5 22.5,25 22.5,25\" style=\"fill:#000000;fill-opacity:1;stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 12.5,37 C 18,40.5 27,40.5 32.5,37 L 32.5,30 C 32.5,30 41.5,25.5 38.5,19.5 C 34.5,13 25,16 22.5,23.5 L 22.5,27 L 22.5,23.5 C 20,16 10.5,13 6.5,19.5 C 3.5,25.5 12.5,30 12.5,30 L 12.5,37\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 20,8 L 25,8\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 32,29.5 C 32,29.5 40.5,25.5 38.03,19.85 C 34.15,14 25,18 22.5,24.5 L 22.5,26.6 L 22.5,24.5 C 20,18 10.85,14 6.97,19.85 C 4.5,25.5 13,29.5 13,29.5\" style=\"fill:none;stroke:#ffffff\"></path><path d=\"M 12.5,30 C 18,27 27,27 32.5,30 M 12.5,33.5 C 18,30.5 27,30.5 32.5,33.5 M 12.5,37 C 18,34 27,34 32.5,37\" style=\"fill:none;stroke:#ffffff\"></path></g></svg>"};
+const FILES = 'abcdefgh';
+
+/* ---------- 예시 퍼즐 (실제 생성된 퍼즐 장면 · 대국자 이름은 가짜) ----------
+ * 42.Rxb2?? 뒤 흑 차례: 42...Bg7+ 43.Ke6 Bxb2 (스큐어). 정답 3수(내 수 2개)
+ */
+const GAME = {
+  opp: { name: 'pawnstorm_kr', rating: 1204 },
+  speed: '래피드',
+  date: '2026년 11월 22일',
+  actual: '42...a4',
+  line: '42...Bg7+ 43.Ke6 Bxb2',
+};
+
+/* 분석 기보 한 칸: no(수 번호) · side · san · fen · eval(백 기준) · kind(mistake | puzzle | mine) */
+const P = {
+  mistake: { no: 42, side: 'w', san: 'Rxb2', sym: '??', kind: 'mistake', fen: '5bk1/7p/5Kp1/p7/8/6B1/1R5P/8 b - - 0 42', ev: '+0.0→−3.4', last: ['b8', 'b2'] },
+  bg7: { no: 42, side: 'b', san: 'Bg7+', kind: 'puzzle', fen: '6k1/6bp/5Kp1/p7/8/6B1/1R5P/8 w - - 1 43', ev: '−3.4', last: ['f8', 'g7'] },
+  ke6: { no: 43, side: 'w', san: 'Ke6', kind: 'puzzle', fen: '6k1/6bp/4K1p1/p7/8/6B1/1R5P/8 b - - 2 43', ev: '−3.5', last: ['f6', 'e6'] },
+  bxb2: { no: 43, side: 'b', san: 'Bxb2', kind: 'puzzle', fen: '6k1/7p/4K1p1/p7/8/6B1/1b5P/8 w - - 0 44', ev: '−3.6', last: ['g7', 'b2'] },
+  kd5: { no: 44, side: 'w', san: 'Kd5', kind: 'mine', fen: '6k1/7p/6p1/p2K4/8/6B1/1b5P/8 b - - 1 44', ev: '−3.8', last: ['e6', 'd5'] },
+  kf7: { no: 44, side: 'b', san: 'Kf7', kind: 'mine', fen: '8/5k1p/6p1/p2K4/8/6B1/1b5P/8 w - - 2 45', ev: '−3.7', last: ['g8', 'f7'] },
+  kc4: { no: 45, side: 'w', san: 'Kc4', kind: 'mine', fen: '8/5k1p/6p1/p7/2K5/6B1/1b5P/8 b - - 3 45', ev: '−4.1', last: ['d5', 'c4'] },
+  // 43.Ke6 대신 43.Kf5 로 갈라져 나간 수
+  kf5: { no: 43, side: 'w', san: 'Kf5', kind: 'mine', fen: '6k1/6bp/6p1/p4K2/8/6B1/1R5P/8 b - - 2 43', ev: '−3.3', last: ['f6', 'f5'] },
+  bxb2v: { no: 43, side: 'b', san: 'Bxb2', kind: 'mine', fen: '6k1/7p/6p1/p4K2/8/6B1/1b5P/8 w - - 0 44', ev: '−3.5', last: ['g7', 'b2'] },
+};
+
+const STATES = {
+  solving: {
+    label: '⓪ 풀이 중',
+    desc: '오른쪽 카드 머리 줄을 없앴다 — 상대 이름·레이팅, 시간 분류·날짜, 진행 점(●●, 내 수가 몇 개인지. 정답 길이는 미리 드러내지 않는다). 힌트를 쓰면 힌트 버튼이 꺼지고 결과 카드에 「힌트 사용」이 나온다. 버튼은 모든 상태에서 한 줄 안 같은 크기',
+  },
+  finished: {
+    label: '① 풀고 난 뒤',
+    desc: '결과 카드: 체크와 아래 글자의 시작점을 맞춤, 「정답」 줄 아래 간격 16px, 테마 칩은 오른쪽 위(힌트 사용 표시는 「정답」 바로 뒤). 정답·실패·정답 보기 모두 같은 버튼. 「원본 게임에서 보기 →」 링크는 「경기 보러 가기」 버튼으로 바뀜 (그 게임의 퍼즐 장면 = 42.Rxb2 직후로 열림)',
+  },
+  line: {
+    label: '② 분석 — 퍼즐 수순',
+    desc: '분석을 누르면 기보가 퍼즐 수순만 남음(상대 실수 + 정답 3수). 수순의 포지션을 차례로 평가해 수 옆에 점수를 채운다. 보드는 양쪽 모두 자유롭게 둘 수 있음',
+    cur: 'bxb2', progress: [2, 4],
+  },
+  continue: {
+    label: '③ 분석 — 이어 둔 수',
+    desc: '정답이 끝난 뒤 둔 수는 남색(분석 색)으로 이어 붙고, 둘 때마다 평가. ←/→ 로 오갈 수 있음',
+    cur: 'kc4',
+  },
+  branch: {
+    label: '④ 분석 — 중간에서 다른 수',
+    desc: '정답 수순 중간(42...Bg7+ 뒤)에서 다른 수를 두면 그 아래 변형선으로 들어감. 변형선은 하나만 — 다른 곳에서 또 두면 새 변형선으로 바뀜 (복기 화면의 분석 모드와 같은 방식)',
+    cur: 'bxb2v',
+  },
+  review: {
+    label: '⑤ 경기 보러 가기 — 놓친 퍼즐',
+    desc: '실전에서 놓친 퍼즐이면 복기 화면을 퍼즐 장면(42.Rxb2 직후)으로 열고, 정답 수순을 저장 전 변형선으로 넣어 둔다. 기보 위 「변형선 저장」 버튼(안내 글 없음) 한 번이면 서버까지 저장. 이미 같은 변형선을 저장했으면 그 변형선을 열고 버튼은 두지 않는다. 실전에서 찾은 퍼즐이면 변형선 없이 그 수에서 열기만 한다',
+  },
+};
+
+/* ---------- 공용 조각 ---------- */
+const ICONS = {
+  check: '<polyline points="20 6 9 17 4 12"/>',
+  bulb: '<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  skip: '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
+  retry: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
+  next: '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
+  analysis: '<path d="M3 3v18h18"/><polyline points="7 14 11 10 14 13 20 7"/>',
+  board: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  first: '<polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/>',
+  prev: '<polyline points="15 18 9 12 15 6"/>',
+  fwd: '<polyline points="9 18 15 12 9 6"/>',
+  last: '<polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/>',
+};
+function icon(name, cls = 'h-4 w-4', width = 2) {
+  return `<svg viewBox="0 0 24 24" class="${cls}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+}
+
+function parseFen(fen) {
+  const map = {};
+  fen.split(' ')[0].split('/').forEach((row, i) => {
+    let f = 0;
+    for (const ch of row) {
+      if (/\d/.test(ch)) f += Number(ch);
+      else { map[FILES[f] + (8 - i)] = (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toUpperCase(); f++; }
+    }
+  });
+  return map;
+}
+
+/** 보드 — 내 색(흑)이 아래. arrow = 최선수 화살표 [from, to] */
+function board({ fen, size = 560, last = null, marker = null, arrow = null, cls = '' }) {
+  const pos = parseFen(fen);
+  const files = [...FILES].reverse();
+  const ranks = [1, 2, 3, 4, 5, 6, 7, 8];
+  const fontSize = Math.max(9, Math.round(size / 48));
+  let cells = '';
+  ranks.forEach((r, ri) => files.forEach((f, fi) => {
+    const sq = f + r;
+    const dark = (FILES.indexOf(f) + r) % 2 === 1;
+    cells += `<div class="sq ${dark ? 'd' : 'l'}">`
+      + (last && last.includes(sq) ? '<div class="hl last"></div>' : '')
+      + (fi === 0 ? `<span class="coord r" style="font-size:${fontSize}px">${r}</span>` : '')
+      + (ri === 7 ? `<span class="coord f" style="font-size:${fontSize}px">${f}</span>` : '')
+      + (pos[sq] ? `<div class="pc">${PIECES[pos[sq]]}</div>` : '')
+      + (marker === sq ? `<span class="mk good">${icon('check', '', 3.5)}</span>` : '')
+      + '</div>';
+  }));
+  let arrows = '';
+  if (arrow) {
+    // 흑 시점 좌표 (칸 중심, 0~8)
+    const xy = (sq) => [7 - FILES.indexOf(sq[0]) + 0.5, Number(sq[1]) - 1 + 0.5];
+    const [x1, y1] = xy(arrow[0]);
+    const [x2, y2] = xy(arrow[1]);
+    arrows = `<svg class="arrows" viewBox="0 0 8 8"><defs><marker id="ah" markerWidth="3" markerHeight="3" refX="1.6" refY="1.5" orient="auto"><path d="M0,0 L3,1.5 L0,3 z" fill="rgba(21,128,61,.8)"/></marker></defs>
+      <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="rgba(21,128,61,.8)" stroke-width="0.16" stroke-linecap="round" marker-end="url(#ah)"/></svg>`;
+  }
+  return `<div class="board shrink-0 ${cls}" style="width:${size}px;height:${size}px">${cells}${arrows}</div>`;
+}
+
+/** 평가 막대 — 흑이 아래. blackShare = 흑 승률(%) */
+function evalBar(blackShare, label, size) {
+  return `<div class="relative flex w-6 shrink-0 flex-col overflow-hidden rounded-md border border-amber-300 dark:border-gray-600" style="height:${size}px">
+    <div class="bg-white" style="height:${100 - blackShare}%"></div>
+    <div class="flex-1 bg-gray-800 dark:bg-gray-950"></div>
+    <span class="absolute inset-x-0 bottom-1 text-center text-[10px] font-bold text-white">${label}</span>
+  </div>`;
+}
+
+const PRIMARY = 'inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-800 px-2 text-sm font-semibold text-amber-50 transition hover:bg-amber-900 dark:bg-amber-700 dark:hover:bg-amber-600';
+const SECONDARY = 'inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-300 bg-white px-2 text-sm font-medium text-amber-800 transition hover:bg-amber-100 dark:border-gray-600 dark:bg-gray-800 dark:text-amber-300 dark:hover:bg-gray-700';
+const ICON_BUTTON = 'inline-flex items-center justify-center rounded-lg p-1.5 text-amber-700 transition hover:bg-amber-100 dark:text-amber-400 dark:hover:bg-gray-700';
+
+/** 카드 머리 — 풀이 중·풀고 난 뒤에는 없음. 분석 중에만 「분석」 표시 + 끝내기 */
+function panelHeader(extra = '') {
+  if (!extra) return '';
+  return `<div class="flex h-11 items-center justify-between gap-3 border-b border-amber-100 px-4 dark:border-gray-700">${extra}</div>`;
+}
+
+/* ---------- ⓪ 풀이 중 ---------- */
+function solvingView() {
+  const rows = HISTORY.map(([w, b], i) => `<li class="grid grid-cols-[2.5rem_1fr_1fr] items-center"><span class="px-2 py-1 text-right text-xs tabular-nums text-amber-600/70 dark:text-gray-500">${30 + i}.</span><span class="px-2 py-1 text-gray-700 dark:text-gray-300">${w}</span><span class="px-2 py-1 text-gray-700 dark:text-gray-300">${b}</span></li>`).join('');
+  const list = `<div class="scroll-thin h-full overflow-y-auto text-sm"><ol class="divide-y divide-amber-50 dark:divide-gray-700/60">
+    <li class="px-3 py-1 text-xs text-gray-400 dark:text-gray-500">⋯ 1–29수</li>${rows}
+    <li class="grid grid-cols-[2.5rem_1fr_1fr] items-center"><span class="px-2 py-1 text-right text-xs tabular-nums text-amber-600/70 dark:text-gray-500">42.</span><span class="bg-amber-100 px-2 py-1 font-semibold text-gray-900 dark:bg-amber-900/40 dark:text-gray-100">Rxb2<span class="font-bold text-red-600 dark:text-red-400">??</span></span><span class="px-2 py-1 text-gray-300 dark:text-gray-600">…</span></li>
+  </ol></div>`;
+  return `<div class="flex justify-center gap-6">
+    ${board({ fen: P.mistake.fen, size: 600, last: P.mistake.last, cls: 'shadow-md' })}
+    <aside class="flex h-[600px] w-[340px] flex-col overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+      ${panelHeader()}
+      <div class="min-h-0 flex-1">${list}</div>
+      <div class="grid grid-cols-3 gap-2 border-t border-amber-100 p-3 dark:border-gray-700">
+        <button class="${SECONDARY}">${icon('bulb')}힌트</button>
+        <button class="${SECONDARY}">${icon('eye')}정답 보기</button>
+        <button class="${SECONDARY}">건너뛰기${icon('skip')}</button>
+      </div>
+    </aside>
+  </div>`;
+}
+
+/* ---------- ① 풀고 난 뒤: 지금 화면 기보(게임 전체) + 결과 카드 ---------- */
+const HISTORY = [['Bxd6', 'Rd8'], ['Bg3', 'd3'], ['cxd3', 'Bxb2'], ['Rb1', 'Bc3'], ['Rxb7', 'a5'], ['Ke2', 'Re8+'], ['Kd1', 'Re3'], ['Kc2', 'Bb4'], ['d4', 'Re2+'], ['Kd3', 'Rxh2'], ['Kc4', 'Rc2+'], ['Kd5', 'Rb2']];
+function fullMoveTable() {
+  const cellCls = 'px-2 py-1 text-gray-700 dark:text-gray-300 cursor-pointer hover:bg-amber-50 dark:hover:bg-gray-700';
+  let html = '<div class="scroll-thin h-full overflow-y-auto text-sm"><ol class="divide-y divide-amber-50 dark:divide-gray-700/60">';
+  html += '<li class="px-3 py-1 text-xs text-gray-400 dark:text-gray-500">⋯ 1–29수</li>';
+  HISTORY.forEach(([w, b], i) => {
+    html += `<li class="grid grid-cols-[2.5rem_1fr_1fr] items-center"><span class="px-2 py-1 text-right text-xs tabular-nums text-amber-600/70 dark:text-gray-500">${30 + i}.</span><span class="${cellCls}">${w}</span><span class="${cellCls}">${b}</span></li>`;
+  });
+  html += `<li class="grid grid-cols-[2.5rem_1fr_1fr] items-center"><span class="px-2 py-1 text-right text-xs tabular-nums text-amber-600/70 dark:text-gray-500">42.</span><span class="px-2 py-1 font-semibold text-gray-900 dark:text-gray-100">Rxb2<span class="font-bold text-red-600 dark:text-red-400">??</span></span><span class="px-2 py-1 font-semibold text-amber-800 dark:text-amber-300">Bg7+</span></li>`;
+  html += `<li class="grid grid-cols-[2.5rem_1fr_1fr] items-center"><span class="px-2 py-1 text-right text-xs tabular-nums text-amber-600/70 dark:text-gray-500">43.</span><span class="px-2 py-1 font-semibold text-amber-800 dark:text-amber-300">Ke6</span><span class="bg-amber-100 px-2 py-1 font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Bxb2</span></li>`;
+  return html + '</ol></div>';
+}
+
+function resultCard(variant) {
+  const gameButton = variant === 'B'
+    ? `<button class="${SECONDARY}">${icon('board')}경기 보러 가기</button>`
+    : '';
+  // 체크 아이콘과 아래 글자들의 시작점을 맞춘다 (글자를 아이콘 오른쪽으로 들여 쓰지 않음)
+  return `<section class="border-t border-emerald-200 bg-emerald-50/60 px-4 py-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+    <!-- 왼쪽: ✓ 정답 (+ 힌트 사용) / 오른쪽 위: 전술 테마 칩 (여러 개면 오른쪽 정렬로 줄바꿈) -->
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex h-6 shrink-0 items-center gap-2.5">
+        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">${icon('check', 'h-3.5 w-3.5', 3)}</span>
+        <span class="text-base font-bold text-emerald-700 dark:text-emerald-400">정답</span>
+      </div>
+      <div class="flex min-h-6 flex-wrap items-center justify-end gap-1.5"><span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">스큐어</span></div>
+    </div>
+    <!-- 「정답」 줄과 아래 줄 사이는 넓게(16px), 아래 줄끼리는 10px -->
+    <div class="mt-4 min-w-0 space-y-2.5">
+      <p class="text-xs text-gray-600 dark:text-gray-300"><span class="font-semibold text-orange-700 dark:text-orange-400">실전에서 놓친 수</span><span class="mx-1.5 text-gray-400">·</span>실전: ${GAME.actual}</p>
+      <p class="font-mono text-sm text-gray-900 dark:text-gray-100">${GAME.line}</p>
+      ${gameButton}
+    </div>
+  </section>`;
+}
+
+function finishedActions(variant) {
+  if (variant === 'A') {
+    return `<div class="grid grid-cols-2 gap-2 border-t border-amber-100 p-3 dark:border-gray-700">
+      <button class="${SECONDARY}">${icon('analysis')}분석</button>
+      <button class="${SECONDARY}">${icon('board')}경기 보러 가기</button>
+      <button class="${SECONDARY}">${icon('retry')}다시 풀기</button>
+      <button class="${PRIMARY}">다음 퍼즐${icon('next')}</button>
+    </div>`;
+  }
+  return `<div class="grid grid-cols-3 gap-2 border-t border-amber-100 p-3 dark:border-gray-700">
+    <button class="${SECONDARY}">${icon('retry')}다시 풀기</button>
+    <button class="${SECONDARY}">${icon('analysis')}분석</button>
+    <button class="${PRIMARY}">다음 퍼즐${icon('next')}</button>
+  </div>`;
+}
+
+function finishedView(variant) {
+  return `<div class="flex justify-center gap-6">
+    ${board({ fen: P.bxb2.fen, size: 600, last: P.bxb2.last, marker: 'b2', cls: 'shadow-md' })}
+    <aside class="flex h-[600px] w-[340px] flex-col overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+      ${panelHeader()}
+      <div class="min-h-0 flex-1">${fullMoveTable()}</div>
+      ${resultCard(variant)}
+      ${finishedActions(variant)}
+    </div>
+  </div>`;
+}
+
+/* ---------- ②③④ 분석 ---------- */
+const KIND_TONE = {
+  mistake: 'font-semibold text-gray-900 dark:text-gray-100',
+  puzzle: 'font-semibold text-amber-800 dark:text-amber-300',
+  mine: 'font-medium text-indigo-700 dark:text-indigo-300',
+};
+
+/** 수 한 칸: SAN + 오른쪽에 평가 (평가 전이면 …) */
+function plyCell(p, { cur, pending }) {
+  if (!p) return '<span></span>';
+  const active = cur ? (p.kind === 'mine' ? 'bg-indigo-100 dark:bg-indigo-900/40' : 'bg-amber-100 dark:bg-amber-900/40') : 'hover:bg-amber-50 dark:hover:bg-gray-700';
+  const ev = pending ? '<span class="text-gray-300 dark:text-gray-600">…</span>' : `<span class="tabular-nums text-gray-500 dark:text-gray-400">${p.ev.includes('→') ? p.ev.split('→')[1] : p.ev}</span>`;
+  const sym = p.sym ? `<span class="font-bold text-red-600 dark:text-red-400">${p.sym}</span>` : '';
+  return `<span class="flex cursor-pointer items-baseline justify-between gap-2 px-2 py-1 ${active}"><span class="${KIND_TONE[p.kind]}">${p.san}${sym}</span><span class="text-xs">${ev}</span></span>`;
+}
+
+function row(no, w, b, opts) {
+  return `<li class="grid grid-cols-[2.5rem_1fr_1fr] items-center"><span class="px-2 py-1 text-right text-xs tabular-nums text-amber-600/70 dark:text-gray-500">${no}.</span>${plyCell(w, { cur: opts.cur === w, pending: opts.pending?.includes(w) })}${plyCell(b, { cur: opts.cur === b, pending: opts.pending?.includes(b) })}</li>`;
+}
+
+/** 변형선: 갈라진 수 아래 한 줄 들여쓰기 (연한 남색 배경, 왼쪽 세로 줄 없음) */
+function variationRow(moves, cur) {
+  const parts = moves.map((p) => {
+    const num = p.side === 'w' ? `${p.no}.` : (p === moves[0] ? `${p.no}...` : '');
+    const active = cur === p ? 'rounded bg-indigo-100 dark:bg-indigo-900/40' : '';
+    return `<span class="cursor-pointer px-1 ${active}"><span class="text-indigo-400 dark:text-indigo-500">${num}</span>${p.san}<span class="ml-1 text-[11px] text-gray-500 dark:text-gray-400">${p.ev}</span></span>`;
+  }).join(' ');
+  return `<li class="bg-indigo-50/60 py-1.5 pl-10 pr-2 text-sm text-indigo-700 dark:bg-indigo-950/30 dark:text-indigo-300">${parts}</li>`;
+}
+
+function analysisMoveList(stateKey) {
+  const st = STATES[stateKey];
+  const cur = P[st.cur];
+  const pending = stateKey === 'line' ? [P.ke6, P.bxb2] : [];
+  let html = '<div class="scroll-thin h-full overflow-y-auto text-sm"><ol class="divide-y divide-amber-50 dark:divide-gray-700/60">';
+  html += row(42, P.mistake, P.bg7, { cur, pending });
+  if (stateKey === 'branch') html += variationRow([P.kf5, P.bxb2v], cur);
+  html += row(43, P.ke6, P.bxb2, { cur, pending });
+  if (stateKey === 'continue') {
+    html += row(44, P.kd5, P.kf7, { cur });
+    html += row(45, P.kc4, null, { cur });
+  }
+  return html + '</ol></div>';
+}
+
+function engineLine(stateKey) {
+  const st = STATES[stateKey];
+  const cur = P[st.cur];
+  const progress = st.progress
+    ? `<span class="text-indigo-600 dark:text-indigo-300">퍼즐 수순 분석 중 ${st.progress[0]}/${st.progress[1]}</span>`
+    : '<span class="text-amber-600 dark:text-amber-400">Stockfish · depth 18</span>';
+  const best = { line: '44.Kd5', continue: '45...Ke6', branch: '44.Bf4' }[stateKey];
+  const score = stateKey === 'line' ? '…' : cur.ev;
+  return `<div class="flex items-center justify-between gap-3 border-b border-amber-100 px-4 py-2 text-xs dark:border-gray-700">
+    ${progress}
+    <span class="flex items-baseline gap-2"><span class="text-gray-500 dark:text-gray-400">최선수 <span class="font-semibold text-gray-800 dark:text-gray-100">${best}</span></span><span class="font-mono text-sm font-bold text-gray-900 dark:text-gray-100">${score}</span></span>
+  </div>`;
+}
+
+function analysisView(stateKey) {
+  const st = STATES[stateKey];
+  const cur = P[st.cur];
+  const arrow = { line: ['e6', 'd5'], continue: ['f7', 'e6'], branch: ['g3', 'f4'] }[stateKey];
+  const blackShare = { line: 79, continue: 83, branch: 78 }[stateKey];
+  const navBtn = (name) => `<button class="flex h-9 flex-1 items-center justify-center rounded-lg border border-amber-200 bg-white text-amber-800 transition hover:bg-amber-100 dark:border-gray-700 dark:bg-gray-800 dark:text-amber-300 dark:hover:bg-gray-700">${icon(name)}</button>`;
+  const chip = `<span class="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">분석</span>
+    <button class="${ICON_BUTTON}" title="분석 끝내기" aria-label="분석 끝내기">${icon('close')}</button>`;
+  return `<div class="flex justify-center gap-6">
+    <div class="flex flex-col gap-2">
+      <div class="flex gap-2">
+        ${evalBar(blackShare, stateKey === 'line' ? '' : cur.ev.replace('−', '-'), 568)}
+        ${board({ fen: cur.fen, size: 568, last: cur.last, arrow, cls: 'shadow-md' })}
+      </div>
+      <div class="flex gap-1.5 pl-8">${navBtn('first')}${navBtn('prev')}${navBtn('fwd')}${navBtn('last')}</div>
+    </div>
+    <aside class="flex h-[612px] w-[340px] flex-col overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+      ${panelHeader(chip)}
+      ${engineLine(stateKey)}
+      <div class="min-h-0 flex-1">${analysisMoveList(stateKey)}</div>
+      <p class="border-t border-amber-100 px-4 py-2 text-[11px] text-gray-500 dark:border-gray-700 dark:text-gray-400">보드에서 양쪽 수를 모두 둘 수 있습니다. ←/→ 로 수를 넘깁니다.</p>
+      <div class="grid grid-cols-2 gap-2 border-t border-amber-100 p-3 dark:border-gray-700">
+        <button class="${SECONDARY}">${icon('board')}경기 보러 가기</button>
+        <button class="${PRIMARY}">다음 퍼즐${icon('next')}</button>
+      </div>
+    </aside>
+  </div>`;
+}
+
+/* ---------- ⑤ 경기 보러 가기: 복기 화면 ---------- */
+function reviewPlayerBar(name, rating, color, clock, active) {
+  const swatch = color === 'w' ? 'border-gray-400 bg-white' : 'border-gray-900 bg-gray-900 dark:border-gray-500';
+  return `<div class="flex items-center justify-between rounded-lg px-3 py-2 ${active ? 'bg-amber-100 ring-1 ring-amber-300 dark:bg-amber-900/40 dark:ring-amber-700' : 'bg-white dark:bg-gray-800'}">
+    <div class="flex items-center gap-2"><span class="h-3.5 w-3.5 rounded-sm border ${swatch}"></span><span class="font-semibold text-gray-900 dark:text-gray-100">${name}</span><span class="text-sm text-gray-500 dark:text-gray-400">${rating}</span></div>
+    <span class="rounded-md bg-gray-100 px-2 py-0.5 font-mono text-sm text-gray-600 dark:bg-gray-700 dark:text-gray-300">${clock}</span>
+  </div>`;
+}
+function reviewView() {
+  const cell = (san, { sym = '', cur = false } = {}) => `<span class="px-2 py-1 ${cur ? 'bg-amber-200 font-semibold dark:bg-amber-800' : ''} text-gray-800 dark:text-gray-200">${san}${sym}</span>`;
+  const rowR = (no, w, b) => `<div class="grid grid-cols-[2.5rem_1fr_1fr] items-center text-sm"><span class="px-2 py-1 text-right text-xs text-gray-400">${no}.</span>${w}${b}</div>`;
+  const blunder = '<span class="ml-0.5 font-bold text-red-600 dark:text-red-400">??</span>';
+  const mistakeSym = '<span class="ml-0.5 font-bold text-orange-600 dark:text-orange-400">?</span>';
+  const varBtn = (txt, cur = false) => `<button class="rounded px-1.5 py-0.5 text-xs ${cur ? 'bg-indigo-200 font-semibold text-indigo-900 dark:bg-indigo-800 dark:text-indigo-100' : 'text-indigo-700 hover:bg-indigo-100 dark:text-indigo-300'}">${txt}</button>`;
+  return `<div class="flex gap-4">
+    <div class="flex flex-col gap-1.5">
+      ${reviewPlayerBar('pawnstorm_kr', 1204, 'w', '3:12', false)}
+      <div class="flex gap-2">
+        ${evalBar(79, '-3.4', 480)}
+        ${board({ fen: P.mistake.fen, size: 480, last: P.mistake.last })}
+      </div>
+      ${reviewPlayerBar('나', 1198, 'b', '2:47', true)}
+    </div>
+    <div class="min-w-0 flex-1">
+      <div class="mb-2 flex gap-1 rounded-xl bg-amber-100 p-1 dark:bg-gray-800">
+        <span class="flex-1 rounded-lg bg-white px-3 py-1.5 text-center text-xs font-semibold text-amber-800 shadow-sm dark:bg-gray-700 dark:text-amber-300">기보·메모</span>
+        <span class="flex-1 rounded-lg px-3 py-1.5 text-center text-xs font-medium text-amber-700 dark:text-gray-400">경기 정보</span>
+      </div>
+      <div class="mb-2 flex items-center justify-between">
+        <span class="text-xs text-amber-600 dark:text-amber-400">Stockfish · depth 18</span>
+        <span class="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">분석 모드</span>
+      </div>
+
+      <!-- 새로 생기는 저장 버튼 — 안내 글 없이 버튼만 (2026-12-12 구현 중 결정) -->
+      <button class="mb-2 flex h-9 w-full items-center justify-center rounded-lg bg-emerald-600 text-sm font-semibold text-white transition hover:bg-emerald-700 dark:bg-emerald-700 dark:hover:bg-emerald-600">변형선 저장</button>
+
+      <div class="mb-2 rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs text-gray-400 dark:border-gray-700 dark:bg-gray-800">메모 추가</div>
+      <div class="rounded-lg border border-amber-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+        <div class="px-3 py-1 text-xs text-gray-400">⋯ 1–40수</div>
+        ${rowR(41, cell('Kc4'), cell('Rc2+'))}
+        ${rowR(42, cell('Rxb2', { sym: blunder, cur: true }), cell('a4', { sym: mistakeSym }))}
+        <div class="border-y border-indigo-200 bg-indigo-50 px-2 py-2 dark:border-indigo-800 dark:bg-indigo-950/30">
+          <div class="mb-1.5 flex items-center justify-between">
+            <span class="text-[10px] font-medium text-indigo-500 dark:text-indigo-400">변형선</span>
+            <span class="flex gap-1"><span class="rounded px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">저장</span><span class="rounded px-1.5 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-400">복귀</span></span>
+          </div>
+          <div class="flex flex-wrap gap-0.5">${varBtn('42...Bg7+')}${varBtn('43.Ke6')}${varBtn('43...Bxb2')}</div>
+        </div>
+        ${rowR(43, cell('Kc5'), cell('a3'))}
+        ${rowR(44, cell('Rb1'), cell('Bf8+'))}
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---------- 안 ---------- */
+const VARIANTS = {
+  A: {
+    name: 'A. 버튼 두 줄',
+    desc: 'A — 아래 버튼 네 개를 같은 크기 2×2로: [분석][경기 보러 가기] / [다시 풀기][다음 퍼즐]. 모든 버튼이 한곳에 모임',
+    render: (key) => (key === 'solving' ? solvingView() : key === 'finished' ? finishedView('A') : key === 'review' ? reviewView() : analysisView(key)),
+  },
+  B: {
+    name: 'B. 경기 보러 가기는 결과 카드 안',
+    desc: 'B — 「경기 보러 가기」는 결과 카드 맨 아래(지금 링크 자리), 아래 줄은 같은 크기 3칸 [다시 풀기][분석][다음 퍼즐]. 게임으로 가는 버튼이 정답 수순·테마 바로 밑이라 결과와 함께 읽힘',
+    render: (key) => (key === 'solving' ? solvingView() : key === 'finished' ? finishedView('B') : key === 'review' ? reviewView() : analysisView(key)),
+  },
+};
+
+/* ---------- 렌더 ---------- */
+const current = { variant: 'A', state: 'solving' };
+(() => {
+  const [hv, hs] = location.hash.slice(1).split('-');
+  if (VARIANTS[hv]) current.variant = hv;
+  if (STATES[hs]) current.state = hs;
+})();
+const tab = (on) => `rounded-md px-2.5 py-1 text-xs font-medium transition ${on ? 'bg-indigo-600 text-white' : 'text-indigo-700 hover:bg-indigo-100 dark:text-indigo-200 dark:hover:bg-indigo-900'}`;
+
+function render() {
+  document.getElementById('variantTabs').innerHTML = Object.entries(VARIANTS)
+    .map(([k, v]) => `<button type="button" data-variant="${k}" class="${tab(k === current.variant)}">${v.name}</button>`).join('');
+  document.getElementById('stateTabs').innerHTML = Object.entries(STATES)
+    .map(([k, v]) => `<button type="button" data-state="${k}" class="${tab(k === current.state)}">${v.label}</button>`).join('');
+  document.getElementById('variantDesc').textContent = VARIANTS[current.variant].desc;
+  document.getElementById('stateDesc').textContent = STATES[current.state].desc;
+  document.getElementById('stage').innerHTML = VARIANTS[current.variant].render(current.state);
+  const scrollToEnd = () => document.querySelectorAll('#stage .overflow-y-auto').forEach((el) => { el.scrollTop = el.scrollHeight; });
+  [50, 250, 800].forEach((ms) => setTimeout(scrollToEnd, ms));
+  history.replaceState(null, '', `#${current.variant}-${current.state}`);
+}
+document.addEventListener('click', (e) => {
+  const v = e.target.closest('[data-variant]');
+  const st = e.target.closest('[data-state]');
+  if (v) { current.variant = v.dataset.variant; render(); }
+  if (st) { current.state = st.dataset.state; render(); }
+});
+document.getElementById('darkToggle').addEventListener('click', () => document.documentElement.classList.toggle('dark'));
+render();
+</script>
+</body>
+</html>

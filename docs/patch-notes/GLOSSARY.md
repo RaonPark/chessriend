@@ -18,8 +18,9 @@
 | 변형선: **변형선 보기**, **변형선 저장**, **변형선 삭제** | `MoveList.tsx` |
 | 보드: 「우클릭 드래그로 화살표」, **엔진 최선수** 화살표 | `GameBoard.tsx` |
 | 설정: **화면** → **테마**(시스템·라이트·다크), **보드** → **엔진 최선수 화살표** | `features/settings/components/SettingsDialog.tsx` |
-| 퍼즐 버튼: **힌트**, **정답 보기**, **다시 풀기**, **다음 퍼즐**, 건너뛰기(아이콘), **푼 퍼즐 다시 풀기** | `features/puzzle/components/PuzzleSolver.tsx`, `PuzzlePage.tsx` |
+| 퍼즐 버튼: **힌트**, **정답 보기**, **건너뛰기**, **다시 풀기**, **분석**, **다음 퍼즐**, **경기 보러 가기**, **푼 퍼즐 다시 풀기**. 분석·경기 보러 가기는 2026-12-12 정함 | `features/puzzle/components/PuzzleSolver.tsx`, `PuzzleAnalysis.tsx`, `PuzzlePage.tsx` |
 | 퍼즐 결과: **정답**, **실패**, **힌트 사용**, 「실전에서 찾은 수」, 「실전에서 놓친 수」 | `PuzzleSolver.tsx` |
+| 퍼즐 분석 화면: **분석 보드** — 퍼즐을 푼 뒤 **분석**을 누르면 바뀌는 화면(화면 칩은 「분석」). 2026-12-12 정함 | `features/puzzle/components/PuzzleAnalysis.tsx` |
 | 시간 분류: 울트라불릿, 불릿, 블리츠, 래피드, 클래시컬, 일일 체스 | `features/game/utils/timeCategory.ts` |
 | 패치 노트: 왼쪽 「버전 목록」, 글 끝 **이전 버전**·**다음 버전**, 「최신」 표시, 메뉴 옆 **N**(새 패치 노트), 꼬리말 버전(`v1.2.1`). 2026-12-12 정함 | `features/patchnote/components/` |
 | 패치 종류: **대규모 업데이트**(첫째 숫자, 1.0.0) · **업데이트**(둘째, 1.3.0) · **패치**(셋째, 1.2.1). 2026-12-12 정함 | `features/patchnote/utils/patchVersion.ts` |
@@ -84,7 +85,7 @@
 - 엔진 수 분류 라벨만 영어다(Brilliant, Blunder …). 나머지 화면은 한국어다.
 - ~~오래된 문구는 합니다체, 새 문구는 해요체로 섞여 있다.~~ → **정함(2026-12-09): 화면은 합니다체, 패치 노트와 사용 가이드는 해요체**(`.claude/rules/ui-text.md`). 아직 해요체로 남은 화면 문구:
   - 확인 질문 「…삭제할까요?」: `CommentPanel.tsx`, `GameNote.tsx`, `GameLnb.tsx`
-  - 빈 상태·안내: `GameListPage.tsx`(폴더가 비었을 때), `PuzzlePage.tsx`(퍼즐이 없을 때·다 풀었을 때), `PuzzleSolver.tsx`(테마 없음)
+  - 빈 상태·안내: `GameListPage.tsx`(폴더가 비었을 때), `PuzzlePage.tsx`(퍼즐이 없을 때·다 풀었을 때)
   - 입력 안내·오류: `NameDialog.tsx`, `GameListItem.tsx`(게임 이름 입력 안내)
   - 퍼즐 테마 설명 18개: `features/puzzle/utils/puzzleThemes.ts`
 - 같은 대상을 게임·경기·대국으로 섞어 부른다(**내 게임**, **가져올 경기 수**, 「대국 날짜」).

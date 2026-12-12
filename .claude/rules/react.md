@@ -66,4 +66,4 @@ enum GameSource { LICHESS, CHESS_COM, PGN }
 ## Feature Boundaries
 
 - 다른 feature의 내부 경로(`@/features/game/utils/...`)를 import하지 않는다. 그 feature의 `index.ts`를 거치거나, 2개 이상 feature가 쓰면 `shared/`로 옮긴다 (`frontend/CONVENTIONS.md`)
-- 지금 7곳이 이 규칙을 어긴다(`docs/code-structure-rules.md` 3절). 새 위반을 늘리지 않는다. 기존 7곳은 별도 작업으로 정리한다
+- 지금 4곳이 이 규칙을 어긴다(`docs/code-structure-rules.md` 3절). 새 위반을 늘리지 않는다. 남은 4곳은 별도 작업으로 정리한다

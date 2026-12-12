@@ -42,7 +42,7 @@ src/
 │   └── index.ts            # 배럴 export
 ├── features/puzzle/        # 전술 퍼즐: 내 게임에서 상대가 실수한 순간 풀기
 │   ├── api/                # puzzleApi(무작위·테마별 수·결과 기록), React Query 훅·뮤테이션, 쿼리키
-│   ├── components/         # PuzzlePage · PuzzleSolver(보드 + 패널) · PuzzleBoard(✓/✗ 표시) · PuzzleMoveList(기보) · ThemeTag(설명 툴팁) · PuzzleIcons
+│   ├── components/         # PuzzlePage · PuzzleSolver(보드 + 패널) · PuzzleAnalysis(풀고 난 뒤 분석 보드) · PuzzleBoard(✓/✗ 표시) · PuzzleMoveList(기보) · ThemeTag(설명 툴팁) · PuzzleIcons
 │   ├── types/puzzle.ts     # Puzzle, PuzzleTheme, PuzzleOutcome 등
 │   └── utils/              # puzzleSession(풀이 상태 머신) · puzzleTimeline(기보 재생) · puzzleThemes(한글 이름·설명) · puzzleFormat
 ├── features/patchnote/     # 패치 노트: 버전별 글 보기, 상단 메뉴 N 표시, 푸터 버전 링크
@@ -74,7 +74,7 @@ src/
 |------|----------|------|
 | `/` | → `/games` 리다이렉트 | |
 | `/games` | `GameListPage` | LNB(내 폴더·오프닝별) + 필터 + 목록·페이지네이션·일괄 삭제/폴더에 추가 |
-| `/games/:id` | `GameDetailPage` → `GameViewer` | 애칭 + 대국자 바·보드 + 기보·메모 / 경기 정보 탭. `?move=N`(0-based ply)이면 그 수에서 연다(퍼즐 → 원본 게임) |
+| `/games/:id` | `GameDetailPage` → `GameViewer` | 애칭 + 대국자 바·보드 + 기보·메모 / 경기 정보 탭. `?move=N`(0-based ply)이면 그 수에서 연다(퍼즐 → 경기 보러 가기). `&line=uci,uci,…`가 함께 오면 그 장면에서 그 수순을 저장 전 변형선으로 넣고 「변형선 저장」 버튼을 둔다(실전에서 놓친 퍼즐의 정답) |
 | `/puzzles` | `PuzzlePage` | 전술 퍼즐 — 무작위 퍼즐 풀기 (보드 + 오른쪽 패널) |
 | `/import` | `ImportPage` | 온라인 가져오기 + PGN 붙여넣기 |
 | `/patch-notes` | `PatchNotePage` | 패치 노트 — 왼쪽 버전 목록 + 글. 주소에 버전을 넣지 않고 화면 안에서 고른다 |
@@ -128,7 +128,7 @@ src/
 
 | 훅 | 역할 |
 |----|------|
-| `useStockfish` | 브라우저 Stockfish WASM(`@lichess-org/stockfish-web`) 초기화·NNUE 로드·FEN 평가(depth 18, 백 관점 정규화). 시작 포지션/사용자 변형선의 **실시간** 평가에 사용 |
+| `useStockfish` | 브라우저 Stockfish WASM(`@lichess-org/stockfish-web`) 초기화·NNUE 로드·FEN 평가(depth 18, 백 관점 정규화). 시작 포지션/사용자 변형선의 **실시간** 평가에 사용. `evaluationFen`은 `evaluation`이 어느 포지션의 값인지, `onResult(fen, result)` 옵션은 탐색이 끝날 때마다 불린다(퍼즐 분석 보드가 여러 장면을 차례로 평가해 모을 때) |
 | `useBatchAnalysis` | `/analysis/run` SSE 구독 → `progress` 누적, `complete`에서 전체 `GameAnalysis` 수신. 취소 시 generation 으로 stale 이벤트 무시 |
 | `useGameImport` | `/import` SSE 구독 → 게임 1개씩 수신·표시, `complete`에서 목록 무효화 |
 | `shared/hooks/useConfirm` | 네이티브 `confirm()` 대체. `Promise<boolean>` 반환(`ConfirmDialog`와 연동) |
@@ -151,7 +151,8 @@ src/
 | `GameViewer` | **핵심 컨테이너** — 대국자 바·보드·탭(기보·메모 / 경기 정보) 조립, 분석 SSE 트리거, 엔진 최선수 |
 | `PlayerBar` | 보드 위·아래 대국자 바 — 결과 배지, `!! ?? ? ?!` 개수, 평균 cp loss |
 | `GameBoard` | react-chessboard 래퍼 — 둘 수 있는 칸 표시, 클릭/드래그로 두기, 우클릭 드래그 화살표, 엔진 최선수 화살표 |
-| `MoveList` | 2열 기보(기보 기호), 변형선 표시·저장·우클릭 삭제, 수 번호 |
+| `MoveList` | 2열 기보(기보 기호), 변형선 표시·저장·우클릭 삭제, 수 번호. 보는 수가 보이게 스크롤한다 — 변형선의 갈라진 자리(첫 수 앞)면 변형선 상자까지 |
+| `PuzzleLineSaveButton` | `&line=`으로 넣은 저장 전 변형선이 남아 있는 동안 기보 위에 두는 「변형선 저장」 — 변형선 저장 + 서버 저장(Ctrl+S)을 한 번에. 저장하거나 변형선을 나가면 사라진다 |
 | `EvalBar` | 백/흑 승률 막대 |
 | `AnalysisProgress` / `AnalysisSummary` | 분석 진행률 / 진영별 분류·평균 cp loss 표(설명 툴팁) |
 | `CommentPanel` | 수별 메모 편집(분석 후 활성, 저장 전 변형선은 메모 저장 시 변형선도 저장) |
@@ -166,15 +167,20 @@ src/
 | 파일 | 역할 |
 |------|------|
 | `components/PuzzlePage` | 무작위 퍼즐 로드(테마 필터 없이 `theme: null`). "다음 퍼즐"은 `seq`를 올리고 방금 퍼즐을 `exclude`로 넘긴다. 결과가 정해지면 `useRecordPuzzleAttempt`로 기록. 상태: 퍼즐 없음 / **다 풀었음**("푼 퍼즐 다시 풀기" → `includeSolved=true`, "안 푼 퍼즐만 풀기"로 복귀) / 오류 |
-| `components/PuzzleSolver` | 퍼즐 한 개 — **보드 + 패널(B안)**. lg 이상에서 `grid-cols-[minmax(0,640px)_340px]`, 패널은 `lg:absolute lg:inset-0`으로 보드 높이에 맞춘다(좁은 화면은 세로로 쌓이고 기보 `max-h-64`). 패널: 헤더(vs 상대 (레이팅) / 닉네임·시간 분류·날짜, "힌트 사용" 배지, 내 수 진행 점 `role=img` "내 수 n/m") → 기보 → 틀렸으면 `FailedBar`("실패"만, `role=status`) / 끝나면 결과 카드 → 버튼(힌트·정답 보기·건너뛰기 아이콘 / 다시 풀기·다음 퍼즐). 결과 카드: 왼쪽 아이콘(`OutcomeIcon`, 실패 줄과 같은 크기·간격) + 오른쪽 한 열에 정답/실패(`role=status`), 실전에서 찾은/놓친 수·실전 수, 정답 수순, 전술 테마 `ThemeTag`, 원본 게임 링크 — 글자 시작점이 모두 같다. 보드 칸 표시: 틀린 수 → `bad`, 내 수(상대 응수 전·풀었을 때) → `good`. 상대 응수·틀린 수 되돌리기·정답 재생은 타이머로 진행. 결과(`outcomeOf`)가 처음 정해지는 순간 `onResult(outcome, hintUsed)`를 한 번 부른다(첫 오답이면 그 즉시 FAILED). 풀고 나면 기보 클릭·`←`/`→`로 지난 포지션 보기 |
+| `components/PuzzleSolver` | 퍼즐 한 개 — **보드 + 패널(B안)**. lg 이상에서 `grid-cols-[minmax(0,640px)_340px]`, 패널은 `lg:absolute lg:inset-0`으로 보드 높이에 맞춘다(좁은 화면은 세로로 쌓이고 기보 `max-h-64`). 패널: 기보 → 틀렸으면 `FailedBar`("실패"만, `role=status`) / 끝나면 결과 카드 → 같은 크기 3칸 버튼(`grid-cols-3`, `constants.ts`의 `PUZZLE_*_BUTTON`): 힌트·정답 보기·건너뛰기 / 다시 풀기·분석·다음 퍼즐. 상대·레이팅·시간 분류·날짜와 정답 길이(내 수 진행)는 두지 않는다(몇 수까지 봐야 하는지 드러내지 않게). 결과 카드: 첫 줄 왼쪽에 아이콘(`OutcomeIcon`)+정답/실패(`role=status`)+힌트 사용, 오른쪽 위에 전술 테마 `ThemeTag`(없으면 "전술 테마 없음") → 아래(`mt-4`)에 실전에서 찾은/놓친 수·실전 수, 정답 수순, 전체 폭 「경기 보러 가기」(`puzzleGamePath`) — 글자 시작점이 아이콘과 같다. **분석**을 누르면 보드와 패널이 `PuzzleAnalysis`로 바뀐다(✕로 돌아옴). 보드 칸 표시: 틀린 수 → `bad`, 내 수(상대 응수 전·풀었을 때) → `good`. 상대 응수·틀린 수 되돌리기·정답 재생은 타이머로 진행. 결과(`outcomeOf`)가 처음 정해지는 순간 `onResult(outcome, hintUsed)`를 한 번 부른다(첫 오답이면 그 즉시 FAILED). 풀고 나면 기보 클릭·`←`/`→`로 지난 포지션 보기 |
+| `components/PuzzleAnalysis` | 풀고 난 뒤 분석 보드 — 평가 막대 + 보드(양쪽 수 모두 둘 수 있음, 최선수 화살표는 설정 `showBestMoveArrow`를 따름) + 처음/이전/다음/끝 버튼·`←`/`→`. 패널: 분석 칩·✕(분석 끝내기), 엔진 줄("Stockfish 로딩 중..." / "퍼즐 수순 분석 중 n/m" / "Stockfish · depth N" + 최선수 SAN·점수), `PuzzleAnalysisMoveList`, 경기 보러 가기·다음 퍼즐 |
+| `components/PuzzleAnalysisMoveList` | 분석 기보(`aria-label="분석 기보"`) — 상대 실수 + 정답 수순만 2칸 줄로, 칸마다 평가(`formatScore`, 아직이면 …). 정답 뒤에 이어 둔 수는 같은 줄에 남색으로, 정답 중간에서 갈라진 수순은 그 줄 아래 한 줄(연한 남색 배경, 테두리 막대 없음) |
+| `hooks/usePuzzleEngine` | 분석 보드 엔진 — 퍼즐 수순의 장면(시작 + 정답 수마다)을 차례로 평가해 FEN별로 모으고, 그다음 지금 장면을 평가한다. 한 탐색이 끝나야 다음을 맡긴다(도중에 끊으면 값이 섞일 수 있어서). 이미 평가한 장면은 다시 평가하지 않는다 |
 | `components/PuzzleMoveList` | 2열 기보(`aria-label="기보"`) — 게임 수순 + 상대의 실수(기보 기호 `?`/`??`) + 퍼즐에서 둔 수(amber 굵게). 테두리 없이 패널 안 남은 높이를 채운다(`className`으로 크기 제한). 보는 수는 `data-current`로 강조하고, 기보 상자 안에서만 스크롤해 보이게 한다(`ResizeObserver`로 실패/결과 블록이 붙어 영역이 줄어도 다시 맞춤, 페이지는 스크롤하지 않음). `onSelect`가 있을 때만(풀고 난 뒤) 수가 버튼이 된다 |
 | `components/ThemeTag` | 테마 태그 버튼 — 마우스를 올리거나 포커스하면 설명 툴팁(`role="tooltip"`, `pointer-events-none`이라 아래 버튼 클릭을 가리지 않음). 화면 밖으로 나가지 않게 위/아래·왼/오른쪽 방향을 고른다 |
 | `components/PuzzleBoard` | react-chessboard 래퍼 — 클릭/드래그, 둘 수 있는 칸(`moveHints` 공용), 직전 수(amber)·틀린 수(red)·힌트 칸(emerald 테두리). `marker`(`{ square, type: 'good' \| 'bad' }`)를 주면 `squareRenderer`로 그 칸 오른쪽 위에 ✓(emerald)/✗(red) 원형 배지. 래퍼 `data-marker`("bad:f6")로 테스트에서 확인. 승급은 퀸 자동 |
-| `components/PuzzleIcons` | 퍼즐 화면 선 아이콘(힌트·눈·건너뛰기·다시·다음·체크·엑스) — `currentColor`, `aria-hidden` |
+| `components/PuzzleIcons` | 퍼즐 화면 선 아이콘(힌트·눈·건너뛰기·다시·다음·체크·엑스·분석·보드·처음/이전/다음/끝) — `currentColor`, `aria-hidden` |
 | `utils/puzzleSession` | 순수 `useReducer` 상태 머신: `playing → opponent → … → solved`, `wrong → playing`, `revealing → revealed`. 출발·도착 칸이 맞으면 정답(승급 기물은 정답 것), 어떤 메이트든 정답, 불법 수는 무시. 첫 오답에서 `failed = true`, 실제로 둔 수는 `played`(UCI). `outcomeOf`: 틀린 적 있음 → FAILED, 안 틀리고 정답 보기 → REVEALED, 안 틀리고 풀기 → SOLVED(힌트 허용), 진행 중 → null |
 | `utils/puzzleTimeline` | 기보 만들기 — 게임 수순(`history` SAN)을 시작 포지션부터 재생해 수마다 FEN·칸을 붙이고, 퍼즐에서 둔 수를 퍼즐 FEN 부터 이어 붙인다. 재생에 실패하면 그 뒤 게임 수는 FEN 없이 표시만(상대의 실수는 항상 퍼즐 FEN). `stepPly`는 FEN 있는 수만 건너 이동 |
 | `utils/puzzleThemes` | 테마 18개의 한글 이름·설명. 체크메이트는 내 수 개수로 "N수 메이트". 설명 원고·판정 기준은 `docs/puzzle-themes.md` |
-| `utils/puzzleFormat` | 정답 수순 표기(`2.Nc7+ Ke7 3.Nxa8`), 대국 날짜 |
+| `utils/puzzleFormat` | 정답 수순 표기(`2.Nc7+ Ke7 3.Nxa8`), 대국 날짜, 평가 점수(`+0.3` · `-M2` · 메이트된 장면 `1-0`) |
+| `utils/analysisLine` | 분석 보드 수순 모델(순수 함수) — 정답 수순(메인라인) + 사용자가 둔 수순 하나 + 커서. 다음 수와 같으면 따라가고, 다르면 그 자리에서 새 수순(이전 수순은 버림). 이동·기보 줄(`buildAnalysisRows`) |
+| `utils/gameLink` | 「경기 보러 가기」 주소 — `/games/{id}?move={moveIndex-1}`, 실전에서 놓친 퍼즐이면 `&line=정답 UCI` |
 
 > 테마는 풀기 전에 보여주지 않는다(답을 알려주는 셈이라). 기보도 풀기 전엔 클릭이 안 된다(미리 수를 눌러 보는 걸 막으려고). jsdom 에선 react-chessboard 가 포지션 전환 때 칸 크기를 못 재 throw 하므로 퍼즐 화면 테스트는 보드를 대역으로 바꾼다. 대역은 받은 옵션을 남겨 두고 `onPieceDrop`으로 실제 수를 둬서 ✓/✗(`data-marker`)·실패·정답 흐름을 확인하고, 수 판정 세부는 `puzzleSession` 테스트가 맡는다. 테마 API·`usePuzzleThemes`·서버 테마 필터는 남아 있지만 화면에서는 쓰지 않는다(B안에서 테마 칩 제거).
 

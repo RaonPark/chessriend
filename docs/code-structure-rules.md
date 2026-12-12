@@ -189,7 +189,7 @@ frontend/src/
 │   └── constants.ts           # 전역 상수 (필요 시)
 ├── features/
 │   └── {feature}/             # 예: game/, puzzle/, settings/
-│       ├── index.ts           # 외부 공개 API (다른 feature는 여기만 import). settings/에는 아직 없음
+│       ├── index.ts           # 외부 공개 API (다른 feature는 여기만 import)
 │       ├── constants.ts       # feature 여러 곳에서 쓰는 설정값만 (필요할 때, 2-2)
 │       ├── api/               # {feature}Api.ts, queries.ts, mutations.ts, queryKeys.ts
 │       ├── components/        # 화면/도메인 컴포넌트 (+ __tests__/)
@@ -206,19 +206,17 @@ frontend/src/
 3. **`api/` 표준 구성**: HTTP 호출(`*Api.ts`), 쿼리 키(`queryKeys.ts`), 조회 훅(`queries.ts`), 변경 훅(`mutations.ts`)으로 역할을 분리한다.
 
 ### 현재 위반과 정리 순서
-규칙 1은 `frontend/CONVENTIONS.md`에 이미 있지만 지금 7곳이 어긴다. 규칙을 다시 적는 것만으로는 바뀌지 않으므로 코드를 먼저 정리하고 ESLint로 막는다.
+규칙 1은 `frontend/CONVENTIONS.md`에 이미 있지만 지금 4곳이 어긴다. 규칙을 다시 적는 것만으로는 바뀌지 않으므로 코드를 먼저 정리하고 ESLint로 막는다.
 
 | 가져다 쓰는 곳 | 가져오는 것 |
 |---|---|
 | `puzzle/components/PuzzleBoard.tsx` | `game/utils/moveHints` |
 | `puzzle/components/PuzzleMoveList.tsx` | `game/utils/moveSymbols` |
-| `puzzle/components/PuzzleSolver.tsx` | `game/utils/moveNumber`, `game/utils/timeCategory` |
 | `puzzle/utils/puzzleFormat.ts` | `game/utils/moveNumber` |
 | `puzzle/types/puzzle.ts` | `game/types/game` (`GameSource`, `PlayerResponse`, `TimeCategory`) |
-| `game/components/GameViewer.tsx` | `settings/stores/settingsStore` |
 
 1. game과 puzzle이 함께 쓰는 체스 유틸(`moveHints`, `moveSymbols`, `moveNumber`, `timeCategory`)은 규칙 2에 따라 `shared/`로 옮긴다.
-2. 게임 타입은 `features/game/index.ts`에서 export하고, `settingsStore`는 `features/settings/index.ts`를 만들어 export한다.
+2. 게임 타입은 `features/game/index.ts`에서 export한다. (`settings/index.ts`는 2026-12-12 퍼즐 분석 작업에서 만들었고, `PuzzleSolver`·`GameViewer`는 index를 거치도록 바꿨다)
 3. 위반이 0이 되면 ESLint `no-restricted-imports`로 다른 feature의 내부 경로(`@/features/*/*`) import를 막는다.
 
 ---
@@ -266,7 +264,7 @@ frontend/src/
 |---|---|---|
 | 1. Backend DDD/헥사고날 구조 | 1-2·1-3·1-5 → `.claude/rules/architecture.md` (신규, 패키지 트리는 `CLAUDE.md`와 겹치니 빼기) / 1-4 → `.claude/rules/database.md` 갱신 | Rules (+ 컨텍스트 간 import 금지는 훅 또는 아키텍처 테스트로 강제 검토) |
 | 2. 상수 & Enum 관리 | 2-1 상수 위치·타입 선택 → `.claude/rules/kotlin.md` 보강 / 백↔프론트 동기화 표 → `.claude/rules/be-fe-sync.md` (신규) / 2-2 → `.claude/rules/react.md` 보강 | Rules. TS `enum` 금지는 `erasableSyntaxOnly`가 이미 막으므로 ESLint 규칙 불필요 |
-| 3. Frontend 폴더 구조 & 경계 | `frontend/CONVENTIONS.md`의 구조 절을 이 트리로 교체. 지금 문서에는 없는 `analysis/`·`review/`·`App.tsx`·`shared/utils`가 적혀 있고, 테스트 위치가 실제 `__tests__/`가 아니라 "소스 옆"으로 되어 있다 (`react.md`는 이미 `CONVENTIONS.md`를 가리킴) | 문서 + import 7곳 정리 후 ESLint `no-restricted-imports` |
+| 3. Frontend 폴더 구조 & 경계 | `frontend/CONVENTIONS.md`의 구조 절을 이 트리로 교체. 지금 문서에는 없는 `analysis/`·`review/`·`App.tsx`·`shared/utils`가 적혀 있고, 테스트 위치가 실제 `__tests__/`가 아니라 "소스 옆"으로 되어 있다 (`react.md`는 이미 `CONVENTIONS.md`를 가리킴) | 문서 + 남은 import 위반 정리 후 ESLint `no-restricted-imports` |
 | 4. 테스트 구조 | `.claude/rules/testing.md` (신규) | Rules (+ 필요 시 "`@SpringBootTest`가 없는 파일의 `@Test`" 경고 훅, 맥·Windows 두 판) |
 
 ---
@@ -281,5 +279,5 @@ frontend/src/
 - [x] `object *Constants`로 모으지 않는다. 상수는 소유 클래스 옆에 두고, 백↔프론트 동기화 값만 표로 관리한다 (2-1)
 - [x] JUnit `@Test`는 새 파일과 `@SpringBootTest`가 없는 파일에서만 막는다(`test-style-guard` 훅). Spring을 띄우지 않는 테스트는 `DescribeSpec`, 새로 쓰는 `@SpringBootTest`도 `DescribeSpec` + Spring 확장 (4-1, 2026-12-09 갱신)
 - [ ] 남은 JUnit5 `@SpringBootTest` 8개를 Kotest로 옮길지. 다 옮기면 훅의 `@SpringBootTest` 예외를 없앤다. 컨트롤러 테스트(WebTestClient + `@Primary` MockK 빈)는 확장으로 아직 돌려 보지 않았다
-- [x] feature 간 내부 경로 import는 ESLint로 막는다. 단, 위반 7곳을 먼저 정리한 뒤 (3)
+- [x] feature 간 내부 경로 import는 ESLint로 막는다. 단, 남은 위반을 먼저 정리한 뒤 (3)
 - [ ] 프론트 `utils/classification.ts`(호출하는 곳이 없는 옛 분류 코드)를 지울지 (2-1)
