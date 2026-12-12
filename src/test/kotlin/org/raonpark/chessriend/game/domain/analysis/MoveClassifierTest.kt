@@ -73,10 +73,38 @@ class MoveClassifierTest : DescribeSpec({
             MoveClassifier.detectBrilliant(5.0, PieceKind.ROOK, null, true, moverWinAfter = 60.0) shouldBe false
         }
         it("수를 둔 뒤 이미 진 포지션(둔 쪽 승률 < 25%)이면 희생이어도 false") {
-            // 진 포지션에서는 무엇을 둬도 승률이 0% 근처라 winLoss가 작게 나와 희생이 브릴리언트로 오인된다
+            // 진 포지션에서는 무엇을 둬도 승률이 0% 근처라 winLoss가 작게 나와 희생이 탁월수로 오인된다
             MoveClassifier.detectBrilliant(0.0, PieceKind.QUEEN, PieceKind.ROOK, true, moverWinAfter = 0.5) shouldBe false
             MoveClassifier.detectBrilliant(0.0, PieceKind.QUEEN, PieceKind.ROOK, true, moverWinAfter = 24.9) shouldBe false
             MoveClassifier.detectBrilliant(0.0, PieceKind.QUEEN, PieceKind.ROOK, true, moverWinAfter = 25.0) shouldBe true
+        }
+    }
+
+    describe("isSacrifice") {
+        it("순손실 2 이상이면 누가 잡든 희생") {
+            MoveClassifier.isSacrifice(PieceKind.KNIGHT, netLoss = 2, firstCapturer = PieceKind.PAWN) shouldBe true
+            MoveClassifier.isSacrifice(PieceKind.KNIGHT, netLoss = 3, firstCapturer = PieceKind.KNIGHT) shouldBe true
+            MoveClassifier.isSacrifice(PieceKind.ROOK, netLoss = 2, firstCapturer = PieceKind.BISHOP) shouldBe true
+        }
+        it("순손실 1이라도 더 싼 기물에게 잡히면 기물 희생 (나이트를 주고 폰 두 개, 룩을 주고 마이너+폰)") {
+            MoveClassifier.isSacrifice(PieceKind.KNIGHT, netLoss = 1, firstCapturer = PieceKind.PAWN) shouldBe true
+            MoveClassifier.isSacrifice(PieceKind.BISHOP, netLoss = 1, firstCapturer = PieceKind.KING) shouldBe true
+            MoveClassifier.isSacrifice(PieceKind.ROOK, netLoss = 1, firstCapturer = PieceKind.KNIGHT) shouldBe true
+            MoveClassifier.isSacrifice(PieceKind.QUEEN, netLoss = 1, firstCapturer = PieceKind.ROOK) shouldBe true
+        }
+        it("순손실 1인데 같은 값 기물에게 잡히면 교환 뒤 폰을 잃은 것이라 희생 아님") {
+            MoveClassifier.isSacrifice(PieceKind.KNIGHT, netLoss = 1, firstCapturer = PieceKind.KNIGHT) shouldBe false
+            MoveClassifier.isSacrifice(PieceKind.KNIGHT, netLoss = 1, firstCapturer = PieceKind.BISHOP) shouldBe false
+            MoveClassifier.isSacrifice(PieceKind.ROOK, netLoss = 1, firstCapturer = PieceKind.ROOK) shouldBe false
+        }
+        it("폰은 킹에게만 잡혀도 희생 아님 (폰 희생·갬빗 제외)") {
+            MoveClassifier.isSacrifice(PieceKind.PAWN, netLoss = 1, firstCapturer = PieceKind.KING) shouldBe false
+            MoveClassifier.isSacrifice(PieceKind.PAWN, netLoss = 1, firstCapturer = PieceKind.PAWN) shouldBe false
+        }
+        it("순손실 0 이하이거나 잡는 기물이 없으면 희생 아님") {
+            MoveClassifier.isSacrifice(PieceKind.KNIGHT, netLoss = 0, firstCapturer = PieceKind.PAWN) shouldBe false
+            MoveClassifier.isSacrifice(PieceKind.QUEEN, netLoss = -3, firstCapturer = null) shouldBe false
+            MoveClassifier.isSacrifice(PieceKind.KNIGHT, netLoss = 1, firstCapturer = null) shouldBe false
         }
     }
 })

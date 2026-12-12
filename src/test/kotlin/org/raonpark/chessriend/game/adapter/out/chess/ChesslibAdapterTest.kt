@@ -98,9 +98,38 @@ class ChesslibAdapterTest : DescribeSpec({
             ctx.isAtRisk shouldBe false
         }
 
-        it("f4 : 폰 희생(순손실 1)은 희생으로 보지 않음 (갬빗이 브릴리언트로 쏟아지지 않게)") {
+        it("f4 : 폰 희생(순손실 1)은 희생으로 보지 않음 (갬빗이 탁월수로 쏟아지지 않게)") {
             val fens = adapter.reconstructFens(listOf("e4", "e5"))
             adapter.analyzeMove(fens.last(), "f4")!!.isAtRisk shouldBe false
+        }
+
+        it("Nxg5 : 나이트를 주고 폰 두 개(hxg5 Bxg5, 순손실 1)를 받는 것도 기물 희생 → isAtRisk") {
+            // 실제 경기 353787836966633472 의 18.Nxg5 직전
+            val fens = adapter.reconstructFens(
+                ("e4 e6 d4 d5 e5 g6 Nf3 Bg7 c3 Ne7 Bd3 O-O O-O Nbc6 Bg5 b6 Nbd2 Bb7 h4 h6 " +
+                    "Bf4 a5 Re1 Rb8 Nf1 Ba8 Ng3 b5 Qd2 b4 h5 bxc3 bxc3 g5").split(" "),
+            )
+            val ctx = adapter.analyzeMove(fens.last(), "Nxg5")!!
+            ctx.piece shouldBe PieceKind.KNIGHT
+            ctx.captured shouldBe PieceKind.PAWN
+            ctx.isAtRisk shouldBe true
+        }
+
+        it("Rdxe3+ : 룩을 주고 나이트+폰(fxe3 Rxe3, 순손실 1) — 폰에게 잡히는 익스체인지 희생 → isAtRisk") {
+            // 실제 경기 352246786158493696 의 22...Rdxe3+ 직전
+            val ctx = adapter.analyzeMove("4r1k1/p1p2ppp/2p4q/B7/6Q1/bP1rN3/P4PPP/4K1R1 b - - 1 22", "Rdxe3+")!!
+            ctx.isAtRisk shouldBe true
+        }
+
+        it("Nd5 : 나이트끼리 교환한 뒤 폰을 잃음(Nxd5 exd5 Qxd5, 순손실 1)은 기물 희생 아님 → isAtRisk=false") {
+            // 실제 경기 352246786229796864 의 6.Nd5 직전 — 순손실만 보고 1로 내리면 오판하던 수
+            val ctx = adapter.analyzeMove("r1bqkb1r/ppp2ppp/2n2n2/4p1B1/3pP3/2NP1N2/PPP2PPP/R2QKB1R w KQkq - 0 6", "Nd5")!!
+            ctx.isAtRisk shouldBe false
+        }
+
+        it("f7+ : 킹만 잡을 수 있는 폰 전진(순손실 1)도 폰 희생이라 isAtRisk=false") {
+            val ctx = adapter.analyzeMove("6k1/8/5P2/8/8/8/8/6K1 w - - 0 1", "f7+")!!
+            ctx.isAtRisk shouldBe false
         }
 
         it("킹은 지켜지는 기물을 잡을 수 없음 → 킹만 노리고 방어된 비숍은 희생 아님") {
