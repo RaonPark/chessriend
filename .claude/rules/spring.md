@@ -47,13 +47,14 @@ fun getGame(id: Long): ResponseEntity<GameDetailResponse>
 | `ExternalApiUserNotFoundException` | 404 |
 | `IllegalArgumentException` (`require()` 실패 포함 — 예: `VisitorId.parse`, `PatchVersion.parse`), `UnsupportedGameSourceException` | 400 |
 | `ConflictException` (↳ `DuplicateFolderNameException`, `ImportAlreadyInProgressException`) | 409 |
+| `TooManyRequestsException` (↳ `ImportCooldownException`) — 응답에 `Retry-After` 헤더 | 429 |
 | `ExternalApiRateLimitException` | 429 |
 | `ExternalApiException` (↳ `ExternalApiCircuitOpenException`) | 502 |
 | `EngineException` (↳ `EngineUnavailableException`, `EngineBusyException`) | 503 |
 | `EngineTimeoutException` | 504 |
 | `Exception` (catch-all) | 500 |
 
-> 매핑 정의: `shared/exception/GlobalExceptionHandler.kt`, 예외 클래스: `shared/exception/Exceptions.kt`. 새 예외는 위 상위 클래스(`NotFoundException`/`ConflictException`/`ExternalApiException`/`EngineException`)를 상속하면 핸들러 추가 없이 매핑된다. 새 상위 분류를 만들 때만 핸들러를 추가한다(없으면 catch-all 500).
+> 매핑 정의: `shared/exception/GlobalExceptionHandler.kt`, 예외 클래스: `shared/exception/Exceptions.kt`. 새 예외는 위 상위 클래스(`NotFoundException`/`ConflictException`/`TooManyRequestsException`/`ExternalApiException`/`EngineException`)를 상속하면 핸들러 추가 없이 매핑된다. 새 상위 분류를 만들 때만 핸들러를 추가한다(없으면 catch-all 500).
 
 ```kotlin
 // ❌ NEVER

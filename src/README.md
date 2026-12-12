@@ -238,7 +238,8 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 | `GET` | `/api/games/openings` | 오프닝 패밀리 → 변화 2단계 게임 수 `[{family, count, variations: [{variation, count}]}]`. 많은 순, `variation: null`(기본형)은 맨 끝 |
 | `GET` | `/api/games/{id}` | 게임 상세(수순 + 수별 메모·변형선·화살표 + 분석 + 애칭/메모) |
 | `POST` | `/api/games/from-pgn` | PGN 문자열로 게임 생성 (TimeControl·Event 태그로 시간 분류) |
-| `GET` | `/api/games/import` | 외부 API 게임 가져오기 — SSE(`text/event-stream`). 쿼리: `source`, `username`, `since`, `until`, `max`, `timeCategory`, `rated`, `color`, `vs` |
+| `GET` | `/api/games/import` | 외부 API 게임 가져오기 — SSE(`text/event-stream`). 쿼리: `source`, `username`, `since`, `until`, `max`, `timeCategory`, `rated`, `color`, `vs`. `since`·`until`이 둘 다 없으면 이 플랫폼·닉네임으로 마지막 저장한 게임 다음부터 오래된 순으로 `max`개(다시 부르면 이어서). 같은 플랫폼·닉네임 가져오기가 성공한 지 60초 안이면 429 + `Retry-After` |
+| `GET` | `/api/games/import/status` | 가져오기 상태 `{latestGameAt?, cooldownRemainingSeconds}`. 쿼리: `source`, `username`(대소문자 무시). EventSource가 429를 읽지 못해 화면이 누르기 전에 쓴다 |
 | `PUT` | `/api/games/{id}/annotations` | 수별 메모·변형선·화살표 저장 |
 | `PUT` | `/api/games/{id}/note` | 게임 애칭·메모 저장 (빈 값은 지움) |
 | `DELETE` | `/api/games/{id}` · `/batch` · `/all` | 개별 / 일괄 / 전체 삭제 |

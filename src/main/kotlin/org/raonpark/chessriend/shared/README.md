@@ -18,6 +18,7 @@
 | `resilience/InfraStoreProperties.kt` | `@ConfigurationProperties("chessriend.infra")` — `store=local\|redis` 전환, 로컬/Redis 캐시 TTL·크기 설정 |
 | `resilience/RateLimiter.kt` (+ `LocalRateLimiter`, `RedisRateLimiter`) | 키 기반 Rate Limiter 추상화 (로컬: Caffeine 고정 윈도우 / 프로덕션: Reactive Redis Lua 스크립트 원자 처리, 장애 시 fail-open) |
 | `resilience/DistributedLock.kt` (+ `LocalDistributedLock`, `RedisDistributedLock`) | 토큰 검증 기반 락 추상화 (로컬: 인메모리 `ConcurrentHashMap` / 프로덕션: Redis `SET NX PX` + Lua 토큰 비교 해제) |
+| `resilience/Cooldown.kt` (+ `LocalCooldown`, `RedisCooldown`) | 키별 쿨다운 — 성공한 뒤 일정 시간 같은 키로 다시 못 하게 막는다(`remaining`·`start`). 로컬: Caffeine(항목마다 끝나는 시각) / 프로덕션: Redis `SET … PX` + `PTTL`, 장애 시 fail-open |
 | `resilience/CircuitBreaker.kt` | 코루틴 친화적 3-상태(`CLOSED`/`OPEN`/`HALF_OPEN`) 서킷 브레이커 (`CancellationException` 비집계) |
 | `resilience/ResilienceConfig.kt` | `InfraStoreProperties` 활성화 및 `Clock` 빈 등록 |
 
@@ -30,6 +31,7 @@
 | `NotFoundException`(↳ `GameNotFoundException`, `GameAnalysisNotFoundException`, `FolderNotFoundException`, `PuzzleNotFoundException`, `PatchNoteNotFoundException`) | 404 | debug |
 | `IllegalArgumentException` | 400 | debug |
 | `ConflictException`(↳ `DuplicateFolderNameException`, `ImportAlreadyInProgressException`) | 409 | warn |
+| `TooManyRequestsException`(↳ `ImportCooldownException`) | 429 + `Retry-After` | info |
 | `ExternalApiRateLimitException` | 429 | warn |
 | `ExternalApiUserNotFoundException` | 404 | — |
 | `ExternalApiException`(↳ `ExternalApiCircuitOpenException`) | 502 | error |

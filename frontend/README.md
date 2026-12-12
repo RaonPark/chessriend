@@ -34,7 +34,7 @@ src/
 ├── features/game/          # 게임: 목록·가져오기·복기·폴더
 │   ├── api/                # HTTP·SSE 호출(gameApi, folderApi), React Query 훅, 쿼리키
 │   ├── components/         # 페이지 + 보드/복기 UI + 목록 LNB·필터
-│   ├── hooks/              # useStockfish, useBatchAnalysis, useGameImport
+│   ├── hooks/              # useStockfish, useBatchAnalysis, useGameImport, useImportStatus
 │   ├── stores/             # boardStore (Zustand)
 │   ├── types/game.ts       # 도메인 타입
 │   ├── utils/              # 분석 요약·cp loss·기보 기호·화살표·수 번호·필터·시간 분류 등
@@ -62,6 +62,7 @@ src/
 │   ├── api/visitorId.ts    # 브라우저 익명 방문자 ID (X-Visitor-Id 헤더)
 │   ├── components/         # Dropdown, ConfirmDialog, ContextMenu(우클릭 메뉴), LoadingSpinner, ErrorMessage, ChessKing
 │   ├── hooks/useConfirm.ts # Promise 기반 확인 다이얼로그
+│   ├── hooks/useDebouncedValue.ts # 입력이 멈춘 뒤의 값
 │   └── types/api.ts        # PagedResponse 등
 └── test/                   # vitest setup, MSW 핸들러, test-utils
 ```
@@ -116,6 +117,7 @@ src/
 - `gameApi.ts`가 엔드포인트별 함수 + **EventSource(SSE)** 두 종을 제공:
   - `GET /api/games/{id}/analysis/run` — 백엔드 분석 진행률/결과
   - `GET /api/games/import?source=...` — 가져오기 스트림
+- `fetchImportStatus(source, username)` — `GET /api/games/import/status`. 가져오기 쿨다운(429)은 EventSource가 읽지 못하므로 화면이 누르기 전에 조회한다(React Query, `gameKeys.importStatus`)
 - `folderApi.ts`: 폴더 목록·생성·이름 변경·삭제·게임 넣기/빼기.
 - `shared/api/visitorId.ts`: 로그인 전이라 브라우저마다 익명 UUID 를 localStorage(`chessriend-visitor-id`)에 만들어 두고 `visitorHeaders()`로 `X-Visitor-Id` 헤더를 붙인다(퍼즐 API가 사용). 인증이 아니라 "이 브라우저가 푼 퍼즐" 구분용.
   - 저장된 값이 UUID 가 아니면 새로 만든다. localStorage 를 못 쓰면 그 탭에서만 메모리 ID 를 쓴다.
@@ -130,7 +132,9 @@ src/
 |----|------|
 | `useStockfish` | 브라우저 Stockfish WASM(`@lichess-org/stockfish-web`) 초기화·NNUE 로드·FEN 평가(depth 18, 백 관점 정규화). 시작 포지션/사용자 변형선의 **실시간** 평가에 사용. `evaluationFen`은 `evaluation`이 어느 포지션의 값인지, `onResult(fen, result)` 옵션은 탐색이 끝날 때마다 불린다(퍼즐 분석 보드가 여러 장면을 차례로 평가해 모을 때) |
 | `useBatchAnalysis` | `/analysis/run` SSE 구독 → `progress` 누적, `complete`에서 전체 `GameAnalysis` 수신. 취소 시 generation 으로 stale 이벤트 무시 |
-| `useGameImport` | `/import` SSE 구독 → 게임 1개씩 수신·표시, `complete`에서 목록 무효화 |
+| `useGameImport` | `/import` SSE 구독 → 게임 1개씩 수신·표시, `complete`에서 목록 무효화. 끝나거나 실패하면 가져오기 상태(`gameKeys.importStatuses()`)도 무효화 |
+| `useImportStatus` | 닉네임 입력이 0.4초 멈추면 가져오기 상태 조회 → `{ latestGameAt, cooldownSeconds }`. 쿨다운은 받은 순간의 끝나는 시각으로 1초마다 줄여 센다(서버 값을 넘지 않음) |
+| `shared/hooks/useDebouncedValue` | 값이 지연 시간 동안 안 바뀌면 그 값을 돌려준다(입력이 멈춘 뒤 조회) |
 | `shared/hooks/useConfirm` | 네이티브 `confirm()` 대체. `Promise<boolean>` 반환(`ConfirmDialog`와 연동) |
 
 > **평가 캐싱**: 분석 완료 후 메인라인 수는 저장된 `evalAfter`를 재사용(재평가 안 함). 시작 포지션·새 변형선만 `useStockfish`로 실시간 평가.
@@ -146,7 +150,7 @@ src/
 | `GameFilters` | 플랫폼·시간·결과·상대 레이팅 필터 + 필터 초기화 |
 | `GameListItem` | 목록 카드 — 애칭·메모 표시, 분석 요약·폴더 태그(항상 별도 줄), 우클릭 메뉴(게임 이름 변경 / 폴더에 추가) |
 | `NameDialog` | 이름 입력 창 — 새 폴더 · 폴더 이름 변경(중복 409 안내) · 게임 이름 변경(비우면 삭제) 공용 |
-| `ImportPage` / `PgnImportForm` | 온라인 가져오기 + PGN 붙여넣기 폼 |
+| `ImportPage` / `PgnImportForm` | 온라인 가져오기 + PGN 붙여넣기 폼. 닉네임 아래 「기간을 고르지 않으면 {마지막 게임 시각} 이후 게임만 가져옵니다.」(이때 경기 수 안내도 「마지막으로 가져온 게임 다음부터 순서대로 가져옵니다. …」로 바뀐다), 쿨다운 중엔 **가져오기 시작**을 끄고 「N초 뒤에 다시 가져올 수 있습니다.」 |
 | `GameDetailPage` | 게임 이름 표시(`GameNicknameHeader`, 표시 전용) + `GameViewer` 마운트 (수 없는 게임은 대국자 바 + 경기 정보만) |
 | `GameViewer` | **핵심 컨테이너** — 대국자 바·보드·탭(기보·메모 / 경기 정보) 조립, 분석 SSE 트리거, 엔진 최선수 |
 | `PlayerBar` | 보드 위·아래 대국자 바 — 결과 배지, `!! ?? ? ?!` 개수, 평균 cp loss |

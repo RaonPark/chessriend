@@ -8,7 +8,7 @@
 
 | 파일 | 구현 UseCase | 핵심 동작 |
 | --- | --- | --- |
-| `ImportGameService.kt` | `ImportGameUseCase` | `DistributedLock`으로 동일 `(source, username)` 동시 임포트 차단(`ImportAlreadyInProgressException` 409) → `ChessGameClient` 스트림 → 중복 제거(`existsBySourceGameId`) + `max` 제한 → 오프닝 판정(`OpeningClassifier`) → 저장. Flow 취소가 상류 WebClient까지 전파 |
+| `ImportGameService.kt` | `ImportGameUseCase` | `DistributedLock`으로 동일 `(source, username)` 동시 임포트 차단(`ImportAlreadyInProgressException` 409) → 락 안에서 `Cooldown` 확인(`ImportCooldownException` 429) → 기간이 없으면 `since`를 마지막 저장 게임 시각(`findLatestPlayedAt`)으로 채우고 `oldestFirst`로 오래된 순 이어 받기(새 게임이 `max`보다 많아도 사이가 비지 않게) → `ChessGameClient` 스트림 → 중복 제거(`existsBySourceGameId`) + `max` 제한 → 오프닝 판정(`OpeningClassifier`) → 저장 → 성공하면 쿨다운 시작(`chessriend.import.cooldown-seconds`, `ImportProperties`). 실패·중단이면 쿨다운 없음. Flow 취소가 상류 WebClient까지 전파. `getImportStatus`는 마지막 게임 시각 + 남은 쿨다운 |
 | `CreateGameFromPgnService.kt` | `CreateGameFromPgnUseCase` | PGN 문자열 → `ChessRules.parsePgn` → `TimeControl.fromPgnTag`(TimeControl·Event 태그) → 오프닝 판정(`OpeningClassifier`, 표에 없으면 PGN 태그) → `Game` 생성·저장. 복수 게임/`SetUp`·FEN 태그는 거절 |
 | `GetGameService.kt` | `GetGameUseCase` | 조회(없으면 `GameNotFoundException`)·삭제·일괄/전체 삭제·검색 조건 페이지 조회(`GameSearchCriteria`, `PagedResult`)·오프닝 패밀리 → 변화 게임 수(`OpeningFamilyCount.groupOf`)·주석/애칭·메모 업데이트 |
 | `RunGameAnalysisService.kt` | `RunGameAnalysisUseCase` | **분석 오케스트레이션**(아래) |
