@@ -104,6 +104,15 @@ kotlin {
 
 sourceSets["main"].java.srcDir("build/generated-src/jooq/main")
 
+// 패치 노트 글 — 정본은 docs/patch-notes/YYYY-MM-DD_*.md, 서버는 classpath:patch-notes/ 를 읽는다
+// (TEMPLATE.md·EXAMPLES.md·GLOSSARY.md 는 쓰는 사람용이라 빼고 날짜로 시작하는 글만)
+tasks.processResources {
+    from("docs/patch-notes") {
+        include("20??-??-??_*.md")
+        into("patch-notes")
+    }
+}
+
 flyway {
     url = "jdbc:postgresql://localhost:5432/chessriend"
     user = "chessriend"
