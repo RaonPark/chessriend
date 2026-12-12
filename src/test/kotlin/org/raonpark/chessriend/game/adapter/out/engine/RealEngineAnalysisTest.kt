@@ -2,14 +2,22 @@ package org.raonpark.chessriend.game.adapter.out.engine
 
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeoutOrNull
 import org.raonpark.chessriend.game.adapter.out.chess.ChesslibAdapter
 import org.raonpark.chessriend.game.domain.Color
 import org.raonpark.chessriend.game.domain.Move
 import org.raonpark.chessriend.game.domain.analysis.GameAnalyzer
+import org.raonpark.chessriend.game.domain.analysis.PositionEval
+import org.raonpark.chessriend.game.domain.analysis.PositionEvalKey
+import org.raonpark.chessriend.game.port.out.PositionEvalCache
 import java.io.File
 
 /**
@@ -45,8 +53,13 @@ class RealEngineAnalysisTest : DescribeSpec({
     describe("evaluateAmong (searchmoves)") {
         it("정해 준 수 중에서만 고른다 — 백랭크 메이트를 빼면 메이트가 아닌 최선수").config(enabled = enabled) {
             val props = ChessEngineProperties(path = enginePath, depth = 12, threads = 1, poolSize = 1)
-            val pool = StockfishEnginePool(props)
-            val engine = StockfishEngineAdapter(pool, props)
+            val registry = SimpleMeterRegistry()
+            val pool = StockfishEnginePool(props, registry, UciEngineProcessFactory())
+            val noOpCache = object : PositionEvalCache {
+                override suspend fun get(key: PositionEvalKey): PositionEval? = null
+                override suspend fun put(key: PositionEvalKey, eval: PositionEval) = Unit
+            }
+            val engine = StockfishEngineAdapter(pool, props, noOpCache, registry)
             val rules = ChesslibAdapter()
             val backRank = "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"
 
@@ -67,11 +80,67 @@ class RealEngineAnalysisTest : DescribeSpec({
         }
     }
 
+    describe("취소와 시간 초과") {
+        // 수가 많은 중반 포지션 — depth 40 은 수 분 걸려서, 중간에 멈추는지 보기 좋다
+        val busyFen = "r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N1PN2/PP1B1PPP/R2QKB1R w KQ - 0 9"
+
+        it("분석을 취소하면 탐색이 곧바로 멈추고 같은 프로세스를 다시 쓴다").config(enabled = enabled) {
+            val props = ChessEngineProperties(path = enginePath, threads = 1, poolSize = 1)
+            val registry = SimpleMeterRegistry()
+            val pool = StockfishEnginePool(props, registry, UciEngineProcessFactory())
+
+            try {
+                val stoppedInTime = supervisorScope {
+                    val search = async { pool.borrow { it.evaluate(busyFen, 40, 60_000, emptyList()) } }
+                    delay(500)
+                    search.cancel()
+                    val joined = withTimeoutOrNull(3_000) { search.join() } != null
+                    // 멈추지 않으면 프로세스를 죽여서라도 테스트를 끝낸다
+                    if (!joined) pool.destroy()
+                    joined
+                }
+                stoppedInTime shouldBe true
+
+                pool.borrow { it.evaluate(busyFen, 8, 10_000, emptyList()) }.eval.bestMove shouldNotBe null
+                registry.counter(StockfishEnginePool.METRIC_RESPAWN).count() shouldBe 0.0
+            } finally {
+                pool.destroy()
+            }
+        }
+
+        it("시간 초과로 목표 depth 전에 멈춘 평가는 캐시에 저장하지 않는다").config(enabled = enabled) {
+            val props = ChessEngineProperties(path = enginePath, threads = 1, poolSize = 1, perPositionTimeoutMs = 300)
+            val registry = SimpleMeterRegistry()
+            val pool = StockfishEnginePool(props, registry, UciEngineProcessFactory())
+            val savedDepths = mutableListOf<Int>()
+            val recordingCache = object : PositionEvalCache {
+                override suspend fun get(key: PositionEvalKey): PositionEval? = null
+                override suspend fun put(key: PositionEvalKey, eval: PositionEval) {
+                    savedDepths += key.depth
+                }
+            }
+            val engine = StockfishEngineAdapter(pool, props, recordingCache, registry)
+
+            try {
+                engine.evaluate(busyFen, 40) // 300ms 에 stop — depth 40 에 못 미친 결과
+                engine.evaluate(busyFen, 8) // 끝까지 탐색
+                savedDepths shouldBe listOf(8)
+            } finally {
+                pool.destroy()
+            }
+        }
+    }
+
     describe("실제 엔진 전체 분석") {
         it("11.Bxf7+(index 20)가 depth 18 에서 brilliant").config(enabled = enabled) {
-            val props = ChessEngineProperties(path = enginePath, depth = 18, threads = 1, poolSize = 4)
-            val pool = StockfishEnginePool(props)
-            val engine = StockfishEngineAdapter(pool, props)
+            val props = ChessEngineProperties(path = enginePath, depth = 18, threads = 1, poolSize = 4, maxWaitingRequests = 64)
+            val registry = SimpleMeterRegistry()
+            val pool = StockfishEnginePool(props, registry, UciEngineProcessFactory())
+            val noOpCache = object : PositionEvalCache {
+                override suspend fun get(key: PositionEvalKey): PositionEval? = null
+                override suspend fun put(key: PositionEvalKey, eval: PositionEval) = Unit
+            }
+            val engine = StockfishEngineAdapter(pool, props, noOpCache, registry)
             val rules = ChesslibAdapter()
 
             try {

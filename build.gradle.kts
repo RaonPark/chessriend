@@ -46,6 +46,10 @@ dependencies {
     // ── Centralized Logging (Loki) ──
     implementation("com.github.loki4j:loki-logback-appender:1.6.0")
 
+    // ── Cache & Resilience (Local: Caffeine + PostgreSQL / Prod: Reactive Redis) ──
+    implementation("com.github.ben-manes.caffeine:caffeine")
+    implementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
+
     // ── Database (R2DBC + Flyway + jOOQ) ──
     implementation("org.springframework.boot:spring-boot-starter-data-r2dbc")
     implementation("org.postgresql:r2dbc-postgresql")

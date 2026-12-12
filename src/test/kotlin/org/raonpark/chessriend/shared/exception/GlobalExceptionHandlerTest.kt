@@ -24,6 +24,28 @@ class GlobalExceptionHandlerTest : DescribeSpec({
             response.statusCode shouldBe HttpStatus.CONFLICT
             response.body!!.status shouldBe 409
         }
+
+        it("ImportAlreadyInProgressException → 409") {
+            val response = handler.handleConflict(ImportAlreadyInProgressException("LICHESS", "magnus"))
+            response.statusCode shouldBe HttpStatus.CONFLICT
+            response.body!!.status shouldBe 409
+        }
+    }
+
+    describe("handleEngineUnavailable") {
+        it("EngineBusyException → 503") {
+            val response = handler.handleEngineUnavailable(EngineBusyException("queue full"))
+            response.statusCode shouldBe HttpStatus.SERVICE_UNAVAILABLE
+            response.body!!.status shouldBe 503
+        }
+    }
+
+    describe("handleExternalApiCircuitOpen") {
+        it("ExternalApiCircuitOpenException → 502") {
+            val response = handler.handleExternalApi(ExternalApiCircuitOpenException("lichess"))
+            response.statusCode shouldBe HttpStatus.BAD_GATEWAY
+            response.body!!.status shouldBe 502
+        }
     }
 
     describe("handleRateLimit") {

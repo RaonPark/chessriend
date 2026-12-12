@@ -6,6 +6,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlinx.coroutines.flow.toList
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -13,6 +14,8 @@ import org.raonpark.chessriend.game.domain.*
 import org.raonpark.chessriend.game.port.out.GameFetchCriteria
 import org.raonpark.chessriend.shared.exception.ExternalApiRateLimitException
 import org.raonpark.chessriend.shared.exception.ExternalApiUserNotFoundException
+import org.raonpark.chessriend.shared.resilience.LocalRateLimiter
+import java.time.Clock
 
 class ChessComClientTest : DescribeSpec({
 
@@ -25,7 +28,13 @@ class ChessComClientTest : DescribeSpec({
         mockServer.start()
         val baseUrl = mockServer.url("/").toString().trimEnd('/')
         val config = ChessComConfig(baseUrl = baseUrl, userAgent = "test")
-        client = ChessComClient(config, objectMapper)
+        val support = ExternalApiClientSupport(
+            rateLimiter = LocalRateLimiter(),
+            props = ExternalApiResilienceProperties(maxRetries = 0, chessComPermitsPerWindow = 100),
+            meterRegistry = SimpleMeterRegistry(),
+            clock = Clock.systemUTC(),
+        )
+        client = ChessComClient(config, objectMapper, support)
     }
 
     afterEach {

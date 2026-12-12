@@ -2,14 +2,21 @@ package org.raonpark.chessriend.game.application
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.test.runTest
 import org.raonpark.chessriend.game.adapter.out.engine.ChessEngineProperties
 import org.raonpark.chessriend.game.domain.*
@@ -89,6 +96,62 @@ class RunGameAnalysisServiceTest : DescribeSpec({
             coVerify(exactly = 1) { analysisRepository.save(eq(1L), any()) }
             // 저장 후 퍼즐 생성은 백그라운드로 예약만 한다
             verify(exactly = 1) { puzzleScheduler.schedule(1L) }
+        }
+
+        it("동일 게임에 대한 동시 분석 요청은 Single-flight 로 합쳐져 엔진을 한 번만 돌린다") {
+            clearMocks(gameRepository, chessEngine, chessRules, analysisRepository, puzzleScheduler)
+            val gate = CompletableDeferred<Unit>()
+            val entered = CompletableDeferred<Unit>()
+            val fens = listOf("fen0", "fen1")
+
+            coEvery { gameRepository.findById(2L) } returns game(2L)
+            every { chessRules.reconstructFens(listOf("e4", "e5")) } returns fens
+            coEvery { chessEngine.evaluate("fen0", 18) } coAnswers {
+                entered.complete(Unit)
+                gate.await()
+                PositionEval(EvalScore(20, null))
+            }
+            coEvery { chessEngine.evaluate("fen1", 18) } returns PositionEval(EvalScore(10, null))
+            every { chessRules.analyzeMove(any(), any()) } returns null
+            coEvery { analysisRepository.save(eq(2L), any()) } answers { secondArg() }
+
+            val (firstEvents, secondEvents) = coroutineScope {
+                val first = async { service.runAnalysis(2L).toList() }
+                entered.await()
+                val second = async { service.runAnalysis(2L).toList() }
+                gate.complete(Unit)
+                first.await() to second.await()
+            }
+
+            firstEvents.last().shouldBeInstanceOf<AnalysisProgress.Completed>()
+            secondEvents.last().shouldBeInstanceOf<AnalysisProgress.Completed>()
+            coVerify(exactly = 1) { chessEngine.evaluate("fen0", 18) }
+            coVerify(exactly = 1) { chessEngine.evaluate("fen1", 18) }
+            coVerify(exactly = 1) { analysisRepository.save(eq(2L), any()) }
+        }
+
+        it("진행 중이던 분석이 취소돼도(서버 종료) 그 분석을 기다리던 요청은 멈춰 있지 않고 끝난다") {
+            clearMocks(gameRepository, chessEngine, chessRules, analysisRepository, puzzleScheduler)
+            val entered = CompletableDeferred<Unit>()
+            coEvery { gameRepository.findById(3L) } returns game(3L)
+            every { chessRules.reconstructFens(listOf("e4", "e5")) } returns listOf("fen0", "fen1")
+            coEvery { chessEngine.evaluate("fen0", 18) } coAnswers {
+                entered.complete(Unit)
+                awaitCancellation()
+            }
+            // destroy() 가 스코프를 닫으므로 공유 service 대신 따로 만든다
+            val local = RunGameAnalysisService(gameRepository, chessEngine, chessRules, analysisRepository, props, puzzleScheduler)
+
+            val events = coroutineScope {
+                val collecting = async { local.runAnalysis(3L).toList() }
+                entered.await()
+                local.destroy()
+                withTimeoutOrNull(2.seconds) { collecting.await() }
+                    ?: run { collecting.cancel(); null }
+            }
+
+            events.shouldNotBeNull()
+            events.none { it is AnalysisProgress.Completed } shouldBe true
         }
     }
 })

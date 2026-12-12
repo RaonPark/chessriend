@@ -19,7 +19,7 @@ datasources:
       derivedFields:
         - name: TraceID
           datasourceUid: tempo
-          matcherRegex: "traceId=(\\w+)"
+          matcherRegex: '"traceId"\s*:\s*"([a-f0-9]+)"'
           url: "$${__value.raw}"
           urlDisplayLabel: "View Trace"
 
