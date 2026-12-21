@@ -34,7 +34,7 @@ frontend/src/
 │   └── types/                 # 공용 API 타입 (PagedResult 등)
 ├── features/
 │   └── {feature}/             # game/, puzzle/, patchnote/, settings/
-│       ├── index.ts           # 외부 공개 API (다른 feature는 여기만 import). settings/에는 아직 없음
+│       ├── index.ts           # 외부 공개 API (다른 feature는 여기만 import)
 │       ├── constants.ts       # feature 여러 곳에서 쓰는 설정값만 (필요할 때)
 │       ├── api/               # {feature}Api.ts, queries.ts, mutations.ts, queryKeys.ts
 │       ├── components/        # 화면·도메인 컴포넌트 (+ __tests__/)
@@ -62,12 +62,10 @@ feature → 다른 feature 내부 경로 import가 4곳 있다. 새 위반은 �
 |---|---|
 | `puzzle/components/PuzzleBoard.tsx` | `game/utils/moveHints` |
 | `puzzle/components/PuzzleMoveList.tsx` | `game/utils/moveSymbols` |
-| `puzzle/components/PuzzleSolver.tsx` | `game/utils/moveNumber`, `game/utils/timeCategory` |
 | `puzzle/utils/puzzleFormat.ts` | `game/utils/moveNumber` |
 | `puzzle/types/puzzle.ts` | `game/types/game` |
-| `game/components/GameViewer.tsx` | `settings/stores/settingsStore` |
 
-정리 순서: 함께 쓰는 체스 유틸은 `shared/`로 옮기고, 게임 타입과 `settingsStore`는 각 feature의 `index.ts`에서 export한다. 위반이 0이 되면 ESLint `no-restricted-imports`로 막는다.
+정리 순서: 함께 쓰는 체스 유틸은 `shared/`로 옮기고, 게임 타입은 `features/game/index.ts`에서 export한다. 위반이 0이 되면 ESLint `no-restricted-imports`로 막는다.
 
 ---
 
@@ -267,10 +265,12 @@ const router = createBrowserRouter([
     path: '/',
     element: <Layout />,
     children: [
-      { index: true, element: <HomePage /> },
+      { index: true, element: <Navigate to="/games" replace /> },
       { path: 'games', element: <GameListPage /> },
       { path: 'games/:id', element: <GameDetailPage /> },
+      { path: 'puzzles', element: <PuzzlePage /> },
       { path: 'import', element: <ImportPage /> },
+      { path: 'patch-notes', element: <PatchNotePage /> },
     ],
   },
 ])

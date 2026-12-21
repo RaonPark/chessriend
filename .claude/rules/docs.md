@@ -27,3 +27,10 @@
 - Frontend work: document in detail (component descriptions, usage)
 - Architecture changes: also update `docs/architecture.md`
 - 사용자가 체감하는 변화가 있으면 패치 노트도: `docs/patch-notes/` (`TEMPLATE.md`)
+
+## README 작성 기준
+
+- 표의 설명 칸은 역할 한 줄(80자 안팎 목표)로 쓴다.
+- 세부 동작·임계값·CSS 클래스·UI 문구는 코드(KDoc/TSDoc)·테스트·작업내역에 둔다.
+- 어기면 버그가 나는 제약만 표 아래 `## 변경 시 주의사항`에 한 줄씩 남긴다.
+- 구현 세부가 바뀔 때마다 덧붙이지 않고, 파일·역할·제약이 바뀔 때만 갱신한다.

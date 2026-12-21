@@ -26,4 +26,4 @@ paths:
 
 - 판정 로직과 임곗값은 `game/domain/analysis/MoveClassifier.kt` 한 곳이다 (`BRILLIANT_WIN_TOLERANCE`, `ONLY_*`, `BRILLIANT_MIN_WIN_AFTER` 등)
 - 프론트 `features/game/utils/classification.ts`에도 `MATE_SCORE`·`BRILLIANT_WIN_TOLERANCE`·`PIECE_VALUES`·분류 기준이 있지만, 자기 테스트 말고는 import하는 곳이 없는 옛 코드다. 판정 기준을 바꿀 때 이 파일은 맞추지 않고, 새 코드에서 쓰지도 않는다 (지울지는 미정)
-- 판정 기준을 바꾸면 이미 저장된 분석(`game_analyses`)은 옛 기준 그대로 남는다. 재분석이 필요한지 사용자에게 알린다
+- 판정 기준을 바꾸면 이미 저장된 분석(`game_analyses`)은 옛 기준 그대로 남는다. 재분석이 필요한지 사용자에게 알린다(대화와 작업내역에 적는다. 패치 노트에는 적용 범위를 쓰지 않는다)
