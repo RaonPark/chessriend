@@ -1,128 +1,124 @@
 # Chessriend Design System
 
 > UI 컴포넌트와 디자인 토큰의 통일성을 위한 가이드
+>
+> 2026-12 개편(`feat/ui-redesign`) 기준이다. 시안은 `docs/mockups/home-ui.html`(② 빈티지 플랫)과 `docs/mockups/redesign-pages-ui.html`(퍼즐 C안·가져오기·패치 노트).
+> 복기 화면(`/games/:id` — `GameDetailPage`·`GameViewer`·`MoveList` 등)은 아직 옛 amber·gray 클래스다. 그 화면을 고칠 때 이 문서의 토큰으로 옮긴다.
 
 ---
 
 ## 디자인 철학
 
-- **체스 테마**: amber/brown 계열 (체스보드 나무 느낌)
-- **네이티브 UI 금지**: `<select>`, `confirm()`, `alert()` 등 브라우저 기본 UI 사용하지 않음
-- **다크 모드 기본 지원**: 모든 컴포넌트에 `dark:` 프리픽스 포함
-- **일관된 라운딩**: 카드 `rounded-xl`, 버튼/입력 `rounded-lg`, 뱃지 `rounded-full`
+- **나무 보드 + 돌 회색**: 면과 글자는 Tailwind `stone`, 강조는 보드 칸 색과 호두나무 갈색(`brand`). 원색을 쓰지 않는다
+- **글자보다 그림**: 결과는 보드 위 원(승·패·무), 시간 분류는 아이콘, 플랫폼은 로고로 보인다. 숫자는 값이 있을 때만(블런더 0개는 안 적는다)
+- **네이티브 UI 금지**: `<select>`, `confirm()`, `alert()`를 쓰지 않는다
+- **다크 모드 기본 지원**: 모든 요소에 `dark:` 짝을 둔다. 다크는 자동 반전이 아니라 `-dark` 토큰을 따로 고른다
+- **라운딩**: 패널 `rounded-lg`, 버튼·입력 `rounded-md`, 칩·뱃지 `rounded-full`, 다이얼로그 `rounded-xl`
 
 ---
 
-## 색상 토큰 (Tailwind)
+## 색상 토큰 (`src/index.css` `@theme`)
 
-### 브랜드 색상 (amber 계열)
-| 용도 | Light | Dark |
-|------|-------|------|
-| 배경 (페이지) | `bg-amber-50` | `dark:bg-gray-900` |
-| 배경 (카드) | `bg-white` | `dark:bg-gray-800` |
-| 배경 (입력) | `bg-amber-50` | `dark:bg-gray-700` |
-| 테두리 | `border-amber-200` | `dark:border-gray-600~700` |
-| 제목 텍스트 | `text-amber-900` | `dark:text-amber-100` |
-| 라벨 텍스트 | `text-amber-800` | `dark:text-amber-300` |
-| 보조 텍스트 | `text-amber-700` | `dark:text-amber-400` |
-| 설명 텍스트 | `text-gray-500` | `dark:text-gray-400` |
-| 구분자 | `text-amber-300` 또는 `text-amber-400` | |
+이름 끝 `-dark`는 다크 모드 짝이다: `text-brand dark:text-brand-dark`.
 
-### 버튼 색상
-| 종류 | 기본 | 호버 |
-|------|------|------|
-| Primary | `bg-amber-800 text-amber-50` | `hover:bg-amber-900` |
-| Primary (dark) | `dark:bg-amber-700` | `dark:hover:bg-amber-600` |
-| Danger | `bg-red-600 text-white` | `hover:bg-red-700` |
-| Danger (outline) | `border-red-300 text-red-600` | `hover:bg-red-50` |
+| 토큰 | 라이트 | 다크(`-dark`) | 쓰는 곳 |
+|---|---|---|---|
+| `brand` | `#7a4a24` | `#d9a877` | 주 버튼, 링크 글자, 스위치 켜짐 |
+| `brand-hover` | `#643b1b` | `#e6bb8f` | 주 버튼 호버 |
+| `board-light` | `#f0d9b5` | — | 선택된 메뉴·칩 배경(`/60`·`/35`) |
+| `board-dark` | `#b58863` | — | 다크 선택 배경(`/25`), 패치 노트 표식 |
+| `board-ink` | `#5b3517` | — | 선택된 메뉴 글자 |
+| `win` | `#487261` | `#86b39d` | 승, 정답, 진행률, 완료 체크 |
+| `loss` | `#ae5142` | `#e38d7b` | 패, 실패, 오류, 중단 버튼 |
+| `draw` | `#77716a` | `#a8a29e` | 무 |
+| `blunder` | `#af4536` | `#ed9881` | 블런더 개수 |
+| `mistake` | `#a56b1c` | `#dbb272` | 실수 개수 |
+| `mode` | `#8b6440` | `#c9a27a` | 시간 분류 아이콘 |
 
-### 승패 색상
-| 결과 | 뱃지 | 텍스트 | 왼쪽 보더 |
-|------|------|--------|-----------|
-| 승리 | `bg-green-100 text-green-800` | `text-green-600` | `border-l-green-500` |
-| 패배 | `bg-red-100 text-red-800` | `text-red-600` | `border-l-red-500` |
-| 무승부 | `bg-amber-100 text-amber-800` | `text-gray-600` | `border-l-amber-500` |
+| 다크 면 | 값 | 쓰는 곳 |
+|---|---|---|
+| `page-dark` | `#1b1917` | 페이지 배경, 주 버튼 글자(다크) |
+| `header-dark` | `#211f1d` | 상단 메뉴 |
+| `surface-dark` | `#232120` | 패널·다이얼로그 |
+
+라이트 면은 Tailwind 기본: 페이지 `bg-stone-100`, 패널 `bg-white` + `ring-1 ring-stone-200`, 구분선 `border-stone-200`(다크 `stone-800`).
+
+### 의미 색 (바뀌지 않은 것)
+
+| 역할 | 색 |
+|---|---|
+| 분석·내가 둔 변형선 (퍼즐 분석의 "내 수" 포함) | indigo |
+| 저장된 변형선 | emerald |
+| 수 분류 Brilliant / Only / Inaccuracy / Interesting | cyan / sky / yellow / fuchsia (`features/game/utils/moveSymbols.ts`) |
 
 ---
 
-## 공유 컴포넌트
+## 공유 스타일 (`shared/styles/`)
 
-### `<Dropdown>` — 커스텀 드롭다운
-네이티브 `<select>` 대신 사용.
+### 버튼 — `buttonStyles.ts`
+
+| 상수 | 모양 | 예 |
+|---|---|---|
+| `BTN_PRIMARY` | 호두나무 채움, 흰 글자 (다크: 밝은 갈색 + 어두운 글자) | 게임 가져오기, 가져오기 시작, 다음 퍼즐 |
+| `BTN_SECONDARY` | 흰 바탕 + `stone-300` 테두리 | 다시 시도, 필터 초기화, 경기 보러 가기 |
+| `ICON_BTN` | 32×32 아이콘만 — `aria-label` 필수 | 폴더 메뉴, 설정 |
+| `ICON_BTN_DANGER` | 빨간 아이콘 버튼 | 폴더 삭제 |
+
+크기가 다르면 뒤에 덧붙인다: `` `${BTN_PRIMARY} h-10 w-full` `` (퍼즐 버튼 `features/puzzle/constants.ts`).
+주 버튼은 한 화면에 하나다.
+
+### 왼쪽 메뉴 항목 — `navStyles.ts`
+
+| 상수 | 모양 |
+|---|---|
+| `NAV_ITEM_ACTIVE` | 보드 밝은 칸 배경 + `board-ink` 글자 (지금 보는 항목, `aria-current`·`aria-pressed`) |
+| `NAV_ITEM_IDLE` | `stone-700` 글자, 호버 시 옅은 회색 |
+| `NAV_ITEM_MUTED` | `stone-500` 글자 (덜 중요한 갈래) |
+
+게임 목록(`GameLnb`), 퍼즐(`PuzzleThemeLnb`, 「내 실전과 비교」 버튼), 패치 노트(`PatchNoteLnb`)가 함께 쓴다. 여백·글자 크기는 메뉴마다 덧붙인다.
+
+---
+
+## 레이아웃
+
+- 본문 폭 `max-w-[1240px]`, 좌우 `px-6`(좁은 화면 `px-4`)
+- **왼쪽 메뉴 + 본문**: `md:grid-cols-[236px_minmax(0,1fr)] gap-7`. 메뉴는 카드 없이 놓고 `md:sticky md:top-6`. 좁은 화면에서는 본문 위로 내려가거나(게임 목록·패치 노트) 버튼으로 펼친다(퍼즐 「테마」)
+- **보드 + 패널**: `xl:grid-cols-[minmax(0,1fr)_340px]`. 넓은 화면에서 패널은 `xl:absolute xl:inset-0`으로 보드 높이에 맞추고 안에서 스크롤한다
+- 패널: `rounded-lg bg-white ring-1 ring-stone-200 dark:bg-surface-dark dark:ring-stone-800`
+- 스크롤 상자: `[scrollbar-width:thin]`
+
+---
+
+## 공유 컴포넌트 (`shared/components/`)
+
+| 컴포넌트 | 용도 |
+|---|---|
+| `<Icon name="…">` | 선 아이콘 24×24, 색은 `currentColor`. path는 Lucide(ISC, 고지 `public/THIRD_PARTY_NOTICES.txt`). 이름: `chevronRight` `chevronLeft` `list` `folder` `folderPlus` `pencil` `more` `sliders` `note` `trash` `check` `x` `reset` `download` `arrowRight` `clock` `calendar` `stop` `alert`. 새 아이콘은 Lucide에서 path를 가져와 `ICON_PATHS`에 더한다 |
+| `<Switch checked onChange label>` | `role="switch"` 켜고 끄기. 켜면 `brand`. 「분석한 게임만」·「푼 퍼즐 포함」 |
+| `<Dropdown>` | 네이티브 `<select>` 대신 |
+| `<ConfirmDialog>` + `useConfirm()` | `confirm()`·`alert()` 대신. `variant: 'default'`면 확인 버튼이 `brand`, `'danger'`면 빨강. `confirmLabel`만 주면 버튼 하나 |
+| `<ContextMenu>` | 우클릭 메뉴 (항목: 액션 / `separator` / `heading`) |
+| `<ChessKing color size>` | 백·흑 킹. 다크 모드의 흑 킹은 `KingIcon`(game)처럼 밝은 윤곽선을 준다 |
+| `<LoadingSpinner>` · `<ErrorMessage message onRetry>` | 로딩·오류 |
+| `<TrashIcon>` | 삭제 아이콘 |
 
 ```tsx
-import { Dropdown } from '@/shared/components/Dropdown'
-
-<Dropdown
-  value={selected}
-  placeholder="선택"
-  options={[{ value: 'a', label: 'Option A' }, ...]}
-  disabled={false}
-  onChange={setSelected}
-/>
-```
-
-**스타일**: amber 테두리, 흰 배경, 선택된 항목 amber 하이라이트, 외부 클릭 닫힘.
-
-### `<ConfirmDialog>` + `useConfirm()` — 확인 다이얼로그
-`confirm()`, `alert()` 대신 사용.
-
-```tsx
-import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
-import { useConfirm } from '@/shared/hooks/useConfirm'
-
+// 확인 다이얼로그
 const { confirm, dialogProps } = useConfirm()
-
-// 사용 (async/await)
-async function handleDelete() {
-  const ok = await confirm({
-    title: '게임 삭제',
-    message: '이 게임을 삭제하시겠습니까?',
-    confirmLabel: '삭제',
-    variant: 'danger',  // 'danger' | 'default'
-  })
-  if (!ok) return
-  // 삭제 실행
-}
-
-// JSX에 반드시 추가
-return (
-  <>
-    {/* ... */}
-    <ConfirmDialog {...dialogProps} />
-  </>
-)
+const ok = await confirm({ title: '게임 삭제', message: '이 게임을 삭제하시겠습니까?', confirmLabel: '삭제', variant: 'danger' })
+// JSX에 반드시: <ConfirmDialog {...dialogProps} />
 ```
 
-**variant별 확인 버튼 색상**:
-- `default`: amber (`bg-amber-700`)
-- `danger`: red (`bg-red-600`)
+### game 기능이 내보내는 표시 컴포넌트 (`@/features/game`)
 
-**alert 용도** (취소 버튼 불필요할 때): `confirmLabel`만 설정하면 확인 버튼 하나로 동작.
+다른 기능에서 쓸 때는 `index.ts`로 가져온다.
 
-### `<ChessKing>` — 체스 킹 아이콘 (SVG)
-백/흑 구분 아이콘.
+| 컴포넌트 | 용도 |
+|---|---|
+| `MiniBoard fen` | 작은 보드 그림 (결과 원 없이). 빈 상태 그림에도 쓴다 |
+| `TimeModeIcon mode size` | 시간 분류 아이콘 (불릿=총알, 블리츠=번개, 래피드=스톱워치, 클래시컬=모래시계, 일일 체스=해) |
 
-```tsx
-import { ChessKing } from '@/shared/components/ChessKing'
-
-<ChessKing color="white" size={22} />  // 목록용 (작은)
-<ChessKing color="black" size={56} />  // 상세용 (큰)
-```
-
-**백**: 흰 채움 + 어두운 윤곽선
-**흑**: 검은 채움 + 회색 윤곽선
-
-### `<LoadingSpinner>` — 로딩 스피너
-```tsx
-<LoadingSpinner />
-```
-amber 계열 스피너 (`border-amber-200 border-t-amber-700`).
-
-### `<ErrorMessage>` — 에러 표시
-```tsx
-<ErrorMessage message="오류가 발생했습니다." onRetry={() => refetch()} />
-```
+게임 목록 안에서만 쓰는 것: `ResultBoard`(보드 일체형 결과), `PlayersLine`, `KingIcon`, `DateTile`(`compact`), `CpMeter`, `ErrorCounts`, `GameMarks`, `TimeControlChip` (`features/game/components/GameBadges.tsx`·`TimeCategoryIcon.tsx`).
 
 ---
 
@@ -130,105 +126,72 @@ amber 계열 스피너 (`border-amber-200 border-t-amber-700`).
 
 ### 선택 UI (네이티브 select 대신)
 
-| 상황 | 사용할 컴포넌트 |
-|------|----------------|
-| 옵션 2~4개, 항상 보임 | **토글 버튼 그룹** (연결된 버튼 또는 pill 버튼) |
-| 옵션 5개 이상, 또는 공간 부족 | **`<Dropdown>`** 커스텀 드롭다운 |
-| 플랫폼 선택 등 시각적 강조 필요 | **카드 선택** (border-2 + 체크마크) |
+| 상황 | 쓸 것 |
+|---|---|
+| 옵션 2~4개, 항상 보임 | **세그먼트** (아래) |
+| 옵션 5개 이상, 공간 부족 | `<Dropdown>` |
+| 플랫폼 선택처럼 그림이 필요한 선택 | **카드 선택** (`aria-pressed` + 오른쪽 위 체크 뱃지) |
+| 켜고 끄기 | `<Switch>` |
 
-#### 토글 버튼 그룹 (연결형)
-```tsx
-<div className="flex overflow-hidden rounded-lg border border-amber-200">
-  {options.map(opt => (
-    <button
-      className={selected === opt.value
-        ? 'bg-amber-800 text-amber-50'
-        : 'bg-white text-amber-800 hover:bg-amber-100'}
-    >{opt.label}</button>
-  ))}
-</div>
-```
+#### 세그먼트
 
-#### Pill 버튼 그룹
 ```tsx
-<div className="flex flex-wrap gap-1">
-  {options.map(opt => (
+<div className="flex gap-1 rounded-md bg-stone-100 p-0.5 dark:bg-white/[0.06]">
+  {options.map((o) => (
     <button
-      className={`rounded-full border border-amber-200 px-3 py-1 text-xs font-medium ${
-        selected === opt.value
-          ? 'bg-amber-800 text-amber-50'
-          : 'bg-white text-amber-800 hover:bg-amber-100'
+      type="button"
+      aria-pressed={value === o.value}
+      className={`h-8 flex-1 rounded-[5px] text-[13px] transition ${
+        value === o.value
+          ? 'bg-white font-bold text-stone-900 shadow-sm dark:bg-stone-700 dark:text-white'
+          : 'text-stone-600 hover:text-stone-900 dark:text-stone-300 dark:hover:text-white'
       }`}
-    >{opt.label}</button>
+    >{o.label}</button>
   ))}
 </div>
 ```
 
-#### 카드 선택
-```tsx
-<button className={`rounded-xl border-2 p-4 text-left ${
-  selected ? 'border-amber-600 bg-amber-50' : 'border-amber-200 hover:border-amber-300'
-}`}>
-  <div className="flex items-center justify-between">
-    <span className="font-semibold">{title}</span>
-    {selected && <span className="...rounded-full bg-amber-600 text-white">✓</span>}
-  </div>
-  <p className="text-xs text-gray-500">{description}</p>
-</button>
-```
+### 접이식 (기간 지정, 완료한 테마)
 
-### 카드 (게임 목록 항목 등)
-```
-rounded-xl border border-amber-200 bg-white p-4~6 shadow-sm
-hover: hover:shadow-md
-승패 표시: border-l-4 border-l-{green|red|amber}-500
-```
+버튼에 `aria-expanded` + `<Icon name="chevronRight">`를 열리면 `rotate-90`. 목록을 접을 때는 `<details>`/`<summary>`도 쓴다(`PuzzleThemeLnb`).
 
-### 입력 필드
-```
-rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-base
-dark: dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200
-```
+### 상태 메시지
 
-### 폼 컨테이너
-```
-rounded-xl border border-amber-200 bg-white p-6 shadow-sm
-dark: dark:border-gray-700 dark:bg-gray-800
-```
+| 상태 | 모양 |
+|---|---|
+| 빈 상태 | 패널 가운데: 그림(빈 `MiniBoard` 또는 원 아이콘) → 16px 굵은 제목 → 13px `stone-500` 설명 → 버튼 |
+| 진행 중 | `role="status"` + 스피너 + 「가져오는 중...」 |
+| 오류 | `role="alert"`, `loss` 글자 |
+| 완료 | `win` 원 안의 체크 아이콘 + 문장 |
 
-### 접이식 섹션
-```tsx
-<button onClick={toggle} className="text-sm text-amber-700">
-  <span className={open ? 'rotate-90' : ''}>▶</span> 섹션 제목
-</button>
-{open && <div className="rounded-lg border border-amber-100 bg-amber-50/50 p-4">...</div>}
-```
+### 결과 표시 (퍼즐)
+
+정답·실패는 원 안의 체크·엑스 아이콘(`bg-win`/`bg-loss`, 흰 아이콘) + 16px 굵은 글자. 머리 배경은 `bg-win/[0.07]`·`bg-loss/[0.07]`.
 
 ---
 
 ## 타이포그래피
 
+글꼴은 Pretendard Variable.
+
 | 용도 | 클래스 |
-|------|--------|
-| 페이지 제목 | `text-2xl font-bold text-amber-900` + 체스 기물 아이콘 |
-| 섹션 라벨 | `text-sm font-medium text-amber-800` |
-| 카드 제목 | `font-medium text-gray-900` |
-| 보조 정보 | `text-sm text-gray-500` |
-| 도움말 | `text-xs text-gray-500` |
-| 날짜 | `text-sm text-gray-400` |
+|---|---|
+| 페이지 제목 | `text-[24px] font-extrabold tracking-tight text-stone-900 dark:text-stone-50` (패치 노트 글 제목은 28px) |
+| 패널 제목·라벨 | `text-[13px] font-bold text-stone-800 dark:text-stone-100` |
+| 메뉴 갈래 이름 | `text-[12px] font-bold text-stone-400 dark:text-stone-500` |
+| 본문·메뉴 항목 | `text-[14px]` / 작은 본문 `text-[13px]` |
+| 도움말 | `text-[12px] leading-5 text-stone-500 dark:text-stone-400` |
+| 숫자 | `tabular-nums` |
 
 ---
 
-## 헤더
-```
-bg-amber-900 (dark: dark:bg-gray-950)
-로고: 체스 나이트 유니코드 ♞ + "Chessriend"
-네비게이션: text-amber-400, 활성 text-amber-200
-```
+## 상단 메뉴 (`app/Layout.tsx`)
 
-## 풋터
-```
-border-t border-amber-200
-text-xs text-amber-700
-"Chessriend — 내 게임이니까 더 애정을 가질 수 있게"
-```
+- `h-14`, 흰 바탕 + 아래 `border-stone-200` (다크 `bg-header-dark`)
+- 로고: 나이트 기호 `&#9822;`(♞, `brand`) + 「Chessriend」 20px extrabold. 좁은 화면(`< sm`)에서는 기호만 보이고 이름은 `sr-only`
+- 메뉴: 14px `stone-500`, 지금 화면은 굵은 글자 + 아래 2px `brand` 선. 넘치면 가로로 스크롤(줄바꿈하지 않는다)
+- 오른쪽 끝: 설정(`sliders` 아이콘)
+
+## 바닥글
+
+`text-[12px] text-stone-400` — 「Chessriend vX — 내 게임이니까 더 애정을 가질 수 있게」 (버전은 패치 노트 링크)

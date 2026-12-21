@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chessriend — 퍼즐·가져오기·패치 노트 개편 시안 1차</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+  @custom-variant dark (&:where(.dark, .dark *));
+  @theme {
+    --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", sans-serif;
+  }
+</style>
+<style>
+  /* 보드 (react-chessboard 기본 칸 색과 같음) */
+  .mb { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); aspect-ratio: 1; user-select: none; }
+  .mb > i { position: relative; display: block; }
+  .mb > i.l { background: #f0d9b5; }
+  .mb > i.d { background: #b58863; }
+  .mb > i > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hl { position: absolute; inset: 0; }
+  .hl.last { background: rgba(245, 158, 11, .35); }
+  .hl.bad { background: rgba(174, 81, 66, .55); }
+  .hl.hint { box-shadow: inset 0 0 0 3px rgba(72, 114, 97, .95); }
+  .mk { position: absolute; top: -6%; right: -6%; width: 36%; height: 36%; z-index: 2; }
+  .mk svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+  .co { position: absolute; z-index: 1; font: 700 11px/1 var(--font-sans); pointer-events: none; }
+  .co.r { top: 3px; left: 4px; }
+  .co.f { bottom: 3px; right: 4px; }
+  .mb > i.l .co { color: #b58863; }
+  .mb > i.d .co { color: #f0d9b5; }
+  .tnum { font-variant-numeric: tabular-nums; }
+  .balance { text-wrap: balance; }
+  .skel { display: block; border-radius: 4px; background: linear-gradient(90deg, rgba(127,127,127,.12) 25%, rgba(127,127,127,.24) 37%, rgba(127,127,127,.12) 63%); background-size: 400% 100%; animation: sk 1.4s ease infinite; }
+  @keyframes sk { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+  .spin { animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .skel, .spin { animation: none; } }
+  .scroll-thin::-webkit-scrollbar { width: 6px; }
+  .scroll-thin::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.35); border-radius: 9999px; }
+  /* 메인 화면 ② 빈티지 플랫과 같은 톤: 시간 아이콘은 나무색 한 가지 */
+  .mode-vector { color: #8b6440; --detail: #f0d9b5; }
+  .dark .mode-vector { color: #c9a27a; --detail: #30261f; }
+  /* 블런더·실수 기호 */
+  .ann { font: italic 850 14px/1 var(--font-sans); letter-spacing: -.04em; }
+  .practice { display:grid; grid-template-columns:236px minmax(0,1fr); gap:28px }
+  .practice .fold { display:inline-flex; transition:transform .15s }
+  .practice summary::-webkit-details-marker { display:none }
+  .practice-grid { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:24px }
+  .practice-grid button { padding-inline:6px; white-space:nowrap }
+  .practice nav .tnum { color:#78716c }
+  .dark .practice nav .tnum { color:#a8a29e }
+  .practice button, .practice summary { cursor:pointer }
+  .practice details[open] > summary .fold { transform:rotate(90deg) }
+  @media(max-width:1099px) {
+    .practice { display:block; max-width:996px }
+    .practice > aside { display:none }
+    .practice > aside.open { display:block; margin-bottom:16px }
+    .practice nav { max-height:260px; overflow:auto }
+    .practice .theme-trigger { display:flex }
+  }
+  @media(max-width:800px) {
+    body:has(.practice) > .sticky { position:static }
+    #stage:has(.practice) header > div { padding:0 12px; gap:14px; overflow:auto; white-space:nowrap }
+    #stage:has(.practice) header nav { gap:14px }
+    .practice { max-width:600px; padding:16px 12px }
+    .practice-grid { grid-template-columns:100%; gap:14px }
+    .practice-grid .relative > .absolute { position:static; min-height:280px }
+    .practice-grid [aria-label="기보"] { font-size:13px }
+    .practice-grid button { font-size:12px; gap:3px; padding-inline:2px }
+  }
+</style>
+</head>
+<body class="min-h-screen font-sans">
+
+<!-- 검토용 컨트롤 (실제 화면 아님) -->
+<div class="sticky top-0 z-50 border-b-2 border-dashed border-indigo-300 bg-indigo-50/95 backdrop-blur dark:border-indigo-700 dark:bg-indigo-950/95">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-6 py-3">
+    <span class="rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white">시안 검토용 · 퍼즐·가져오기·패치 노트 1차</span>
+    <div id="screenTabs" class="flex flex-wrap gap-1"></div>
+    <div id="variantTabs" class="flex flex-wrap gap-1"></div>
+    <button id="darkToggle" type="button" class="ml-auto rounded-md border border-indigo-300 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900">다크 모드</button>
+    <div id="stateTabs" class="order-last flex w-full flex-wrap gap-1"></div>
+  </div>
+  <div class="mx-auto max-w-6xl px-6 pb-3">
+    <p id="desc" class="text-sm text-indigo-900 dark:text-indigo-100"></p>
+    <p class="mt-1 text-xs text-indigo-600/80 dark:text-indigo-300/70">공통: 메인 화면 시안(② 빈티지 플랫 · ⑤ 보드 일체형)의 돌색 바탕 · 호두나무 버튼 · 보드 칸 색 강조 · 나무색 시간 아이콘을 그대로 씁니다 · 결과·정답은 세이지 초록, 패배·실패는 벽돌색 · 숫자 키 1~3으로 화면 전환</p>
+  </div>
+</div>
+
+<div id="stage"></div>
+
+<script>
+const PIECES = {"wP":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><path d=\"m 22.5,9 c -2.21,0 -4,1.79 -4,4 0,0.89 0.29,1.71 0.78,2.38 C 17.33,16.5 16,18.59 16,21 c 0,2.03 0.94,3.84 2.41,5.03 C 15.41,27.09 11,31.58 11,39.5 H 34 C 34,31.58 29.59,27.09 26.59,26.03 28.06,24.84 29,23.03 29,21 29,18.59 27.67,16.5 25.72,15.38 26.21,14.71 26.5,13.89 26.5,13 c 0,-2.21 -1.79,-4 -4,-4 z\" style=\"opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path></svg>","wR":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,36 L 12,32 L 33,32 L 33,36 L 12,36 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 11,14 L 11,9 L 15,9 L 15,11 L 20,11 L 20,9 L 25,9 L 25,11 L 30,11 L 30,9 L 34,9 L 34,14\" style=\"stroke-linecap:butt\"></path><path d=\"M 34,14 L 31,17 L 14,17 L 11,14\"></path><path d=\"M 31,17 L 31,29.5 L 14,29.5 L 14,17\" style=\"stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 31,29.5 L 32.5,32 L 12.5,32 L 14,29.5\"></path><path d=\"M 11,14 L 34,14\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path></g></svg>","wN":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 9.5 25.5 A 0.5 0.5 0 1 1 8.5,25.5 A 0.5 0.5 0 1 1 9.5 25.5 z\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 15 15.5 A 0.5 1.5 0 1 1  14,15.5 A 0.5 1.5 0 1 1  15 15.5 z\" transform=\"matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)\" style=\"fill:#000000;stroke:#000000\"></path></g></svg>","wB":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-rule:evenodd;fill-opacity:1;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><g style=\"fill:#ffffff;stroke:#000000;stroke-linecap:butt\"><path d=\"M 9,36 C 12.39,35.03 19.11,36.43 22.5,34 C 25.89,36.43 32.61,35.03 36,36 C 36,36 37.65,36.54 39,38 C 38.32,38.97 37.35,38.99 36,38.5 C 32.61,37.53 25.89,38.96 22.5,37.5 C 19.11,38.96 12.39,37.53 9,38.5 C 7.65,38.99 6.68,38.97 6,38 C 7.35,36.54 9,36 9,36 z\"></path><path d=\"M 15,32 C 17.5,34.5 27.5,34.5 30,32 C 30.5,30.5 30,30 30,30 C 30,27.5 27.5,26 27.5,26 C 33,24.5 33.5,14.5 22.5,10.5 C 11.5,14.5 12,24.5 17.5,26 C 17.5,26 15,27.5 15,30 C 15,30 14.5,30.5 15,32 z\"></path><path d=\"M 25 8 A 2.5 2.5 0 1 1  20,8 A 2.5 2.5 0 1 1  25 8 z\"></path></g><path d=\"M 17.5,26 L 27.5,26 M 15,30 L 30,30 M 22.5,15.5 L 22.5,20.5 M 20,18 L 25,18\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path></g></svg>","wQ":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:#ffffff;stroke:#000000;stroke-width:1.5;stroke-linejoin:round\"><path d=\"M 9,26 C 17.5,24.5 30,24.5 36,26 L 38.5,13.5 L 31,25 L 30.7,10.9 L 25.5,24.5 L 22.5,10 L 19.5,24.5 L 14.3,10.9 L 14,25 L 6.5,13.5 L 9,26 z\"></path><path d=\"M 9,26 C 9,28 10.5,28 11.5,30 C 12.5,31.5 12.5,31 12,33.5 C 10.5,34.5 11,36 11,36 C 9.5,37.5 11,38.5 11,38.5 C 17.5,39.5 27.5,39.5 34,38.5 C 34,38.5 35.5,37.5 34,36 C 34,36 34.5,34.5 33,33.5 C 32.5,31 32.5,31.5 33.5,30 C 34.5,28 36,28 36,26 C 27.5,24.5 17.5,24.5 9,26 z\"></path><path d=\"M 11.5,30 C 15,29 30,29 33.5,30\" style=\"fill:none\"></path><path d=\"M 12,33.5 C 18,32.5 27,32.5 33,33.5\" style=\"fill:none\"></path><circle cx=\"6\" cy=\"12\" r=\"2\"></circle><circle cx=\"14\" cy=\"9\" r=\"2\"></circle><circle cx=\"22.5\" cy=\"8\" r=\"2\"></circle><circle cx=\"31\" cy=\"9\" r=\"2\"></circle><circle cx=\"39\" cy=\"12\" r=\"2\"></circle></g></svg>","wK":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22.5,11.63 L 22.5,6\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 20,8 L 25,8\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 22.5,25 C 22.5,25 27,17.5 25.5,14.5 C 25.5,14.5 24.5,12 22.5,12 C 20.5,12 19.5,14.5 19.5,14.5 C 18,17.5 22.5,25 22.5,25\" style=\"fill:#ffffff;stroke:#000000;stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 12.5,37 C 18,40.5 27,40.5 32.5,37 L 32.5,30 C 32.5,30 41.5,25.5 38.5,19.5 C 34.5,13 25,16 22.5,23.5 L 22.5,27 L 22.5,23.5 C 20,16 10.5,13 6.5,19.5 C 3.5,25.5 12.5,30 12.5,30 L 12.5,37\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 12.5,30 C 18,27 27,27 32.5,30\" style=\"fill:none;stroke:#000000\"></path><path d=\"M 12.5,33.5 C 18,30.5 27,30.5 32.5,33.5\" style=\"fill:none;stroke:#000000\"></path><path d=\"M 12.5,37 C 18,34 27,34 32.5,37\" style=\"fill:none;stroke:#000000\"></path></g></svg>","bP":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><path d=\"m 22.5,9 c -2.21,0 -4,1.79 -4,4 0,0.89 0.29,1.71 0.78,2.38 C 17.33,16.5 16,18.59 16,21 c 0,2.03 0.94,3.84 2.41,5.03 C 15.41,27.09 11,31.58 11,39.5 H 34 C 34,31.58 29.59,27.09 26.59,26.03 28.06,24.84 29,23.03 29,21 29,18.59 27.67,16.5 25.72,15.38 26.21,14.71 26.5,13.89 26.5,13 c 0,-2.21 -1.79,-4 -4,-4 z\" style=\"opacity:1;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path></svg>","bR":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:#000000;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12.5,32 L 14,29.5 L 31,29.5 L 32.5,32 L 12.5,32 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,36 L 12,32 L 33,32 L 33,36 L 12,36 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 14,29.5 L 14,16.5 L 31,16.5 L 31,29.5 L 14,29.5 z \" style=\"stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 14,16.5 L 11,14 L 34,14 L 31,16.5 L 14,16.5 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 11,14 L 11,9 L 15,9 L 15,11 L 20,11 L 20,9 L 25,9 L 25,11 L 30,11 L 30,9 L 34,9 L 34,14 L 11,14 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,35.5 L 33,35.5 L 33,35.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 13,31.5 L 32,31.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 14,29.5 L 31,29.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 14,16.5 L 31,16.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 11,14 L 34,14\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path></g></svg>","bN":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 9.5 25.5 A 0.5 0.5 0 1 1 8.5,25.5 A 0.5 0.5 0 1 1 9.5 25.5 z\" style=\"fill:#ffffff;stroke:#ffffff\"></path><path d=\"M 15 15.5 A 0.5 1.5 0 1 1  14,15.5 A 0.5 1.5 0 1 1  15 15.5 z\" transform=\"matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)\" style=\"fill:#ffffff;stroke:#ffffff\"></path><path d=\"M 24.55,10.4 L 24.1,11.85 L 24.6,12 C 27.75,13 30.25,14.49 32.5,18.75 C 34.75,23.01 35.75,29.06 35.25,39 L 35.2,39.5 L 37.45,39.5 L 37.5,39 C 38,28.94 36.62,22.15 34.25,17.66 C 31.88,13.17 28.46,11.02 25.06,10.5 L 24.55,10.4 z \" style=\"fill:#ffffff;stroke:none\"></path></g></svg>","bB":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-rule:evenodd;fill-opacity:1;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><g style=\"fill:#000000;stroke:#000000;stroke-linecap:butt\"><path d=\"M 9,36 C 12.39,35.03 19.11,36.43 22.5,34 C 25.89,36.43 32.61,35.03 36,36 C 36,36 37.65,36.54 39,38 C 38.32,38.97 37.35,38.99 36,38.5 C 32.61,37.53 25.89,38.96 22.5,37.5 C 19.11,38.96 12.39,37.53 9,38.5 C 7.65,38.99 6.68,38.97 6,38 C 7.35,36.54 9,36 9,36 z\"></path><path d=\"M 15,32 C 17.5,34.5 27.5,34.5 30,32 C 30.5,30.5 30,30 30,30 C 30,27.5 27.5,26 27.5,26 C 33,24.5 33.5,14.5 22.5,10.5 C 11.5,14.5 12,24.5 17.5,26 C 17.5,26 15,27.5 15,30 C 15,30 14.5,30.5 15,32 z\"></path><path d=\"M 25 8 A 2.5 2.5 0 1 1  20,8 A 2.5 2.5 0 1 1  25 8 z\"></path></g><path d=\"M 17.5,26 L 27.5,26 M 15,30 L 30,30 M 22.5,15.5 L 22.5,20.5 M 20,18 L 25,18\" style=\"fill:none;stroke:#ffffff;stroke-linejoin:miter\"></path></g></svg>","bQ":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:#000000;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round\"><path d=\"M 9,26 C 17.5,24.5 30,24.5 36,26 L 38.5,13.5 L 31,25 L 30.7,10.9 L 25.5,24.5 L 22.5,10 L 19.5,24.5 L 14.3,10.9 L 14,25 L 6.5,13.5 L 9,26 z\" style=\"stroke-linecap:butt;fill:#000000\"></path><path d=\"m 9,26 c 0,2 1.5,2 2.5,4 1,1.5 1,1 0.5,3.5 -1.5,1 -1,2.5 -1,2.5 -1.5,1.5 0,2.5 0,2.5 6.5,1 16.5,1 23,0 0,0 1.5,-1 0,-2.5 0,0 0.5,-1.5 -1,-2.5 -0.5,-2.5 -0.5,-2 0.5,-3.5 1,-2 2.5,-2 2.5,-4 -8.5,-1.5 -18.5,-1.5 -27,0 z\"></path><path d=\"M 11.5,30 C 15,29 30,29 33.5,30\"></path><path d=\"m 12,33.5 c 6,-1 15,-1 21,0\"></path><circle cx=\"6\" cy=\"12\" r=\"2\"></circle><circle cx=\"14\" cy=\"9\" r=\"2\"></circle><circle cx=\"22.5\" cy=\"8\" r=\"2\"></circle><circle cx=\"31\" cy=\"9\" r=\"2\"></circle><circle cx=\"39\" cy=\"12\" r=\"2\"></circle><path d=\"M 11,38.5 A 35,35 1 0 0 34,38.5\" style=\"fill:none;stroke:#000000;stroke-linecap:butt\"></path><g style=\"fill:none;stroke:#ffffff\"><path d=\"M 11,29 A 35,35 1 0 1 34,29\"></path><path d=\"M 12.5,31.5 L 32.5,31.5\"></path><path d=\"M 11.5,34.5 A 35,35 1 0 0 33.5,34.5\"></path><path d=\"M 10.5,37.5 A 35,35 1 0 0 34.5,37.5\"></path></g></g></svg>","bK":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22.5,11.63 L 22.5,6\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\" id=\"path6570\"></path><path d=\"M 22.5,25 C 22.5,25 27,17.5 25.5,14.5 C 25.5,14.5 24.5,12 22.5,12 C 20.5,12 19.5,14.5 19.5,14.5 C 18,17.5 22.5,25 22.5,25\" style=\"fill:#000000;fill-opacity:1;stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 12.5,37 C 18,40.5 27,40.5 32.5,37 L 32.5,30 C 32.5,30 41.5,25.5 38.5,19.5 C 34.5,13 25,16 22.5,23.5 L 22.5,27 L 22.5,23.5 C 20,16 10.5,13 6.5,19.5 C 3.5,25.5 12.5,30 12.5,30 L 12.5,37\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 20,8 L 25,8\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 32,29.5 C 32,29.5 40.5,25.5 38.03,19.85 C 34.15,14 25,18 22.5,24.5 L 22.5,26.6 L 22.5,24.5 C 20,18 10.85,14 6.97,19.85 C 4.5,25.5 13,29.5 13,29.5\" style=\"fill:none;stroke:#ffffff\"></path><path d=\"M 12.5,30 C 18,27 27,27 32.5,30 M 12.5,33.5 C 18,30.5 27,30.5 32.5,33.5 M 12.5,37 C 18,34 27,34 32.5,37\" style=\"fill:none;stroke:#ffffff\"></path></g></svg>"};
+const MODE_ART = {
+  bullet: ['#ad5540', '<g transform="rotate(45 12 12)"><path d="M8 8V6a4 5 0 0 1 8 0v2Z"/><path d="M7.5 9.2h9V20h-9zM7 21h10v2H7z"/><path fill="var(--detail)" opacity=".48" d="M9 10h1.5v9H9z"/></g>'],
+  blitz: ['#c38b22', '<path d="M11 1h9l-6 8h7L6 23l4-10H3Z"/><path fill="#482200" opacity=".16" d="M10 13h5L6 23Z"/>'],
+  rapid: ['#527968', '<path d="M9 1h6v3H9zm8 4 2-2 3 3-2 2Z"/><circle cx="12" cy="13.5" r="9.5"/><circle cx="12" cy="13.5" r="6.6" fill="var(--detail)"/><path d="M12 9v5l4-3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'],
+  classical: ['#865a3c','<path d="M4 2h16v3H4zm0 17h16v3H4zM6 6h12q0 3-4 6 4 3 4 6H6q0-3 4-6-4-3-4-6"/><path fill="var(--detail)" d="M9 8h6l-3 3zm0 9 3-3 3 3z"/>'],
+  daily: ['#bd6844', '<circle cx="12" cy="12" r="6"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.3 4.3l2.1 2.1m11.2 11.2 2.1 2.1M4.3 19.7l2.1-2.1M17.6 6.4l2.1-2.1" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'],
+};
+const TC = {
+  BULLET: ['불릿', 'bullet'],
+  BLITZ: ['블리츠', 'blitz'],
+  RAPID: ['래피드', 'rapid'],
+  CLASSICAL: ['클래시컬', 'classical'],
+  CORRESPONDENCE: ['일일 체스', 'daily'],
+};
+function modeImage(key, size = 18) {
+  const [label, file] = TC[key];
+  return `<svg role="img" aria-label="${label}" class="mode-vector shrink-0" width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor">${MODE_ART[file][1]}</svg>`;
+}
+
+/* ---------- 토큰 (메인 화면 시안과 같음) ---------- */
+const BRAND = 'text-[#7a4a24] dark:text-[#d9a877]';
+const ACT = 'bg-[#f0d9b5]/60 font-semibold text-[#5b3517] dark:bg-[#b58863]/25 dark:text-[#f0d9b5]';
+const IDLE = 'text-stone-700 hover:bg-stone-200/60 dark:text-stone-300 dark:hover:bg-white/[0.06]';
+const BTN = 'inline-flex items-center justify-center gap-1.5 rounded-md bg-[#7a4a24] px-4 py-2 text-[13px] font-bold text-white hover:bg-[#643b1b] disabled:opacity-40 dark:bg-[#d9a877] dark:text-[#1b1917] dark:hover:bg-[#e6bb8f]';
+const BTN2 = 'inline-flex items-center justify-center gap-1.5 rounded-md border border-stone-300 bg-white px-3.5 py-2 text-[13px] font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-40 dark:border-stone-700 dark:bg-transparent dark:text-stone-200 dark:hover:bg-white/[0.06]';
+const BTN_STOP = 'inline-flex items-center justify-center gap-1.5 rounded-md border border-[#ae5142]/50 bg-white px-4 py-2 text-[13px] font-bold text-[#ae5142] hover:bg-[#ae5142]/5 dark:border-[#e38d7b]/50 dark:bg-transparent dark:text-[#e38d7b]';
+const PANEL = 'overflow-hidden rounded-lg bg-white ring-1 ring-stone-200 dark:bg-[#232120] dark:ring-stone-800';
+const LABEL = 'text-[13px] font-bold text-stone-800 dark:text-stone-100';
+const HELP = 'text-[12px] leading-5 text-stone-500 dark:text-stone-400';
+const TONE = {
+  win: 'text-[#487261] dark:text-[#86b39d]',
+  loss: 'text-[#ae5142] dark:text-[#e38d7b]',
+  draw: 'text-[#77716a] dark:text-[#a8a29e]',
+  bl: 'text-[#af4536] dark:text-[#ed9881]',
+  mi: 'text-[#a56b1c] dark:text-[#dbb272]',
+};
+const STRIPE = { win: 'bg-[#487261] dark:bg-[#86b39d]', loss: 'bg-[#ae5142] dark:bg-[#e38d7b]', draw: 'bg-[#77716a] dark:bg-[#a8a29e]' };
+
+/* ---------- 아이콘 (lucide 계열 선 아이콘) ---------- */
+const ICON = {
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  hint: '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2Z"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  skip: '<path d="m5 4 10 8-10 8V4Z"/><path d="M19 5v14"/>',
+  retry: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  back: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
+  chart: '<path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/>',
+  grid: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  first: '<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>',
+  prev: '<path d="m15 18-6-6 6-6"/>',
+  fwd: '<path d="m9 18 6-6-6-6"/>',
+  last: '<path d="m13 17 5-5-5-5M6 17l5-5-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  chevronR: '<path d="m9 18 6-6-6-6"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z"/>',
+  calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+};
+const ic = (name, cls = 'h-4 w-4') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 ${cls}" aria-hidden="true">${ICON[name]}</svg>`;
+const spinner = (cls = 'h-4 w-4') => `<span aria-hidden="true" class="spin inline-block shrink-0 rounded-full border-2 border-[#f0d9b5] border-t-[#7a4a24] dark:border-stone-700 dark:border-t-[#d9a877] ${cls}"></span>`;
+// 정답·실패 표시 (칸 위 표시와 결과 줄에 같이 쓴다)
+const MARK = {
+  ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#487261" stroke="#fff" stroke-width="1.5"/><path d="m7 12.5 3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  bad: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#ae5142" stroke="#fff" stroke-width="1.5"/><path d="M8.3 8.3l7.4 7.4M15.7 8.3l-7.4 7.4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>',
+};
+const mark = (k, cls = 'h-5 w-5') => `<span class="inline-block shrink-0 ${cls}">${MARK[k]}</span>`;
+
+/* ---------- 보드 ---------- */
+const FILES = 'abcdefgh';
+function board(fen, { flip = false, hl = {}, marks = {}, coords = false, cls = '' } = {}) {
+  const cells = [];
+  fen.split(' ')[0].split('/').forEach((row, r) => {
+    let f = 0;
+    for (const ch of row) {
+      if (/\d/.test(ch)) { for (let k = 0; k < Number(ch); k++, f++) cells.push({ sq: FILES[f] + (8 - r), dark: (r + f) % 2 === 1, p: null }); }
+      else { cells.push({ sq: FILES[f] + (8 - r), dark: (r + f) % 2 === 1, p: (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toUpperCase() }); f++; }
+    }
+  });
+  if (flip) cells.reverse();
+  return `<div class="mb ${cls}">${cells.map((c, i) => {
+    const co = coords ? (i % 8 === 0 ? `<span class="co r">${c.sq[1]}</span>` : '') + (i >= 56 ? `<span class="co f">${c.sq[0]}</span>` : '') : '';
+    return `<i class="${c.dark ? 'd' : 'l'}">${hl[c.sq] ? `<span class="hl ${hl[c.sq]}"></span>` : ''}${co}${c.p ? PIECES[c.p] : ''}${marks[c.sq] ? `<span class="mk">${MARK[marks[c.sq]]}</span>` : ''}</i>`;
+  }).join('')}</div>`;
+}
+// 이름 옆 작은 킹 (메인 화면과 같음)
+const king = (c) => `<svg aria-hidden="true" class="h-[18px] w-[18px] shrink-0 ${c === 'w' ? 'text-stone-800' : 'text-stone-900 dark:text-stone-200'}" viewBox="0 0 20 20"><path d="M10 1v6M7 3.5h6" stroke="currentColor" stroke-width="2"/><path d="M5 14 2.5 9.5C1 6 5.5 4 10 7.5 14.5 4 19 6 17.5 9.5L15 14l1.5 3a.9.9 0 0 1-.8 1.25H4.3A.9.9 0 0 1 3.5 17Z" fill="${c === 'w' ? '#fffdf6' : '#211e1b'}" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M5 14h10" stroke="${c === 'w' ? '#292524' : '#fffdf6'}" stroke-width="1.5"/></svg>`;
+
+/* ---------- 화면 틀 ---------- */
+function header(active, unread = true) {
+  return `
+    <header class="border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-[#211f1d]">
+      <div class="mx-auto flex h-14 max-w-[1240px] items-center gap-9 px-6">
+        <span class="flex items-center gap-2 text-[20px] font-extrabold tracking-tight text-stone-900 dark:text-stone-50"><span class="text-[24px] leading-none ${BRAND}">&#9822;</span>Chessriend</span>
+        <nav class="flex h-full gap-6 text-[14px]">
+          ${['내 게임', '퍼즐', '가져오기', '패치 노트'].map((l) => `<span class="flex h-full cursor-pointer items-center gap-1.5 border-b-2 ${l === active ? 'border-[#7a4a24] font-semibold text-stone-900 dark:border-[#d9a877] dark:text-white' : 'border-transparent text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'}">${l}${l === '패치 노트' && unread ? '<span title="새 패치 노트" class="rounded-full bg-[#7a4a24] px-1.5 text-[10px] font-bold leading-4 text-white dark:bg-[#d9a877] dark:text-[#1b1917]">N<span class="sr-only"> 새 패치 노트</span></span>' : ''}</span>`).join('')}
+        </nav>
+        <button type="button" aria-label="설정" title="설정" class="ml-auto rounded p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-white/[0.06] dark:hover:text-white">${ic('sliders', 'h-5 w-5')}</button>
+      </div>
+    </header>`;
+}
+function page(active, body, unread = true) {
+  return `<div class="min-h-screen bg-stone-100 text-stone-900 dark:bg-[#1b1917] dark:text-stone-100">
+    ${header(active, unread)}
+    ${body}
+    <footer class="py-8 text-center text-[12px] text-stone-400">Chessriend <a href="#notes-latest" class="font-semibold ${BRAND} hover:underline">v1.4.1</a> — 내 게임이니까 더 애정을 가질 수 있게</footer>
+  </div>`;
+}
+function message({ title, body = '', actions = '', fen = null, icon = null }) {
+  return `<div class="${PANEL} px-6 py-16 text-center">
+    ${fen ? `<div class="mx-auto mb-6 w-28 opacity-70">${board(fen, { cls: 'rounded-[3px] shadow-sm overflow-hidden' })}</div>` : ''}
+    ${icon ? `<div class="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-stone-100 text-stone-500 dark:bg-white/[0.06] dark:text-stone-300">${icon}</div>` : ''}
+    <p class="text-[18px] font-bold text-stone-900 dark:text-stone-50">${title}</p>
+    ${body ? `<p class="mx-auto mt-1.5 max-w-[460px] text-[14px] leading-6 text-stone-500 dark:text-stone-400">${body}</p>` : ''}
+    ${actions ? `<div class="mt-6 flex justify-center gap-2">${actions}</div>` : ''}
+  </div>`;
+}
+const errorBlock = (text) => message({ title: text, icon: ic('alert', 'h-5 w-5'), actions: `<button type="button" class="${BTN2}">${ic('retry')}다시 시도</button>` });
+
+/* =====================================================================
+   1. 퍼즐 — 내 게임에서 상대가 실수한 장면 (엘리펀트 트랩)
+   1.d4 d5 2.c4 e6 3.Nc3 Nf6 4.Bg5 Nbd7 5.cxd5 exd5 6.Nxd5?? → 흑: Nxd5 Bxd8 Bb4+ Qd2 Bxd2+ Kxd2 Kxd8
+   ===================================================================== */
+const PZ = {
+  start: 'r1bqkb1r/pppn1ppp/5n2/3N2B1/3P4/8/PP2PPPP/R2QKBNR b KQkq - 0 6',
+  wrong: 'r1bqkb1r/pppn1pp1/5n1p/3N2B1/3P4/8/PP2PPPP/R2QKBNR w KQkq - 0 7',
+  end: 'r1bk3r/pppn1ppp/8/3n4/3P4/8/PP1KPPPP/R4BNR w - - 0 10',
+  best: 'r1bqkb1r/pppn1ppp/8/3n2B1/3P4/8/PP2PPPP/R2QKBNR w KQkq - 0 7', // 6...Nxd5 뒤
+  history: ['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'Bg5', 'Nbd7', 'cxd5', 'exd5', 'Nxd5'],
+  solution: ['Nxd5', 'Bxd8', 'Bb4+', 'Qd2', 'Bxd2+', 'Kxd2', 'Kxd8'],
+  evals: ['-4.6', '-4.7', '-4.9', '-4.8', '-5.0', '-4.9', '-5.1', '-4.9'],
+  theme: ['사잇수', '바로 되잡지 않고 더 강한 수를 먼저 둡니다'],
+};
+// [키, 라벨, 설명, 전체, 남은 수] — 게임 많은 순. 0개 테마는 숨긴다
+const THEMES = [
+  ['HANGING_PIECE', '지켜지지 않은 기물', '아무도 지키지 않는 기물을 그냥 잡습니다', 31, 12],
+  ['FORK', '포크', '한 기물이 두 목표를 동시에 노립니다', 23, 9],
+  ['CHECKMATE', '체크메이트', '정답 라인이 체크메이트로 끝납니다', 14, 3],
+  ['ABSOLUTE_PIN', '절대 핀', '킹에 묶여 움직일 수 없는 기물을 노립니다', 11, 4],
+  ['DISCOVERED_ATTACK', '디스커버드 어택', '기물이 비키면서 뒤의 원거리 기물이 공격선을 엽니다', 9, 2],
+  ['INTERMEZZO', '사잇수', '바로 되잡지 않고 더 강한 수를 먼저 둡니다', 7, 3],
+  ['SKEWER', '스큐어', '비싼 기물을 비키게 한 뒤 그 뒤의 기물을 잡습니다', 6, 1],
+  ['RELATIVE_PIN', '상대 핀', '비키면 뒤의 더 비싼 기물을 잃는 기물을 노립니다', 5, 0],
+  ['DEFLECTION', '디플렉션', '수비 기물을 끌어내 지키던 칸을 노립니다', 5, 2],
+  ['ATTRACTION', '유인(디코이)', '희생으로 상대 기물을 나쁜 칸으로 끌어들입니다', 4, 1],
+  ['TRAPPED_PIECE', '기물 트래핑', '도망칠 칸이 없는 기물을 가둬 잡습니다', 4, 2],
+  ['DISCOVERED_CHECK', '디스커버드 체크', '기물이 비키면서 뒤에 있던 기물이 체크합니다', 3, 1],
+  ['QUIET_MOVE', '조용한 수', '체크도 잡기도 아닌 조용한 수가 결정적입니다', 3, 1],
+  ['DOUBLE_CHECK', '더블 체크', '두 기물이 동시에 체크해 킹이 피할 수밖에 없습니다', 2, 0],
+  ['CLEARANCE', '정리 희생', '칸이나 줄을 비워 다른 기물이 쓰게 합니다', 2, 0],
+  ['X_RAY', 'X-ray', '상대 기물을 꿰뚫어 그 너머 칸을 노립니다', 1, 0],
+  ['INTERFERENCE', '간섭', '수비 기물의 줄 사이에 끼어들어 수비를 끊습니다', 1, 0],
+];
+const PZ_TOTAL = 128;
+const PZ_LEFT = 41;
+
+function plies(k) {
+  const list = PZ.history.map((san, i) => ({ san, kind: i === PZ.history.length - 1 ? 'mistake' : 'game' }));
+  if (k === 'solved' || k === 'failed') PZ.solution.forEach((san) => list.push({ san, kind: 'puzzle' }));
+  return list;
+}
+function moveList(list, cur, start = 0) {
+  const cell = (p, i) => {
+    if (!p) return '<span class="px-2 py-1 text-stone-300 dark:text-stone-600">…</span>';
+    const tone = p.kind === 'puzzle' ? `font-bold ${BRAND}` : p.kind === 'mistake' ? 'font-bold text-stone-900 dark:text-stone-50' : 'text-stone-600 dark:text-stone-300';
+    return `<span class="flex items-center gap-1 rounded px-2 py-1 ${i === cur ? ACT : ''} ${tone}">${p.san}${p.kind === 'mistake' ? `<i class="ann ${TONE.bl}">??</i>` : ''}</span>`;
+  };
+  const rows = [];
+  for (let i = start; i < list.length; i += 2) rows.push(`<span class="py-1 text-right text-stone-400 tnum">${i / 2 + 1}.</span>${cell(list[i], i)}${cell(list[i + 1], i + 1)}`);
+  return `<div aria-label="기보" class="grid grid-cols-[28px_1fr_1fr] gap-x-1 text-[14px] tnum">${rows.join('')}</div>`;
+}
+const themeTag = ([label, desc]) => `<span title="${desc}" class="cursor-help rounded-full bg-[#f0d9b5]/70 px-2 py-0.5 text-[12px] font-semibold text-[#6b3f1d] dark:bg-[#b58863]/25 dark:text-[#f0d9b5]">${label}</span>`;
+const solutionLine = '6...Nxd5 7.Bxd8 Bb4+ 8.Qd2 Bxd2+ 9.Kxd2 Kxd8';
+
+function puzzlePanel(k) {
+  const finished = k === 'solved' || k === 'failed';
+  const list = plies(k);
+  const fail = k === 'wrong' ? `
+    <div role="status" class="flex items-center gap-2 border-t border-[#ae5142]/20 bg-[#ae5142]/[0.07] px-4 py-2.5 text-[14px] font-bold ${TONE.loss}">${mark('bad', 'h-5 w-5')}실패</div>` : '';
+  const result = finished ? `
+    <section aria-label="퍼즐 결과" class="space-y-2.5 border-t px-4 py-4 ${k === 'solved' ? 'border-[#487261]/20 bg-[#487261]/[0.07]' : 'border-[#ae5142]/20 bg-[#ae5142]/[0.07]'}">
+      <div class="flex items-center gap-2">
+        <span role="status" class="flex items-center gap-2 text-[16px] font-extrabold ${k === 'solved' ? TONE.win : TONE.loss}">${mark(k === 'solved' ? 'ok' : 'bad', 'h-6 w-6')}${k === 'solved' ? '정답' : '실패'}</span>
+        ${k === 'failed' ? '<span class="rounded-full bg-stone-200/70 px-2 py-0.5 text-[11px] font-bold text-stone-600 dark:bg-white/10 dark:text-stone-300">힌트 사용</span>' : ''}
+        <span class="ml-auto flex flex-wrap justify-end gap-1">${themeTag(PZ.theme)}</span>
+      </div>
+      <p class="text-[13px] text-stone-600 dark:text-stone-300"><b class="${TONE.win}">실전에서 찾은 수</b> · 실전: <span class="font-semibold tnum">6...Nxd5</span></p>
+      <p class="rounded-md bg-white/70 px-2.5 py-2 font-mono text-[13px] font-semibold text-stone-800 ring-1 ring-black/5 dark:bg-black/20 dark:text-stone-100 dark:ring-white/10">${solutionLine}</p>
+      <button type="button" class="${BTN2} w-full">${ic('grid')}경기 보러 가기</button>
+    </section>` : '';
+  const btns = finished
+    ? [`<button type="button" data-go="solving" class="${BTN2} h-10 whitespace-nowrap px-2">${ic('retry')}다시 풀기</button>`, `<button type="button" data-go="analysis" class="${BTN2} h-10 whitespace-nowrap px-2">${ic('chart')}분석</button>`, `<button type="button" data-go="solving" class="${BTN} h-10 whitespace-nowrap px-2">다음 퍼즐${ic('next')}</button>`]
+    : [`<button type="button" class="${BTN2} h-10 whitespace-nowrap px-2">${ic('hint')}힌트</button>`, `<button type="button" data-go="failed" class="${BTN2} h-10 whitespace-nowrap px-2">${ic('eye')}정답 보기</button>`, `<button type="button" data-go="solving" class="${BTN2} h-10 whitespace-nowrap px-2">건너뛰기${ic('skip')}</button>`];
+  return `
+    <aside aria-label="퍼즐 패널" class="${PANEL} absolute inset-0 flex flex-col">
+      <div class="scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-3">${moveList(list, list.length - 1)}</div>
+      ${fail}${result}
+      <div class="grid grid-cols-3 gap-2 border-t border-stone-200 p-3 dark:border-stone-800">${btns.join('')}</div>
+    </aside>`;
+}
+
+function analysisPanel() {
+  const seq = ['Nxd5', ...PZ.solution];
+  const rows = [];
+  for (let i = 0; i < seq.length; i += 2) {
+    const n = 6 + i / 2;
+    const cell = (j) => {
+      const san = seq[j];
+      const tone = j === 0 ? 'font-bold text-stone-900 dark:text-stone-50' : `font-bold ${BRAND}`;
+      return `<span class="flex items-center justify-between gap-2 rounded px-2 py-1 ${j === seq.length - 1 ? ACT : ''}"><span class="flex items-center gap-1 ${tone}">${san}${j === 0 ? `<i class="ann ${TONE.bl}">??</i>` : ''}</span><span class="font-mono text-[12px] text-stone-500 dark:text-stone-400">${PZ.evals[j]}</span></span>`;
+    };
+    rows.push(`<span class="py-1 text-right text-stone-400 tnum">${n}.</span>${cell(i)}${cell(i + 1)}`);
+  }
+  return `
+    <aside aria-label="퍼즐 분석 패널" class="${PANEL} absolute inset-0 flex flex-col">
+      <div class="flex h-11 items-center border-b border-stone-200 px-3 dark:border-stone-800">
+        <span class="rounded-full bg-[#f0d9b5]/70 px-2.5 py-0.5 text-[12px] font-bold text-[#6b3f1d] dark:bg-[#b58863]/25 dark:text-[#f0d9b5]">분석</span>
+        <button type="button" data-go="solved" aria-label="분석 끝내기" title="분석 끝내기" class="ml-auto rounded p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-white/[0.06] dark:hover:text-white">${ic('x')}</button>
+      </div>
+      <div class="flex items-center gap-3 border-b border-stone-200 px-4 py-2.5 text-[13px] dark:border-stone-800">
+        <span class="text-stone-500 dark:text-stone-400">Stockfish · depth 22</span>
+        <span class="ml-auto text-stone-500 dark:text-stone-400">최선수 <b class="text-stone-800 dark:text-stone-100">Nf3</b></span>
+        <b aria-label="평가" class="font-mono text-[15px] text-stone-900 dark:text-stone-50">-4.9</b>
+      </div>
+      <div class="scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-3"><div aria-label="분석 기보" class="grid grid-cols-[28px_1fr_1fr] gap-x-1 text-[14px] tnum">${rows.join('')}</div></div>
+      <p class="px-4 pb-2 text-[11px] text-stone-400">보드에서 양쪽 수를 모두 둘 수 있습니다. ←/→ 로 수를 넘깁니다.</p>
+      <div class="grid grid-cols-2 gap-2 border-t border-stone-200 p-3 dark:border-stone-800">
+        <button type="button" class="${BTN2} h-10 whitespace-nowrap px-2">${ic('grid')}경기 보러 가기</button>
+        <button type="button" data-go="solving" class="${BTN} h-10 whitespace-nowrap px-2">다음 퍼즐${ic('next')}</button>
+      </div>
+    </aside>`;
+}
+
+function puzzleBoard(k) {
+  if (k === 'loading') return '<span class="skel aspect-square w-full"></span>';
+  const opt = { flip: true, coords: true, cls: 'overflow-hidden rounded-md shadow-md' };
+  if (k === 'solving') return board(PZ.start, { ...opt, hl: { c3: 'last', d5: 'last' } });
+  if (k === 'wrong') return board(PZ.wrong, { ...opt, hl: { h7: 'bad', h6: 'bad' }, marks: { h6: 'bad' } });
+  if (k === 'solved') return board(PZ.end, { ...opt, hl: { e8: 'last', d8: 'last' }, marks: { d8: 'ok' } });
+  if (k === 'failed') return board(PZ.end, { ...opt, hl: { e8: 'last', d8: 'last' } });
+  // 분석: 평가 막대 + 보드 + 수 이동 버튼
+  const nav = [['first', '처음으로'], ['prev', '이전 수'], ['fwd', '다음 수'], ['last', '끝으로']].map(([i, l], n) => `<button type="button" aria-label="${l}" title="${l}" ${n === 3 ? 'disabled' : ''} class="${BTN2} h-9 disabled:opacity-40">${ic(i)}</button>`).join('');
+  return `<div class="flex gap-2">
+      <div class="flex w-3.5 shrink-0 flex-col overflow-hidden rounded-[3px] ring-1 ring-stone-300 dark:ring-stone-700" title="평가 -4.9 (흑 우세)"><div class="bg-[#f6f1ea] dark:bg-stone-200" style="height:9%"></div><div class="flex-1 bg-stone-800 dark:bg-stone-950"></div></div>
+      <div class="min-w-0 flex-1">${board(PZ.end, { ...opt, hl: { e8: 'last', d8: 'last' } })}</div>
+    </div>
+    <div class="mt-3 grid grid-cols-4 gap-2 pl-[22px]">${nav}</div>`;
+}
+
+// C안: 풀 때는 기보와 버튼만 둔다(내 색·안내 문구 없음 — 퍼즐 3차에서 정한 규칙).
+// 틀리면 「실패」만, 끝나면 「정답」/「실패」 아래에 「내 실전과 비교」를 둔다.
+function practicePanel(k) {
+  const solved = k === 'solved';
+  const finished = solved || k === 'failed';
+  const wrong = k === 'wrong';
+  const head = wrong || finished ? `
+    <div role="status" class="border-b px-4 py-3.5 ${solved ? 'border-[#487261]/20 bg-[#487261]/[0.07]' : 'border-[#ae5142]/20 bg-[#ae5142]/[0.07]'}">
+      <div class="flex items-center gap-2">
+        <span class="flex items-center gap-2 text-[16px] font-extrabold ${solved ? TONE.win : TONE.loss}">${mark(solved ? 'ok' : 'bad', 'h-6 w-6')}${solved ? '정답' : '실패'}</span>
+        ${k === 'failed' ? '<span class="rounded-full bg-stone-200/70 px-2 py-0.5 text-[11px] font-bold text-stone-600 dark:bg-white/10 dark:text-stone-300">힌트 사용</span>' : ''}
+        ${finished ? `<span class="ml-auto">${themeTag(PZ.theme)}</span>` : ''}
+      </div>
+      ${solved ? '<p class="mt-1 text-[13px] text-stone-600 dark:text-stone-300">실전에서 놓친 수를 찾았습니다.</p>' : ''}
+    </div>` : '';
+  // 실전 수(playedSan)·시간 분류·날짜(game)는 지금 퍼즐 응답에 있다. 「10+0」 같은 시간 규칙은 없어서 시간 분류로 보인다
+  const compare = finished ? `
+    <section aria-label="내 실전과 비교" class="px-4 py-4">
+      <div class="mb-2 flex items-center justify-between">
+        <b class="${LABEL}">내 실전과 비교</b>
+        <span class="flex items-center gap-1 text-[12px] text-stone-500 dark:text-stone-400">${modeImage('RAPID', 15)}래피드 · 2026.12.14</span>
+      </div>
+      ${[[true, '실전에서 둔 수', '6...h6'], [false, solved ? '이번에 찾은 수' : '정답', '6...Nxd5']].map(([game, label, san]) => `
+        <button type="button" data-compare="${game}" aria-pressed="${cur.game === game}" class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-[13px] ${cur.game === game ? ACT : IDLE}">
+          ${label}<b class="ml-auto tnum">${san}</b>${ic('chevronR', 'h-3.5 w-3.5 text-stone-400')}
+        </button>`).join('')}
+      <p class="mt-3 text-[13px] leading-5 text-stone-600 dark:text-stone-300"><b class="text-stone-800 dark:text-stone-100">${PZ.theme[0]}</b> — ${PZ.theme[1]}.</p>
+      <button type="button" class="${BTN2} mt-3 w-full">${ic('grid')}경기 보러 가기</button>
+    </section>` : '';
+  const list = finished
+    ? moveList(plies(k), PZ.history.length, PZ.history.length - 1)
+    : moveList(wrong ? [...plies('solving'), { san: 'h6', kind: 'game' }] : plies('solving'), wrong ? PZ.history.length : PZ.history.length - 1);
+  const gameList = moveList([...plies('solving'), { san: 'h6', kind: 'game' }], PZ.history.length);
+  const btn = (cls) => `${cls} h-10 whitespace-nowrap px-2`;
+  const actions = finished
+    ? [`<button type="button" data-go="solving" class="${btn(BTN2)}">${ic('retry')}다시 풀기</button>`, `<button type="button" data-go="analysis" class="${btn(BTN2)}">${ic('chart')}분석</button>`, `<button type="button" data-go="solving" class="${btn(BTN)}">다음 퍼즐${ic('next')}</button>`]
+    : [`<button type="button" data-go="hint" ${cur.hint ? 'disabled' : ''} class="${btn(BTN2)}">${ic('hint')}힌트</button>`, `<button type="button" data-go="failed" class="${btn(BTN2)}">${ic('eye')}정답 보기</button>`, `<button type="button" data-go="solving" class="${btn(BTN2)}">건너뛰기${ic('skip')}</button>`];
+  return `<aside aria-label="퍼즐 패널" class="${PANEL} absolute inset-0 flex flex-col">
+    ${head}
+    <div class="scroll-thin min-h-0 flex-1 overflow-y-auto">
+      ${compare}
+      <div class="px-3 py-3 ${finished ? 'border-t border-stone-200 dark:border-stone-800' : ''}">
+        ${finished ? `<p class="mb-2 px-2 ${LABEL}">${cur.game ? '실전 기보' : '정답 수순'}</p>` : ''}
+        ${finished && cur.game ? gameList : list}
+      </div>
+    </div>
+    <div class="grid grid-cols-3 gap-2 border-t border-stone-200 p-3 dark:border-stone-800">${actions.join('')}</div>
+  </aside>`;
+}
+
+function puzzleBody(k, variant) {
+  const practice = variant === 'C';
+  const empty = message({ fen: '8/8/8/8/8/8/8/8 w - - 0 1', title: '아직 퍼즐이 없습니다.', body: '게임을 분석하면 상대가 실수한 순간에서 전술 퍼즐이 자동으로 만들어집니다.<br>분석 직후에는 만들어지기까지 잠시 걸릴 수 있습니다.', actions: `<button type="button" class="${BTN}">내 게임 보러 가기</button>` });
+  const allDone = message({ icon: mark('ok', 'h-7 w-7'), title: '모든 퍼즐을 풀었습니다.', body: '게임을 더 분석하면 새 퍼즐이 생깁니다.', actions: `<button type="button" class="${BTN}">${ic('retry')}푼 퍼즐 다시 풀기</button><button type="button" class="${BTN2}">내 게임 보러 가기</button>` });
+  const special = { empty, allsolved: allDone, error: errorBlock('퍼즐을 불러오지 못했습니다.') }[k];
+  const panel = k === 'loading'
+    ? `<div class="${PANEL} absolute inset-0 space-y-3 p-4">${[0, 1, 2, 3, 4, 5].map(() => '<span class="skel h-5 w-full"></span>').join('')}</div>`
+    : k === 'analysis' ? analysisPanel() : practice ? practicePanel(k) : puzzlePanel(k);
+  const options = { flip: true, coords: true, cls: 'overflow-hidden rounded-md shadow-md' };
+  let view = puzzleBoard(k);
+  if (practice && (k === 'solved' || k === 'failed')) {
+    // 실전에서 둔 수 ↔ 정답 첫 수. 정답 보기로 본 수에는 ✓를 붙이지 않는다(지금 앱 규칙)
+    view = cur.game
+      ? board(PZ.wrong, { ...options, hl: { h7: 'last', h6: 'last' } })
+      : board(PZ.best, { ...options, hl: { f6: 'last', d5: 'last' }, marks: k === 'solved' ? { d5: 'ok' } : {} });
+  } else if (practice && cur.hint && k === 'solving') {
+    // 힌트는 지금 앱처럼 출발 칸 테두리만. 상대의 마지막 수 강조는 그대로 둔다
+    view = board(PZ.start, { ...options, hl: { c3: 'last', d5: 'last', f6: 'hint' } });
+  }
+  const solver = special || `<div class="${practice ? 'practice-grid' : 'grid grid-cols-[minmax(0,1fr)_340px] gap-6'}"><div>${view}</div><div class="relative">${panel}</div></div>`;
+  const notice = cur.includeSolved && !special ? `<p class="mb-3 flex items-center gap-2 text-[13px] text-stone-500 dark:text-stone-400">푼 퍼즐도 함께 나옵니다. <button type="button" data-inc class="font-semibold ${BRAND} hover:underline">안 푼 퍼즐만 풀기</button></p>` : '';
+
+  if (!practice) {
+    return `<main class="mx-auto max-w-[1000px] px-6 py-8">${notice}${solver}</main>`;
+  }
+  // C: 왼쪽 테마 메뉴 — 메인 화면의 「모든 게임 / 내 폴더 / 오프닝별」과 같은 자리(GET /api/puzzles/themes)
+  const sel = THEMES.find((t) => t[0] === cur.theme);
+  const complete = k === 'allsolved';
+  const left = k === 'empty' || complete ? 0 : sel ? sel[4] : PZ_LEFT;
+  const total = k === 'empty' ? 0 : sel ? sel[3] : PZ_TOTAL;
+  const item = ([key, label, desc, , n]) => {
+    const done = complete || !n;
+    return `
+    <button type="button" data-pt="${key}" title="${desc}" class="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-[14px] ${cur.theme === key ? ACT : IDLE}">
+      <span class="min-w-0 flex-1 truncate">${label}</span>
+      ${done ? `<span title="모두 풀었습니다" class="${TONE.win}">${ic('check', 'h-3.5 w-3.5')}</span>` : `<span class="text-[12px] tnum">${n}</span>`}
+    </button>`;
+  };
+  const open = THEMES.filter((t) => !complete && t[4]).sort((a, b) => b[4] - a[4]);
+  const done = THEMES.filter((t) => complete || !t[4]);
+  const lnb = `
+    <nav aria-label="퍼즐 분류" class="space-y-5">
+      <button type="button" data-pt="all" class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-[14px] ${cur.theme === 'all' ? ACT : IDLE}">${ic('list')}<span class="flex-1 text-left">모든 퍼즐</span><span class="text-[12px] tnum">${k === 'empty' || complete ? 0 : PZ_LEFT}</span></button>
+      ${k === 'empty' ? '' : `<div>
+        <p class="mb-1 flex items-baseline justify-between px-3 text-[12px] font-bold text-stone-400"><span>테마별</span><span class="font-normal">남은 퍼즐</span></p>
+        ${open.map(item).join('')}
+        <details class="mt-2" ${(sel && done.includes(sel)) || complete ? 'open' : ''}>
+          <summary class="flex list-none items-center gap-1.5 rounded-md px-3 py-2 text-[13px] font-semibold ${IDLE}">
+            <span class="fold">${ic('chevronR', 'h-3.5 w-3.5')}</span>완료한 테마<span class="ml-auto text-[12px] font-normal tnum">${done.length}</span>
+          </summary>
+          ${done.map(item).join('')}
+        </details>
+      </div>
+      <div class="border-t border-stone-200 pt-4 dark:border-stone-800">
+        <button type="button" role="switch" data-inc aria-checked="${cur.includeSolved}" class="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-[13px] font-semibold text-stone-700 hover:bg-stone-200/60 dark:text-stone-200 dark:hover:bg-white/[0.06]">
+          <span aria-hidden="true" class="flex h-[18px] w-8 items-center rounded-full p-0.5 ${cur.includeSolved ? 'justify-end bg-[#885329] dark:bg-[#bc8857]' : 'bg-stone-300 dark:bg-stone-600'}"><span class="h-3.5 w-3.5 rounded-full bg-white shadow"></span></span>
+          푼 퍼즐 포함
+        </button>
+      </div>`}
+    </nav>`;
+  return `<div class="practice mx-auto max-w-[1240px] px-6 py-6">
+    <aside id="themes" class="${cur.menu ? 'open' : ''}">${lnb}</aside>
+    <main class="min-w-0">
+      <div class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button type="button" aria-expanded="${!!cur.menu}" aria-controls="themes" data-menu class="theme-trigger hidden items-center gap-1 rounded border border-stone-300 px-2 py-1.5 text-sm dark:border-stone-700">${ic('list')}테마</button>
+        <h1 class="text-[24px] font-extrabold tracking-tight text-stone-900 dark:text-stone-50">${sel ? sel[1] : '모든 퍼즐'}</h1>
+        ${total ? `<div class="ml-auto w-full sm:w-48">
+          <div class="mb-1.5 flex justify-between text-[13px] tnum"><b class="${TONE.win}">${total - left} / ${total} 완료</b><span class="text-stone-500 dark:text-stone-400">남은 ${left}개</span></div>
+          <div role="progressbar" aria-label="풀이 진행률" aria-valuenow="${total - left}" aria-valuemin="0" aria-valuemax="${total}" class="h-1 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
+            <div class="h-full rounded-full ${STRIPE.win}" style="width:${(100 * (total - left)) / total}%"></div>
+          </div>
+        </div>` : ''}
+      </div>
+      ${notice}${solver}
+    </main>
+  </div>`;
+}
+
+/* =====================================================================
+   2. 가져오기
+   ===================================================================== */
+const IMPORTED = [
+  { date: '2026-12-14', me: 'w', w: ['knightowl_kr', 1390], b: ['zugzwang_kim', 1402], res: 'draw', tc: ['BULLET', '1+0'], op: 'London System', fen: '8/8/3k4/8/8/3K4/8/8' },
+  { date: '2026-12-15', me: 'b', w: ['caro_kann_fan', 1455], b: ['knightowl_kr', 1471], res: 'loss', tc: ['RAPID', '10+0'], op: 'Caro-Kann Defense', fen: '8/5pk1/6p1/p7/1r6/6P1/5PK1/8' },
+  { date: '2026-12-15', me: 'w', w: ['knightowl_kr', 1478], b: ['French_toast99', 1466], res: 'win', tc: ['BLITZ', '5+0'], op: 'French Defense', fen: '6k1/5p1p/6p1/8/8/1Q4P1/5PKP/3q4' },
+  { date: '2026-12-16', me: 'b', w: ['Sveta_Kaissa', 1531], b: ['knightowl_kr', 1479], res: 'loss', tc: ['BLITZ', '3+2'], op: 'Sicilian Defense', fen: '3R2k1/5ppp/8/8/8/8/5PPP/6K1' },
+  { date: '2026-12-16', me: 'w', w: ['knightowl_kr', 1471], b: ['e4_or_bust', 1475], res: 'win', tc: ['RAPID', '10+5'], op: 'Scandinavian Defense', fen: 'r4rk1/pp3ppp/2p5/4q3/8/2P2Q2/PP3PPP/R4RK1' },
+  { date: '2026-12-17', me: 'w', w: ['knightowl_kr', 1486], b: ['pawnstorm_88', 1502], res: 'win', tc: ['BLITZ', '3+2'], op: 'Italian Game', fen: 'r1bq1b1r/ppp3pp/2n1kn2/3Np3/2B5/8/PPPP1PPP/R1BQK2R' },
+];
+const RES_LABEL = { win: '승리', loss: '패배', draw: '무승부' };
+function importRow(g) {
+  const [, m, d] = g.date.split('-');
+  const pl = (c) => `<span class="inline-flex min-w-0 items-center gap-1">${king(c)}<span class="truncate font-semibold text-stone-900 dark:text-stone-100">${g[c][0]}</span>${g.me === c ? '<span class="shrink-0 rounded bg-[#f5e6d2] px-1 text-[10px] font-bold leading-4 text-[#75451e] dark:bg-[#654729] dark:text-[#ffe3bf]">나</span>' : ''}<span class="shrink-0 text-[12px] text-stone-500 tnum dark:text-stone-400">${g[c][1]}</span></span>`;
+  return `
+    <a href="#" class="grid grid-cols-[34px_44px_minmax(0,1fr)] items-center gap-x-4 border-b border-stone-100 px-5 py-2.5 hover:bg-stone-50 dark:border-stone-800 dark:hover:bg-white/[0.03]">
+      <span class="text-center leading-none"><span class="block text-[10px] font-semibold text-stone-400">${Number(m)}월</span><span class="mt-0.5 block text-[17px] font-bold text-stone-800 tnum dark:text-stone-100">${Number(d)}</span></span>
+      <span class="overflow-hidden rounded-[3px]" title="${RES_LABEL[g.res]}">${board(g.fen, { flip: g.me === 'b' })}<span role="img" aria-label="${RES_LABEL[g.res]}" class="mt-0.5 block h-1 ${STRIPE[g.res]}"></span></span>
+      <span class="min-w-0">
+        <span class="flex min-w-0 items-center gap-1.5 text-[14px]">${pl('w')}<span class="text-[11px] text-stone-400">vs</span>${pl('b')}</span>
+        <span class="mt-1 flex items-center gap-2.5 text-[12px] text-stone-500 dark:text-stone-400"><span class="inline-flex items-center gap-1 text-stone-600 dark:text-stone-300">${modeImage(g.tc[0], 16)}<span class="tnum">${g.tc[1]}</span></span><span class="truncate">${g.op}</span></span>
+      </span>
+    </a>`;
+}
+const DROP = (value, placeholder, disabled = false) => `<button type="button" ${disabled ? 'disabled' : ''} class="flex h-9 w-full items-center justify-between rounded-md border border-stone-300 bg-white px-3 text-[13px] disabled:opacity-50 dark:border-stone-700 dark:bg-transparent ${value ? 'text-stone-900 dark:text-stone-100' : 'text-stone-400'}">${value || placeholder}${ic('chevron', 'h-4 w-4 text-stone-400')}</button>`;
+
+function importForm(k) {
+  const running = k === 'running';
+  const plat = cur.platform;
+  const P = { LICHESS: ['Lichess', '무료 오픈소스 체스 서버', 'lichess.org 닉네임', 'lichess.org/@/닉네임 에서 확인할 수 있습니다'], CHESS_COM: ['Chess.com', '세계 최대 체스 플랫폼', 'chess.com 닉네임', 'chess.com/member/닉네임 에서 확인할 수 있습니다'] };
+  const card = (key) => {
+    const on = plat === key;
+    return `<button type="button" data-plat="${key}" ${running ? 'disabled' : ''} class="relative rounded-lg border p-3.5 text-left transition disabled:cursor-not-allowed ${on ? 'border-[#7a4a24] bg-[#f0d9b5]/25 ring-1 ring-[#7a4a24] dark:border-[#d9a877] dark:bg-[#b58863]/10 dark:ring-[#d9a877]' : 'border-stone-200 hover:border-stone-300 dark:border-stone-700 dark:hover:border-stone-600'}">
+      <span class="block text-[15px] font-bold text-stone-900 dark:text-stone-50">${P[key][0]}</span>
+      <span class="mt-0.5 block text-[12px] text-stone-500 dark:text-stone-400">${P[key][1]}</span>
+      ${on ? `<span class="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-[#7a4a24] text-white dark:bg-[#d9a877] dark:text-[#1b1917]">${ic('check', 'h-3 w-3')}</span>` : ''}
+    </button>`;
+  };
+  const counts = [10, 50, 100, 200];
+  const periodOpen = k === 'period';
+  const periodSet = k === 'period';
+  const cooldown = k === 'done' ? 58 : 0;
+  const continuing = !periodSet;
+  return `
+    <div class="space-y-6 p-6">
+      <div>
+        <p class="${LABEL} mb-2">플랫폼 선택</p>
+        <div class="grid grid-cols-2 gap-3">${card('LICHESS')}${card('CHESS_COM')}</div>
+      </div>
+      <div>
+        <label class="${LABEL} mb-2 block" for="nick">${P[plat][0]} 닉네임</label>
+        <input id="nick" ${running ? 'disabled' : ''} value="knightowl_kr" placeholder="${P[plat][2]}" class="h-10 w-full rounded-md border border-stone-300 bg-white px-3 text-[14px] text-stone-900 outline-none focus:border-[#7a4a24] focus:ring-2 focus:ring-[#7a4a24]/20 disabled:bg-stone-50 disabled:text-stone-500 dark:border-stone-700 dark:bg-[#1b1917] dark:text-stone-100 dark:focus:border-[#d9a877]" />
+        <p class="${HELP} mt-1.5">${P[plat][3]}</p>
+        ${continuing ? `<p class="mt-2 flex items-center gap-1.5 text-[12px] font-semibold ${BRAND}">${ic('clock', 'h-3.5 w-3.5')}기간을 고르지 않으면 ${k === 'done' ? '2026년 12월 17일 오후 11:08' : '2026년 12월 13일 오후 09:42'} 이후 게임만 가져옵니다.</p>` : ''}
+      </div>
+      <div>
+        <p class="${LABEL} mb-2">가져올 경기 수</p>
+        <div class="flex gap-1 rounded-md bg-stone-100 p-0.5 dark:bg-white/[0.06]">${counts.map((n) => `<button type="button" data-count="${n}" ${running ? 'disabled' : ''} class="h-8 flex-1 rounded-[5px] text-[13px] ${cur.count === n ? 'bg-white font-bold text-stone-900 shadow-sm dark:bg-stone-700 dark:text-white' : 'text-stone-600 hover:text-stone-900 dark:text-stone-300'}">최근 ${n}경기</button>`).join('')}</div>
+        <p class="${HELP} mt-1.5">${continuing ? '마지막으로 가져온 게임 다음부터 순서대로 가져옵니다. 더 남아 있으면 다시 가져올 때 이어서 받습니다.' : '최신 경기부터 가져옵니다. 이미 가져온 경기는 자동으로 건너뜁니다.'}</p>
+      </div>
+      <div>
+        <button type="button" data-period aria-expanded="${periodOpen}" class="flex items-center gap-1.5 text-[13px] font-bold text-stone-700 hover:text-stone-950 dark:text-stone-200 dark:hover:text-white">${ic('chevronR', `h-4 w-4 transition ${periodOpen ? 'rotate-90' : ''}`)}${ic('calendar', 'h-4 w-4 text-stone-400')}기간 지정 <span class="font-normal text-stone-400">(선택사항)</span></button>
+        ${periodOpen ? `<div class="mt-3 rounded-lg bg-stone-50 p-4 ring-1 ring-stone-200 dark:bg-white/[0.03] dark:ring-stone-800">
+          <div class="grid grid-cols-[1fr_auto_1fr] items-end gap-3">
+            <div><p class="mb-1.5 text-[12px] font-bold text-stone-500">시작</p><div class="grid grid-cols-2 gap-2">${DROP('2025년', '년도')}${DROP('3월', '전체')}</div></div>
+            <span class="pb-2 text-stone-400">~</span>
+            <div><p class="mb-1.5 text-[12px] font-bold text-stone-500">종료</p><div class="grid grid-cols-2 gap-2">${DROP('2025년', '년도')}${DROP('', '전체')}</div></div>
+          </div>
+          <p class="${HELP} mt-3">예: 2024년 1월 ~ 2024년 12월 게임만 가져오기. 월을 선택하지 않으면 해당 연도 전체.</p>
+        </div>` : ''}
+      </div>
+      <div class="flex items-center gap-3 border-t border-stone-200 pt-5 dark:border-stone-800">
+        ${running
+          ? `<button type="button" data-go="done" class="${BTN_STOP}">${ic('stop')}중단</button>`
+          : `<button type="button" data-go="running" ${cooldown ? 'disabled' : ''} class="${BTN} px-5">${ic('download')}가져오기 시작</button>`}
+        ${cooldown ? `<span role="status" class="flex items-center gap-1.5 text-[13px] text-stone-500 dark:text-stone-400">${ic('clock', 'h-4 w-4')}<b class="text-stone-800 tnum dark:text-stone-100">${cooldown}초</b> 뒤에 다시 가져올 수 있습니다.</span>` : ''}
+      </div>
+    </div>`;
+}
+
+function pgnForm() {
+  return `
+    <div class="space-y-3 p-6">
+      <label for="pgn" class="${LABEL} block">PGN 기보</label>
+      <textarea id="pgn" rows="12" class="w-full resize-y rounded-md border border-stone-300 bg-white px-3 py-2.5 font-mono text-[13px] leading-6 text-stone-900 outline-none placeholder:text-stone-400 focus:border-[#7a4a24] focus:ring-2 focus:ring-[#7a4a24]/20 dark:border-stone-700 dark:bg-[#1b1917] dark:text-stone-100" placeholder='[Event "Casual Game"]
+[White "나"]
+[Black "상대"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0'></textarea>
+      <p class="${HELP}">chess.com / lichess의 게임 PGN을 그대로 붙여넣으세요. 수순·코멘트·변형선을 함께 가져옵니다. <span class="text-stone-400">(표준 시작 포지션 게임 1개)</span></p>
+      <div class="border-t border-stone-200 pt-5 dark:border-stone-800"><button type="button" class="${BTN} px-5">게임 가져오기</button></div>
+    </div>`;
+}
+
+function importSide(k) {
+  const head = (inner) => `<div class="flex items-center gap-2.5 border-b border-stone-200 px-5 py-3.5 text-[14px] dark:border-stone-800">${inner}</div>`;
+  if (k === 'idle' || k === 'period') {
+    return `<div class="${PANEL} flex min-h-[420px] flex-col items-center justify-center px-8 text-center">
+      <div class="mb-3 w-16 opacity-60">${board('8/8/8/8/8/8/8/8 w - - 0 1', { cls: 'overflow-hidden rounded-[3px]' })}</div>
+      <p class="text-[14px] font-semibold text-stone-700 dark:text-stone-200">가져온 게임이 여기에 하나씩 나옵니다.</p>
+      <p class="${HELP} mt-1">게임을 누르면 바로 복기할 수 있습니다.</p>
+    </div>`;
+  }
+  if (k === 'none') {
+    return `<div class="${PANEL}">${head(`<span class="${TONE.win}">${ic('check', 'h-5 w-5')}</span><span class="font-semibold text-stone-800 dark:text-stone-100">새로 가져올 게임이 없습니다.</span><span class="text-stone-500 dark:text-stone-400">이미 모두 가져온 상태입니다.</span>`)}
+      <p class="px-5 py-6 ${HELP}">예전 게임을 더 가져오려면 <b class="text-stone-700 dark:text-stone-200">기간 지정</b>으로 기간을 고르세요.</p></div>`;
+  }
+  if (k === 'error') {
+    return `<div class="${PANEL}"><div role="alert" class="flex items-start gap-2.5 bg-[#ae5142]/[0.07] px-5 py-4 text-[14px] ${TONE.loss}">${ic('alert', 'mt-0.5 h-5 w-5')}<div><p class="font-bold">가져오는 중 오류가 발생했습니다.</p><p class="mt-0.5 text-[13px] text-stone-600 dark:text-stone-300">닉네임이 맞는지 확인한 뒤 다시 시도해 주세요.</p></div></div></div>`;
+  }
+  if (k === 'pgn') {
+    return `<div class="${PANEL}">${head(`<span class="${TONE.win}">${ic('check', 'h-5 w-5')}</span><span class="font-semibold text-stone-800 dark:text-stone-100">1개 게임을 가져왔습니다.</span>`)}${importRow({ date: '2026-12-18', me: 'w', w: ['knightowl_kr', 1480], b: ['Kim_Club', 1510], res: 'win', tc: ['CLASSICAL', '30+30'], op: "Queen's Gambit Declined", fen: '2r3k1/5ppp/p3p3/1p1nP3/3P4/P4N2/1P3PPP/2R3K1' })}</div>`;
+  }
+  const n = k === 'running' ? 4 : IMPORTED.length;
+  const rows = IMPORTED.slice(0, n).map(importRow).join('');
+  const top = k === 'running'
+    ? head(`${spinner()}<span class="font-semibold text-stone-800 dark:text-stone-100">가져오는 중...</span><span class="text-stone-500 tnum dark:text-stone-400">${n}개 완료</span><span class="ml-auto text-[12px] text-stone-400">오래된 게임부터</span>`)
+    : head(`<span class="${TONE.win}">${ic('check', 'h-5 w-5')}</span><span class="font-semibold text-stone-800 dark:text-stone-100">총 <span class="tnum">${n}</span>개 게임을 가져왔습니다.</span><button type="button" class="${BTN2} ml-auto py-1.5">내 게임에서 보기${ic('next')}</button>`);
+  return `<div class="${PANEL}">${top}${rows}${k === 'running' ? '<div class="space-y-2 px-5 py-3"><span class="skel h-3 w-2/3"></span></div>' : ''}</div>`;
+}
+
+function importBody(k) {
+  const tab = k === 'pgn' ? 'pgn' : 'online';
+  const tabs = [['online', '온라인에서 가져오기'], ['pgn', 'PGN으로 가져오기']].map(([key, l]) => `<button type="button" data-itab="${key}" class="-mb-px border-b-2 px-1 py-3 text-[14px] ${tab === key ? 'border-[#7a4a24] font-bold text-stone-900 dark:border-[#d9a877] dark:text-white' : 'border-transparent text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'}">${l}</button>`).join('');
+  return `<main class="mx-auto max-w-[1240px] px-6 py-6">
+    <a href="#" class="inline-flex items-center gap-1 text-[13px] text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white">${ic('back', 'h-3.5 w-3.5')}게임 목록</a>
+    <h1 class="mb-4 mt-1 text-[24px] font-extrabold tracking-tight text-stone-900 dark:text-stone-50">게임 가져오기</h1>
+    <div class="grid grid-cols-[minmax(0,560px)_minmax(0,1fr)] items-start gap-7">
+      <section class="${PANEL}">
+        <div class="flex gap-6 border-b border-stone-200 px-6 dark:border-stone-800">${tabs}</div>
+        ${tab === 'pgn' ? pgnForm() : importForm(k)}
+      </section>
+      <section aria-label="가져온 게임">${importSide(k)}</section>
+    </div>
+  </main>`;
+}
+
+/* =====================================================================
+   3. 패치 노트 — 실제 글(1.4.1, 1.2.0)을 그대로 옮김
+   ===================================================================== */
+const NOTES = [
+  ['1.4', [['1.4.1', '12.13', '새 게임만 가져오기'], ['1.4.0', '12.12', '퍼즐 분석']]],
+  ['1.3', [['1.3.1', '12.12', '퍼즐 생성 로직'], ['1.3.0', '12.12', '패치 노트']]],
+  ['1.2', [['1.2.1', '12.12', '탁월수 판정'], ['1.2.0', '12.12', '오프닝 바리에이션별 보기']]],
+  ['1.1', [['1.1.0', '12.07', '전술 퍼즐']]],
+  ['1.0', [['1.0.0', '11.09', '첫 버전']]],
+];
+const TYPE_CHIP = {
+  '대규모 업데이트': 'bg-[#7a4a24] text-white dark:bg-[#d9a877] dark:text-[#1b1917]',
+  '업데이트': 'bg-[#f0d9b5]/70 text-[#6b3f1d] dark:bg-[#b58863]/25 dark:text-[#f0d9b5]',
+  '패치': 'bg-stone-100 text-stone-600 dark:bg-white/10 dark:text-stone-300',
+};
+// 마크다운이 그려질 모양
+const md = {
+  h3: (emoji, t) => `<h3 class="mb-4 mt-10 flex items-center gap-2 border-b border-stone-200 pb-2 text-[18px] font-extrabold text-stone-900 first:mt-0 dark:border-stone-800 dark:text-stone-50"><span aria-hidden="true">${emoji}</span>${t}</h3>`,
+  h4: (emoji, t, where) => `<h4 class="mb-2 mt-6 flex flex-wrap items-baseline gap-x-2 text-[16px] font-bold text-stone-900 dark:text-stone-50"><span><span aria-hidden="true" class="mr-1.5">${emoji}</span>${t}</span>${where ? `<span class="text-[13px] font-normal text-stone-500 dark:text-stone-400">— ${where}</span>` : ''}</h4>`,
+  p: (t) => `<p class="my-3 whitespace-pre-line text-[15px] leading-7 text-stone-700 dark:text-stone-300">${t}</p>`,
+  ul: (items) => `<ul class="my-3 space-y-2 text-[15px] leading-7 text-stone-700 dark:text-stone-300">${items.map((t) => `<li class="flex gap-2.5"><span aria-hidden="true" class="mt-[11px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#b58863]"></span><span>${t}</span></li>`).join('')}</ul>`,
+  tag: (t) => `<span class="mr-1 inline-block rounded bg-stone-100 px-1.5 py-px align-[1px] text-[12px] font-bold text-stone-600 dark:bg-white/10 dark:text-stone-300">${t}</span>`,
+  b: (t) => `<strong class="font-bold text-stone-900 dark:text-stone-50">${t}</strong>`,
+  code: (t) => `<code class="rounded bg-stone-100 px-1 py-px font-mono text-[13px] text-stone-700 dark:bg-white/10 dark:text-stone-200">${t}</code>`,
+  to: '<span class="mx-1 font-bold text-[#b58863]">⇒</span>',
+  small: (t) => `<p class="my-3 text-[13px] leading-6 text-stone-500 dark:text-stone-400">※ ${t}</p>`,
+  pre: (t) => `<pre class="my-4 overflow-x-auto rounded-md bg-stone-50 px-4 py-3 font-mono text-[13px] leading-6 text-stone-700 ring-1 ring-stone-200 dark:bg-black/20 dark:text-stone-200 dark:ring-stone-800">${t}</pre>`,
+  dev: (t) => `<figure class="my-5 rounded-lg bg-[#f0d9b5]/35 px-5 py-4 dark:bg-[#b58863]/10"><figcaption class="mb-1.5 text-[12px] font-bold ${BRAND}"><span aria-hidden="true" class="mr-1">💬</span>개발자 코멘트</figcaption><p class="whitespace-pre-line text-[14px] leading-7 text-stone-700 dark:text-stone-200">${t}</p></figure>`,
+  check: (t) => `<div class="my-5 rounded-lg px-5 py-4 ring-1 ring-[#b58863]/40 dark:ring-[#b58863]/30"><p class="mb-1 text-[12px] font-bold ${BRAND}"><span aria-hidden="true" class="mr-1">✅</span>확인 사항</p><p class="text-[14px] leading-7 text-stone-700 dark:text-stone-200">${t}</p></div>`,
+  cards: (cards) => `<div class="my-5 grid grid-cols-${cards.length} gap-3">${cards.map(([e, t, d]) => `<div class="rounded-lg bg-stone-50 px-4 py-4 text-center ring-1 ring-stone-200 dark:bg-white/[0.03] dark:ring-stone-800"><div aria-hidden="true" class="text-[26px] leading-none">${e}</div><p class="mt-2 text-[14px] font-bold text-stone-900 dark:text-stone-50">${t}</p><p class="mt-1 text-[12px] leading-5 text-stone-500 dark:text-stone-400">${d}</p></div>`).join('')}</div>`,
+};
+const ARTICLES = {
+  '1.4.1': {
+    type: '패치', date: '2026.12.13', latest: true, title: '새 게임만 가져오기', summary: '다시 가져오면 마지막으로 가져온 게임 다음부터 이어서 가져와요.',
+    prev: ['1.4.0', '퍼즐 분석'], next: null,
+    body: () => md.h3('⚖️', '주요 변경 사항') + md.ul([
+      `${md.tag('가져오기')}기간을 고르지 않고 가져오면 마지막으로 가져온 게임 다음부터 이어서 가져와요. 고른 경기 수보다 새 게임이 많으면 다시 가져올 때 나머지를 이어서 받아요. 예전 게임은 ${md.b('기간 지정')}으로 가져올 수 있어요.`,
+      `${md.tag('가져오기')}같은 닉네임은 가져온 뒤 1분이 지나야 다시 가져올 수 있어요. 남은 시간은 ${md.b('가져오기 시작')} 버튼 옆에 나와요.`,
+    ]) + md.h3('🐛', '버그 수정') + md.ul([
+      `${md.tag('가져오기')}Chess.com에서 기간을 골라 가져오면 고른 기간 밖의 같은 달 게임까지 들어오던 문제를 고쳤어요.`,
+    ]),
+  },
+  '1.2.0': {
+    type: '업데이트', date: '2026.12.12', latest: false, title: '오프닝 바리에이션별 보기', summary: '오프닝 아래에서 바리에이션별로 게임이 나뉘어요.',
+    prev: ['1.1.0', '전술 퍼즐'], next: ['1.2.1', '탁월수 판정'],
+    body: () => md.h3('✨', '패치 하이라이트')
+      + md.p(`전에는 ${md.b('오프닝별')}에 길고 제각각인 오프닝 이름이 한 줄씩 따로 나왔어요. 이제 오프닝 아래에 바리에이션이 묶여 나와서, 같은 오프닝으로 둔 게임을 한곳에서 보고 바리에이션별로 나눠 볼 수 있어요.\nchess.com에서 가져온 게임도 lichess 게임과 같은 이름으로 모여요.`)
+      + md.cards([['🌳', '오프닝 → 바리에이션', '오프닝을 누르면 바리에이션이 펼쳐져요'], ['🏷️', '같은 이름으로 모여요', '어디서 가져왔든 같은 오프닝이면 한곳에'], ['📌', '기본형', '바리에이션 이름 없는 게임은 따로 모여요']])
+      + md.h3('🆕', '신규 기능')
+      + md.h4('🌳', '오프닝 바리에이션별 보기', `게임 목록 왼쪽 ${md.b('오프닝별')}`)
+      + md.p(`전에는 「Italian Game: Two Knights Defense」와 「Italian Game: Giuoco Pianissimo」가 서로 다른 오프닝처럼 따로 나왔어요. 이제 ${md.b('Italian Game')} 하나 아래에 바리에이션으로 묶여요.`)
+      + md.pre('› Italian Game\n    Two Knights Defense\n    Giuoco Pianissimo\n    Evans Gambit\n    기본형')
+      + md.ul([
+        '오프닝 이름을 누르면 그 오프닝의 게임이 모두 나오고, 아래에 바리에이션이 펼쳐져요.',
+        `바리에이션을 누르면 그 바리에이션의 게임만 나와요. 바리에이션 안의 더 작은 갈래도 함께 나와요. 예를 들어 ${md.b('Two Knights Defense')}를 누르면 「Two Knights Defense, Modern Bishop's Opening」 게임도 나와요.`,
+        `바리에이션 이름 없이 오프닝 이름만 붙은 게임은 바리에이션 목록 맨 아래 ${md.b('기본형')}에 모여요.`,
+        `이름 앞 ${md.code('›')}는 바리에이션을 펼치고 접기만 해요. 보고 있던 목록은 그대로예요.`,
+        '목록 제목에 지금 보는 곳이 「Italian Game › Two Knights Defense」처럼 나와요.',
+      ])
+      + md.small(`기본형만 있는 오프닝은 펼칠 바리에이션이 없어서 ${md.code('›')}가 없어요.`)
+      + md.dev('오프닝 이름이 너무 길고 같은 게임인데 바리에이션이 달라지면 나뉘는 게 달라진다.\n한 게임에서 여러 바리에이션이 나뉘는 걸 보고 해당 게임별로 복기할 수 있어요.')
+      + md.h3('⚖️', '주요 변경 사항')
+      + md.h4('🏷️', '오프닝 이름이 바뀌어요')
+      + md.p('가져온 곳마다 오프닝 이름을 붙이는 방식이 달라서, 같은 오프닝도 이름이 제각각이었어요. 이제 어디서 가져왔든 같은 오프닝이면 같은 이름이 붙어요.')
+      + md.ul([
+        `chess.com 게임 오프닝 이름: 「Giuoco Piano Game Giuoco Pianissimo Variation 4...Nf6」${md.to}${md.b('「Italian Game: Giuoco Pianissimo, Normal」')}`,
+        `chess.com 게임 ECO 코드: 없음${md.to}${md.b('있음')} (${md.b('경기 정보')} 탭의 오프닝 옆, 예: ${md.code('C50')})`,
+        `PGN으로 가져온 게임: PGN에 적힌 오프닝 이름${md.to}${md.b('lichess·chess.com 게임과 같은 이름')}`,
+        '수 순서가 달라도 같은 장면에 이르면 같은 이름이 붙어요.',
+      ])
+      + md.small('수가 하나도 없는 게임처럼 이름을 정할 수 없는 게임은 원래 이름을 그대로 써요.')
+      + md.check(`이미 가져온 게임도 따로 할 일 없이 새 이름으로 바뀌어요. 원래 이름으로 기억하던 게임이 다른 오프닝 아래로 옮겨 갔을 수 있어요. 예를 들어 「Giuoco Piano Game …」이던 게임은 이제 ${md.b('Italian Game')} 아래에 있어요.`),
+  },
+};
+
+function notesLnb(active, loading) {
+  if (loading) return `<div class="space-y-4 px-3">${[0, 1, 2, 3].map(() => '<div class="space-y-1.5"><span class="skel h-3.5 w-20"></span><span class="skel h-3 w-36"></span></div>').join('')}</div>`;
+  return `
+    <nav aria-label="버전 목록" class="space-y-4">
+      ${NOTES.map(([g, items]) => `<div>
+        <p class="mb-1 px-3 text-[12px] font-bold text-stone-400">v${g}</p>
+        ${items.map(([v, d, t]) => `<button type="button" data-ver="${v}" aria-current="${v === active}" class="block w-full rounded-md px-3 py-1.5 text-left ${v === active ? ACT : IDLE}">
+          <span class="flex items-baseline justify-between gap-2"><span class="font-mono text-[13px] font-semibold">v${v}</span><span class="text-[11px] font-normal text-stone-400 tnum">${d}</span></span>
+          <span class="mt-0.5 block truncate text-[12px] font-normal ${v === active ? '' : 'text-stone-500 dark:text-stone-400'}">${t}</span>
+        </button>`).join('')}
+      </div>`).join('')}
+      <div class="border-t border-stone-200 px-3 pt-4 text-[12px] text-stone-500 dark:border-stone-800 dark:text-stone-400">
+        <p class="mb-2 font-bold text-stone-400">버전 읽는 법</p>
+        <p class="font-mono"><b class="${BRAND}">1</b>.2.1 <span class="font-sans">— 대규모 업데이트</span></p>
+        <p class="mt-1 font-mono">1.<b class="${BRAND}">2</b>.1 <span class="font-sans">— 새 기능 업데이트</span></p>
+        <p class="mt-1 font-mono">1.2.<b class="${BRAND}">1</b> <span class="font-sans">— 패치(수정·조정)</span></p>
+      </div>
+    </nav>`;
+}
+function article(v, bodyState = 'ok') {
+  const a = ARTICLES[v];
+  const nav = (x, dir) => x ? `<button type="button" data-ver="${x[0]}" class="min-w-0 rounded-md px-3 py-2.5 hover:bg-stone-50 dark:hover:bg-white/[0.03] ${dir === 'next' ? 'text-right' : 'text-left'}"><span class="block text-[12px] text-stone-400">${dir === 'next' ? '다음 버전 →' : '← 이전 버전'}</span><span class="mt-0.5 block truncate text-[14px] font-semibold text-stone-800 dark:text-stone-100"><span class="font-mono">v${x[0]}</span> ${x[1]}</span></button>` : '<span></span>';
+  const body = bodyState === 'loading' ? `<div class="flex justify-center py-16">${spinner('h-7 w-7')}</div>`
+    : bodyState === 'error' ? `<div class="mt-8 flex items-center gap-3 rounded-lg bg-[#ae5142]/[0.07] px-5 py-4 text-[14px] ${TONE.loss}">${ic('alert', 'h-5 w-5')}<span class="font-semibold">패치 노트를 불러오지 못했습니다.</span><button type="button" class="${BTN2} ml-auto py-1.5">${ic('retry')}다시 시도</button></div>`
+    : `<div class="mt-8">${a.body()}</div>`;
+  return `<article class="${PANEL} px-10 py-8">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="rounded-md px-2 py-0.5 font-mono text-[13px] font-bold text-stone-800 ring-1 ring-stone-300 dark:text-stone-100 dark:ring-stone-600">v${v}</span>
+      <span class="rounded-full px-2.5 py-0.5 text-[12px] font-bold ${TYPE_CHIP[a.type]}">${a.type}</span>
+      ${a.latest ? `<span class="rounded-full bg-[#487261]/10 px-2.5 py-0.5 text-[12px] font-bold ${TONE.win} dark:bg-[#86b39d]/15">최신</span>` : ''}
+      <span class="ml-auto text-[13px] text-stone-400 tnum">${a.date}</span>
+    </div>
+    <h2 class="balance mt-4 text-[28px] font-extrabold leading-tight tracking-tight text-stone-900 dark:text-stone-50">${a.title}</h2>
+    <p class="mt-2 text-[16px] leading-7 text-stone-600 dark:text-stone-300">${a.summary}</p>
+    ${body}
+    ${a.prev || a.next ? `<nav aria-label="이전·다음 버전" class="mt-10 grid grid-cols-2 gap-4 border-t border-stone-200 pt-4 dark:border-stone-800">${nav(a.prev, 'prev')}${nav(a.next, 'next')}</nav>` : ''}
+  </article>`;
+}
+function notesBody(k) {
+  const v = k === 'long' ? '1.2.0' : '1.4.1';
+  const showVersion = !['loading', 'error', 'empty'].includes(k);
+  const title = `<div class="mb-4 flex items-baseline gap-3"><h1 class="text-[24px] font-extrabold tracking-tight text-stone-900 dark:text-stone-50">패치 노트</h1>${showVersion ? `<span class="text-[14px] text-stone-400">현재 버전 <span class="font-mono font-semibold text-stone-500 dark:text-stone-300">v1.4.1</span></span>` : ''}</div>`;
+  if (k === 'error') return `<main class="mx-auto max-w-[1240px] px-6 py-6">${title}${errorBlock('패치 노트를 불러오지 못했습니다.')}</main>`;
+  if (k === 'empty') return `<main class="mx-auto max-w-[1240px] px-6 py-6">${title}${message({ title: '아직 패치 노트가 없습니다.' })}</main>`;
+  const main = k === 'loading' ? `<div class="${PANEL} flex justify-center py-24">${spinner('h-7 w-7')}</div>` : article(v);
+  return `<div class="mx-auto grid max-w-[1240px] grid-cols-[236px_minmax(0,1fr)] gap-7 px-6 py-6">
+    <aside class="sticky top-[120px] self-start pt-[52px]">${notesLnb(v, k === 'loading')}</aside>
+    <main class="min-w-0 max-w-[820px]">${title}${main}</main>
+  </div>`;
+}
+
+/* =====================================================================
+   검토용 전환
+   ===================================================================== */
+const SCREENS = {
+  puzzle: {
+    name: '① 퍼즐', nav: '퍼즐',
+    variants: { A: 'A 보드 중심', C: 'C 테마 메뉴 · 실전 비교' },
+    states: { solving: '풀이 중', wrong: '틀린 수', solved: '정답', failed: '실패', analysis: '분석', empty: '퍼즐 없음', allsolved: '모두 풂', loading: '로딩', error: '에러' },
+    desc: {
+      A: 'A 보드 중심 — 지금 퍼즐 화면 구성 그대로(보드 + 오른쪽 패널)에 새 톤만 입힘. 풀 때는 상대·시간·날짜를 일부러 숨기는 지금 규칙을 지킴. 정답·실패는 세이지·벽돌 표시, 상대의 실수는 ?? 기호, 퍼즐에서 둔 수는 호두나무색.',
+      C: 'C 테마 메뉴 · 실전 비교 — 왼쪽에 남은 퍼즐이 많은 테마부터, 다 푼 테마는 「완료한 테마」로 접음. 풀 때는 기보와 버튼만(내 색·안내 문구 없음, 힌트는 출발 칸 테두리 — 「풀이 중」에서 힌트를 눌러 보세요). 틀리면 「실패」만. 끝나면 「내 실전과 비교」에서 실전 수와 정답을 눌러 보드를 바꿔 봄. 설명은 테마 설명을 씀. 새 API 없이 지금 퍼즐 응답(playedSan·foundInGame·game)과 GET /api/puzzles/themes로 만듦.',
+    },
+  },
+  import: {
+    name: '② 가져오기', nav: '가져오기',
+    states: { idle: '기본', period: '기간 지정', running: '가져오는 중', done: '완료(쿨다운)', none: '새 게임 없음', error: '오류', pgn: 'PGN' },
+    desc: { _: '왼쪽 = 가져오기 설정, 오른쪽 = 받은 게임(메인 화면 목록과 같은 모양 · 판 아래 결과 띠). 「새 게임 없음」은 오류가 아니라 안내로, 오류 문구는 「Import 중 … 사용자명」 대신 「가져오는 중 … 닉네임」으로 바꿔 봄. 완료 후 「내 게임에서 보기」 버튼과 오른쪽 빈 안내문은 새로 넣은 것.' },
+  },
+  notes: {
+    name: '③ 패치 노트', nav: '패치 노트',
+    states: { latest: '최신 글(1.4.1)', long: '긴 글(1.2.0)', loading: '로딩', error: '에러', empty: '빈 상태' },
+    desc: { _: '왼쪽 버전 목록은 메인 화면 왼쪽 메뉴와 같은 모양(v1.4 묶음 · 선택은 보드 칸 색). 본문은 실제 패치 노트 글을 그대로 옮김. 개발자 코멘트는 왼쪽 굵은 선 대신 옅은 보드 칸 색 상자, 확인 사항은 테두리 상자, ⇒는 나무색.' },
+  },
+};
+let cur = { screen: 'puzzle', variant: 'A', state: 'solving', theme: 'all', includeSolved: false, game: false, hint: false, menu: false, platform: 'LICHESS', count: 50 };
+
+const tab = (on) => `rounded-md px-2.5 py-1 text-xs font-medium transition ${on ? 'bg-indigo-600 text-white' : 'text-indigo-700 hover:bg-indigo-100 dark:text-indigo-200 dark:hover:bg-indigo-900'}`;
+function render() {
+  if (cur.screen !== 'puzzle' || cur.variant !== 'C') cur.hint = cur.game = cur.menu = false;
+  const S = SCREENS[cur.screen];
+  if (!S.states[cur.state]) cur.state = Object.keys(S.states)[0];
+  document.getElementById('screenTabs').innerHTML = Object.entries(SCREENS).map(([k, s]) => `<button type="button" data-screen="${k}" class="${tab(k === cur.screen)}">${s.name}</button>`).join('');
+  document.getElementById('variantTabs').innerHTML = S.variants ? Object.entries(S.variants).map(([k, l]) => `<button type="button" data-variant="${k}" class="${tab(k === cur.variant)}">${l}</button>`).join('') : '';
+  document.getElementById('stateTabs').innerHTML = Object.entries(S.states).map(([k, l]) => `<button type="button" data-state="${k}" class="${tab(k === cur.state)}">${l}</button>`).join('');
+  document.getElementById('desc').textContent = S.variants ? S.desc[cur.variant] : S.desc._;
+  const body = cur.screen === 'puzzle' ? puzzleBody(cur.state, cur.variant) : cur.screen === 'import' ? importBody(cur.state) : notesBody(cur.state);
+  document.getElementById('stage').innerHTML = page(S.nav, body, cur.screen !== 'notes');
+  history.replaceState(null, '', `#${cur.screen}${S.variants ? `-${cur.variant}` : ''}-${cur.state}`);
+}
+function fromHash() {
+  const [screen, ...rest] = location.hash.slice(1).split('-');
+  if (!SCREENS[screen]) return;
+  cur.screen = screen;
+  const S = SCREENS[screen];
+  if (S.variants && S.variants[rest[0]]) cur.variant = rest.shift();
+  if (S.states[rest[0]]) cur.state = rest[0];
+}
+
+document.addEventListener('click', (e) => {
+  const t = (s) => e.target.closest(s);
+  if (t('a[href="#"]')) e.preventDefault();
+  let el;
+  if ((el = t('[data-screen]'))) { cur.screen = el.dataset.screen; cur.state = Object.keys(SCREENS[cur.screen].states)[0]; }
+  else if ((el = t('[data-variant]'))) cur.variant = el.dataset.variant;
+  else if ((el = t('[data-state]'))) cur.state = el.dataset.state;
+  else if (t('[data-menu]')) cur.menu = !cur.menu;
+  else if ((el = t('[data-compare]'))) cur.game = el.dataset.compare === 'true';
+  else if (t('[data-go="hint"]')) cur.hint = true;
+  else if ((el = t('[data-go]'))) cur.state = el.dataset.go;
+  else if ((el = t('[data-pt]'))) { cur.theme = el.dataset.pt; if (!['solving', 'wrong'].includes(cur.state)) cur.state = 'solving'; }
+  else if (t('[data-inc]')) cur.includeSolved = !cur.includeSolved;
+  else if ((el = t('[data-plat]'))) cur.platform = el.dataset.plat;
+  else if ((el = t('[data-count]'))) cur.count = Number(el.dataset.count);
+  else if (t('[data-period]')) cur.state = cur.state === 'period' ? 'idle' : 'period';
+  else if ((el = t('[data-itab]'))) cur.state = el.dataset.itab === 'pgn' ? 'pgn' : 'idle';
+  else if ((el = t('[data-ver]'))) {
+    const v = el.dataset.ver;
+    if (v === '1.4.1') cur.state = 'latest';
+    else if (v === '1.2.0') cur.state = 'long';
+    else return;
+    window.scrollTo({ top: 0 });
+  } else return;
+  if (!t('[data-compare], [data-menu], [data-inc], [data-go="hint"]')) {
+    cur.hint = cur.game = cur.menu = false;
+  }
+  e.preventDefault();
+  render();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('input, textarea')) return;
+  const keys = Object.keys(SCREENS);
+  if (/^[1-3]$/.test(e.key)) { cur.screen = keys[Number(e.key) - 1]; cur.state = Object.keys(SCREENS[cur.screen].states)[0]; render(); }
+});
+document.getElementById('darkToggle').addEventListener('click', () => document.documentElement.classList.toggle('dark'));
+window.addEventListener('hashchange', () => { fromHash(); render(); });
+fromHash();
+render();
+</script>
+</body>
+</html>

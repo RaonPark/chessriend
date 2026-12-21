@@ -23,11 +23,15 @@ paths:
 | Chess piece icon | `<ChessKing>` from `@/shared/components/ChessKing` |
 | 우클릭 메뉴 (게임 목록·LNB 등) | `<ContextMenu>` from `@/shared/components/ContextMenu` (항목: 액션 / `separator` / `heading`) |
 | 삭제 아이콘 버튼 | `<TrashIcon>` from `@/shared/components/TrashIcon` |
+| 선 아이콘 (화살표·폴더·체크 등) | `<Icon name="…">` from `@/shared/components/Icon` (Lucide path — 새 아이콘은 `ICON_PATHS`에 더한다) |
+| 켜고 끄기 | `<Switch>` from `@/shared/components/Switch` |
+| 버튼 클래스 직접 쓰기 | `BTN_PRIMARY`·`BTN_SECONDARY`·`ICON_BTN`·`ICON_BTN_DANGER` from `@/shared/styles/buttonStyles` |
+| 왼쪽 메뉴 항목 색 | `NAV_ITEM_ACTIVE`·`NAV_ITEM_IDLE`·`NAV_ITEM_MUTED` from `@/shared/styles/navStyles` |
 
 ## Design Tokens & UI Patterns
 
 See `frontend/DESIGN_SYSTEM.md` for full specification:
-- Color tokens (amber brand, button, win/loss colors)
+- Color tokens (`brand` 호두나무·`board-*` 보드 칸·`win`/`loss`/`draw`·다크 면 — `src/index.css` `@theme`)
 - Component styles (card, input, form, collapsible)
 - Typography scale
 - Selection UI patterns (toggle group, pill buttons, card selection)
@@ -36,10 +40,13 @@ See `frontend/DESIGN_SYSTEM.md` for full specification:
 
 | Role | Color |
 |------|-------|
-| Primary (chess theme) | amber |
+| 면·글자 | stone (다크 면은 `page-dark`·`header-dark`·`surface-dark`) |
+| Primary (주 버튼·링크) | `brand` 호두나무 |
+| 선택된 메뉴·칩 | `board-light` 배경 + `board-ink` 글자 |
+| 승 / 패 / 무 (퍼즐 정답 / 실패) | `win` 세이지 / `loss` 벽돌 / `draw` 회갈색 |
 | Analysis (variations) | indigo |
 | Saved (saved variations) | emerald |
-| Error / Danger | red |
+| Error / Danger | `loss` (아이콘 삭제 버튼은 red) |
 | Classification: Brilliant | cyan |
 | Classification: Only move (!) | sky |
 | Classification: Blunder | red |

@@ -23,7 +23,8 @@
 | `Annotation.kt` | `GameAnnotation`(수 코멘트 맵 + 변형선 + 포지션별 화살표 `moveArrows` + 사용자 `!?` 표시 `interestingMoves`), `Variation`(변형선별 `interestingMoves`, 수 범위 검증), `BoardArrow`(칸·hex 색 검증), 분석 값객체(`GameAnalysisData`, `MoveEvaluationData`, `EvalScore`) |
 | `GameNote.kt` | 게임 애칭(≤50자)·메모(≤2000자). `of()`로 trim·빈 값 → null |
 | `Folder.kt` | 사용자 폴더(이름 trim, 1~30자, `named()`) + `FolderSummary`(폴더 + 게임 수) |
-| `GameSearchCriteria.kt` | 게임 목록 검색 조건(플랫폼·시간·결과 `OwnerOutcome`·상대 레이팅 `RatingBand`·오프닝 `OpeningFilter`·폴더) |
+| `GameSearchCriteria.kt` | 게임 목록 검색 조건(플랫폼·시간 분류 여러 개 `timeCategories`·결과 `OwnerOutcome`·상대 레이팅 `RatingBand`·오프닝 `OpeningFilter`·폴더·분석한 게임만 `analyzedOnly`) |
+| `OpeningSummary.kt` | 오프닝 머리판: `OpeningLine`(수순 SAN + 끝 장면 FEN), `OutcomeCounts`(소유자 관점 승·무·패), 분석한 게임 수, 내 쪽 cp loss 평균(`of()`가 평균을 낸다, 없으면 null) |
 | `ParsedPgn.kt` | PGN 파싱 중간 결과(태그·Event·수·코멘트·변형선·SetUp 여부). `ChessRules.parsePgn`의 반환 타입 |
 | `analysis/GameAnalyzer.kt` | **object(순수 함수)**. 포지션 평가 배열 + 수 목록 → 수별 분류 계산. 프론트 `computeClassifications`와 1:1 |
 | `analysis/MoveClassifier.kt` | **object(순수 함수)**. 기대 승률(Win%) 손실 기반 Blunder/Mistake/Inaccuracy 분류 + Brilliant(희생) 판정. lichess 승률 계수·Brilliant 임계값(승률 손실 < 2.0%p, 수 직후 둔 쪽 승률 ≥ 25%, 희생 = 순손실 ≥ 2, 또는 더 싼 기물에게 잡히며 순손실 ≥ 1 — `isSacrifice`). `evalAfterMoveToCp`: 수 직후 `mate 0`(부호 없음)은 방금 둔 쪽이 메이트시킨 것으로 해석 |
