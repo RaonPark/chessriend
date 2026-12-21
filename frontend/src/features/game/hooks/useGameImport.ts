@@ -7,19 +7,19 @@ import type { GameResponse, ImportParams } from '../types/game'
 interface ImportState {
   isImporting: boolean
   importedGames: GameResponse[]
+  /** 정상으로 끝났지만 새 게임이 없었다 — 오류가 아니라 안내로 보여 준다 */
+  noNewGames: boolean
   error: string | null
 }
+
+const INITIAL_STATE: ImportState = { isImporting: false, importedGames: [], noNewGames: false, error: null }
 
 export function useGameImport() {
   const queryClient = useQueryClient()
   const eventSourceRef = useRef<EventSource | null>(null)
   // close() 직후에도 큐에 남은 SSE 이벤트가 디스패치될 수 있음. 세대(generation)로 무효화한다.
   const generationRef = useRef(0)
-  const [state, setState] = useState<ImportState>({
-    isImporting: false,
-    importedGames: [],
-    error: null,
-  })
+  const [state, setState] = useState<ImportState>(INITIAL_STATE)
 
   const startImport = useCallback((params: ImportParams) => {
     // 이전 연결 정리 + 세대 갱신 → 이전 세션의 잔여 이벤트 무효화
@@ -27,7 +27,7 @@ export function useGameImport() {
     eventSourceRef.current = null
     const myGen = ++generationRef.current
 
-    setState({ isImporting: true, importedGames: [], error: null })
+    setState({ ...INITIAL_STATE, isImporting: true })
     let receivedCount = 0
 
     const es = createImportEventSource(params)
@@ -54,9 +54,7 @@ export function useGameImport() {
       setState((prev) => ({
         ...prev,
         isImporting: false,
-        error: receivedCount === 0
-          ? '새로 가져올 게임이 없습니다. 이미 모두 가져온 상태입니다.'
-          : null,
+        noNewGames: receivedCount === 0,
       }))
       queryClient.invalidateQueries({ queryKey: gameKeys.lists() })
       // 성공하면 서버가 쿨다운을 건다 → 상태(남은 초·마지막 게임 시각)를 다시 받는다
@@ -73,7 +71,7 @@ export function useGameImport() {
         setState((prev) => ({
           ...prev,
           isImporting: false,
-          error: 'Import 중 오류가 발생했습니다. 사용자명을 확인해주세요.',
+          error: '가져오는 중 오류가 발생했습니다.',
         }))
       }
       queryClient.invalidateQueries({ queryKey: gameKeys.lists() })

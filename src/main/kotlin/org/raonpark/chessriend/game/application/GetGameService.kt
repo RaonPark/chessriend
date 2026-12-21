@@ -8,6 +8,7 @@ import org.raonpark.chessriend.game.domain.Game
 import org.raonpark.chessriend.game.domain.GameSearchCriteria
 import org.raonpark.chessriend.game.domain.OpeningFamilyCount
 import org.raonpark.chessriend.game.port.`in`.GetGameUseCase
+import org.raonpark.chessriend.game.port.out.ChessRules
 import org.raonpark.chessriend.game.port.out.GameRepository
 import org.raonpark.chessriend.shared.domain.PagedResult
 import org.raonpark.chessriend.shared.exception.GameNotFoundException
@@ -18,10 +19,19 @@ private val log = KotlinLogging.logger {}
 @Service
 class GetGameService(
     private val gameRepository: GameRepository,
+    private val chessRules: ChessRules,
 ) : GetGameUseCase {
 
     override suspend fun getGame(id: Long): Game =
         gameRepository.findById(id) ?: throw GameNotFoundException(id)
+
+    /**
+     * PGN으로 만든 게임은 수마다 FEN이 저장돼 있어 그대로 쓴다.
+     * lichess·chess.com에서 가져온 게임은 FEN이 비어 있어 수순을 다시 둬서 구한다(한 페이지 20판이면 가볍다).
+     */
+    override fun finalFenOf(game: Game): String =
+        game.lastPosition?.takeIf { it.isNotBlank() }
+            ?: chessRules.reconstructFens(game.moves.map { it.san }).last()
 
     override suspend fun deleteGame(id: Long) {
         gameRepository.findById(id) ?: throw GameNotFoundException(id)

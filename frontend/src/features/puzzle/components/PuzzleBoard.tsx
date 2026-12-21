@@ -29,10 +29,10 @@ interface PuzzleBoardProps {
   onMove: (from: string, to: string, promotion?: string) => void
 }
 
-// 마지막 수: amber, 틀린 수: red, 힌트: emerald (amber 체스 테마 위에서 구분되도록)
+// 마지막 수: 노랑, 틀린 수: 벽돌(loss), 힌트: 출발 칸 세이지(win) 테두리 — 보드 갈색 칸 위에서 구분되도록
 const LAST_MOVE_STYLE: CSSProperties = { backgroundColor: 'rgba(245, 158, 11, 0.35)' }
-const WRONG_MOVE_STYLE: CSSProperties = { backgroundColor: 'rgba(239, 68, 68, 0.5)' }
-const HINT_STYLE: CSSProperties = { boxShadow: 'inset 0 0 0 4px rgba(16, 185, 129, 0.85)' }
+const WRONG_MOVE_STYLE: CSSProperties = { backgroundColor: 'rgba(174, 81, 66, 0.55)' }
+const HINT_STYLE: CSSProperties = { boxShadow: 'inset 0 0 0 4px rgba(72, 114, 97, 0.95)' }
 const NO_ARROWS: BoardArrow[] = []
 
 /**
@@ -133,8 +133,8 @@ function MarkerBadge({ type }: { type: SquareMarker['type'] }) {
   return (
     <span
       aria-hidden="true"
-      className={`pointer-events-none absolute right-[4%] top-[4%] z-10 flex h-[34%] w-[34%] items-center justify-center rounded-full text-white shadow-md ${
-        type === 'good' ? 'bg-emerald-500' : 'bg-red-500'
+      className={`pointer-events-none absolute right-[4%] top-[4%] z-10 flex h-[34%] w-[34%] items-center justify-center rounded-full border-[1.5px] border-white text-white shadow-md ${
+        type === 'good' ? 'bg-win' : 'bg-loss'
       }`}
     >
       {type === 'good' ? <CheckIcon className="h-[70%] w-[70%]" strokeWidth={3.5} /> : <CrossIcon className="h-[70%] w-[70%]" strokeWidth={3.5} />}

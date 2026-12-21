@@ -1,4 +1,4 @@
-import type { GameFilter, GameSource } from '../types/game'
+import type { GameFilter, GameSource, OpeningQuery } from '../types/game'
 
 export const gameKeys = {
   all: ['games'] as const,
@@ -7,6 +7,7 @@ export const gameKeys = {
   details: () => [...gameKeys.all, 'detail'] as const,
   detail: (id: string) => [...gameKeys.details(), id] as const,
   openings: () => [...gameKeys.all, 'openings'] as const,
+  openingSummary: (opening: OpeningQuery) => [...gameKeys.openings(), 'summary', opening] as const,
   importStatuses: () => [...gameKeys.all, 'importStatus'] as const,
   // 닉네임은 대소문자를 구분하지 않는다 (서버의 쿨다운·마지막 게임 조회와 같은 기준)
   importStatus: (source: GameSource, username: string) =>

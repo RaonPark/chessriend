@@ -65,4 +65,6 @@ paths:
 - **엔진 일괄 분석 API**: `GET /api/games/{gameId}/analysis/run` — 이것도 SSE. 결과 저장은 `POST /api/games/{gameId}/analysis`.
 - **화면 경로**: `/games`(목록) · `/games/:id`(복기, `?move=N`이면 그 수에서 열림, `&line=uci,uci`가 붙으면 그 장면에 저장 전 변형선 + 「변형선 저장」 버튼 — 퍼즐 → 경기 보러 가기) · `/puzzles`(전술 퍼즐) · `/import` · `/patch-notes`(패치 노트 — 주소에 버전이 없고 화면 안에서 고른다)
 - **패치 노트 API**: `GET /api/patch-notes`(목록, 본문 없음) · `GET /api/patch-notes/{version}`(본문 `content` 포함, 없는 버전 404, `1.2`처럼 틀린 모양 400). 상단 메뉴 **N** 표시는 localStorage `chessriend-patch-notes`의 `lastSeenVersion`보다 새 글이 있을 때만 — 처음 온 브라우저에서는 안 보이는 게 정상
+- **보드에서 수 두기**(퍼즐·복기): react-chessboard는 `locator.dragTo`가 먹지 않는다. 출발 칸 → 도착 칸을 차례로 클릭한다(`[data-square="g5"]` → `[data-square="f7"]`)
+- **퍼즐이 없는 개발 DB**: 퍼즐은 분석 저장 뒤 네이티브 Stockfish로 만들어진다(Windows는 `CHESS_ENGINE_PATH` 필요). 화면만 볼 때는 DB에 행을 넣지 말고 `browser_run_code_unsafe`의 `page.route('**/api/puzzles/**', …)`로 `/random`·`/themes` 응답을 흉내 내고 `/attempts`는 204로 막는다
 - **퍼즐 풀이 기록**은 방문자별이다: 요청 헤더 `X-Visitor-Id`(브라우저 localStorage `chessriend-visitor-id`의 UUID). 새 브라우저 컨텍스트에서는 "푼 퍼즐"이 비어 있는 게 정상.

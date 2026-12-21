@@ -16,7 +16,7 @@ interface PuzzleMoveListProps {
 
 /**
  * 퍼즐 기보 — 게임 첫 수부터 상대의 실수까지 + 퍼즐에서 둔 수.
- * 2열(백/흑) 기보. 상대의 실수는 기보 기호로, 퍼즐에서 둔 수는 amber 로 구분한다.
+ * 2열(백/흑) 기보. 상대의 실수는 기보 기호로, 퍼즐에서 둔 수는 호두나무색(brand)으로 구분한다.
  * 테두리 없이 퍼즐 패널 안에서 남는 높이를 채우고, 넘치면 스크롤한다.
  */
 export function PuzzleMoveList({ timeline, opponentClassification, currentPly, onSelect, className = '' }: PuzzleMoveListProps) {
@@ -55,12 +55,12 @@ export function PuzzleMoveList({ timeline, opponentClassification, currentPly, o
     <div
       ref={containerRef}
       aria-label="기보"
-      className={`min-h-0 flex-1 overflow-y-auto text-sm ${className}`}
+      className={`min-h-0 flex-1 overflow-y-auto text-sm [scrollbar-width:thin] ${className}`}
     >
-      <ol className="divide-y divide-amber-50 dark:divide-gray-700/60">
+      <ol className="divide-y divide-stone-100 dark:divide-stone-800">
         {rows.map(({ number, white, black }) => (
           <li key={number} className="grid grid-cols-[2.5rem_1fr_1fr] items-center">
-            <span className="px-2 py-1 text-right text-xs tabular-nums text-amber-600/70 dark:text-gray-500">{number}.</span>
+            <span className="px-2 py-1 text-right text-xs tabular-nums text-stone-400 dark:text-stone-500">{number}.</span>
             <MoveCell ply={white} symbol={symbol} currentPly={currentPly} onSelect={onSelect} />
             <MoveCell ply={black} symbol={symbol} currentPly={currentPly} onSelect={onSelect} />
           </li>
@@ -78,21 +78,21 @@ interface MoveCellProps {
 }
 
 function MoveCell({ ply, symbol, currentPly, onSelect }: MoveCellProps) {
-  if (!ply) return <span className="px-2 py-1 text-gray-300 dark:text-gray-600">…</span>
+  if (!ply) return <span className="px-2 py-1 text-stone-300 dark:text-stone-600">…</span>
 
   const isCurrent = ply.ply === currentPly
   const canSelect = onSelect != null && ply.fen != null
   const tone =
     ply.kind === 'puzzle'
-      ? 'font-semibold text-amber-800 dark:text-amber-300'
+      ? 'font-bold text-brand dark:text-brand-dark'
       : ply.kind === 'mistake'
-        ? 'font-semibold text-gray-900 dark:text-gray-100'
-        : 'text-gray-700 dark:text-gray-300'
+        ? 'font-bold text-stone-900 dark:text-stone-50'
+        : 'text-stone-600 dark:text-stone-300'
   const className = `flex w-full items-center gap-0.5 px-2 py-1 text-left ${tone} ${
-    isCurrent ? 'bg-amber-100 dark:bg-amber-900/40' : ''
+    isCurrent ? 'bg-board-light/60 dark:bg-board-dark/25' : ''
   } ${
     canSelect
-      ? 'cursor-pointer outline-none transition hover:bg-amber-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400 dark:hover:bg-gray-700'
+      ? 'cursor-pointer outline-none transition hover:bg-stone-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-board-dark dark:hover:bg-white/[0.06]'
       : ''
   }`
 

@@ -5,7 +5,7 @@ export function PatchNoteNewBadge() {
   const unread = useUnreadPatchNote()
   if (!unread) return null
   return (
-    <span className="rounded-full bg-amber-300 px-1.5 text-[10px] font-bold leading-4 text-amber-950">
+    <span className="rounded-full bg-brand px-1.5 text-[10px] font-bold leading-4 text-white dark:bg-brand-dark dark:text-page-dark">
       <span aria-hidden>N</span>
       <span className="sr-only">새 패치 노트</span>
     </span>

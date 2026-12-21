@@ -37,85 +37,90 @@ describe('GameListItem', () => {
     expect(screen.getByText(/오프닝 정보 없음/)).toBeInTheDocument()
   })
 
-  it('승리 시 승리 배지를 표시한다', () => {
-    const game = createGameResponse({
-      ownerUsername: 'alice',
-      white: { name: 'Alice', rating: 1500 },
-      result: '1-0',
-    })
-    renderWithProviders(<GameListItem game={game} />)
+  it('결과는 보드 밑 띠로 보여준다 (소유자 관점 승리·패배·무승부)', () => {
+    const owned = { ownerUsername: 'alice', white: { name: 'Alice', rating: 1500 } }
+    const { unmount } = renderWithProviders(<GameListItem game={createGameResponse({ ...owned, result: '1-0' })} />)
+    expect(screen.getByRole('img', { name: '승리' })).toBeInTheDocument()
+    unmount()
 
-    expect(screen.getByText('승리')).toBeInTheDocument()
+    renderWithProviders(<GameListItem game={createGameResponse({ ...owned, result: '0-1' })} />)
+    expect(screen.getByRole('img', { name: '패배' })).toBeInTheDocument()
   })
 
-  it('패배 시 패배 배지를 표시한다', () => {
-    const game = createGameResponse({
-      ownerUsername: 'alice',
-      white: { name: 'Alice', rating: 1500 },
-      result: '0-1',
-    })
-    renderWithProviders(<GameListItem game={game} />)
-
-    expect(screen.getByText('패배')).toBeInTheDocument()
+  it('무승부 띠', () => {
+    renderWithProviders(<GameListItem game={createGameResponse({ result: '1/2-1/2' })} />)
+    expect(screen.getByRole('img', { name: '무승부' })).toBeInTheDocument()
   })
 
-  it('무승부 시 무승부 배지를 표시한다', () => {
-    const game = createGameResponse({
-      result: '1/2-1/2',
-    })
-    renderWithProviders(<GameListItem game={game} />)
-
-    expect(screen.getByText('무승부')).toBeInTheDocument()
+  it('소유자가 없는 게임은 승패 대신 "백 승"처럼 읽힌다', () => {
+    renderWithProviders(<GameListItem game={createGameResponse({ ownerUsername: '', result: '1-0' })} />)
+    expect(screen.getByRole('img', { name: '백 승' })).toBeInTheDocument()
   })
 
-  it('총 수를 표시한다', () => {
-    const game = createGameResponse({ totalMoves: 42 })
-    renderWithProviders(<GameListItem game={game} />)
+  it('시간 분류는 그림과 시간으로, 울트라불릿은 불릿 그림에 울트라불릿 이름', () => {
+    const { unmount } = renderWithProviders(<GameListItem game={createGameResponse({ timeControl: { time: '10+0', category: 'RAPID' } })} />)
+    expect(screen.getByRole('img', { name: '래피드' })).toBeInTheDocument()
+    expect(screen.getByText('10+0')).toBeInTheDocument()
+    unmount()
 
-    expect(screen.getByText(/42수/)).toBeInTheDocument()
+    renderWithProviders(<GameListItem game={createGameResponse({ timeControl: { time: '1/4+0', category: 'ULTRABULLET' } })} />)
+    expect(screen.getByRole('img', { name: '울트라불릿' })).toBeInTheDocument()
   })
 
-  it('체크박스 클릭 시 onToggleSelect를 호출한다', async () => {
+  it('앞 행과 같은 날이면 날짜 칸을 비운다', () => {
+    const game = createGameResponse({ playedAt: '2025-04-10T12:00:00Z' })
+    const { unmount } = renderWithProviders(<GameListItem game={game} />)
+    expect(screen.getByTitle(/월 \d+일/)).toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(<GameListItem game={game} hideDate />)
+    expect(screen.queryByTitle(/월 \d+일/)).not.toBeInTheDocument()
+  })
+
+  it('선택 모드에서는 행이 체크박스가 되고, 누르면 onToggleSelect를 호출한다', async () => {
     const user = userEvent.setup()
     const onToggle = vi.fn()
-    const game = createGameResponse()
-    renderWithProviders(<GameListItem game={game} selected={false} onToggleSelect={onToggle} />)
+    renderWithProviders(<GameListItem game={createGameResponse()} selecting selected={false} onToggleSelect={onToggle} />)
 
-    const checkbox = screen.getByRole('checkbox')
-    await user.click(checkbox)
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox'))
 
     expect(onToggle).toHaveBeenCalledOnce()
   })
 
-  it('onToggleSelect가 없으면 체크박스를 표시하지 않는다', () => {
-    const game = createGameResponse()
-    renderWithProviders(<GameListItem game={game} />)
+  it('선택 모드가 아니면 체크박스 없이 복기 화면 링크다', () => {
+    renderWithProviders(<GameListItem game={createGameResponse({ id: '42' })} />)
 
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/games/42')
   })
 
   describe('분석 요약', () => {
     const side = (acpl: number | null, blunder = 0, mistake = 0) => ({ brilliant: 0, blunder, mistake, inaccuracy: 0, acpl })
 
-    it('분석 안 된 게임은 분석 표시가 없다', () => {
+    it('분석 안 된 게임은 cp loss·블런더/실수 칸이 "—"(분석 전)', () => {
       renderWithProviders(<GameListItem game={createGameResponse()} />)
-      expect(screen.queryByText('분석됨')).not.toBeInTheDocument()
+      expect(screen.getAllByTitle('분석 전')).toHaveLength(2)
     })
 
-    it('분석된 게임은 "분석됨"과 내(소유자) cp loss·실수 횟수를 표시한다', () => {
+    it('분석된 게임은 내(소유자) 쪽 cp loss와 블런더·실수 개수를 보여준다', () => {
       const game = createGameResponse({
         ownerUsername: 'bob',
         white: { name: 'alice', rating: 1500 },
         black: { name: 'bob', rating: 1400 },
         analysisSummary: { depth: 18, white: side(16, 0, 1), black: side(60, 2, 1) },
       })
-      renderWithProviders(<GameListItem game={game} />)
+      const { container } = renderWithProviders(<GameListItem game={game} />)
 
-      expect(screen.getByText('분석됨')).toBeInTheDocument()
-      const stats = screen.getByTestId('analysis-stats')
-      expect(stats).toHaveTextContent('cp loss 60')
-      expect(stats).toHaveTextContent('Blunder 2')
-      expect(stats).toHaveTextContent('Mistake 1')
+      expect(screen.getByTitle('cp loss 60 — 짧을수록 좋습니다')).toHaveTextContent('60')
+      expect(container).toHaveTextContent('블런더2')
+      expect(container).toHaveTextContent('실수1')
+    })
+
+    it('개수가 0이어도 흐리게 하지 않고 숫자로 보여준다', () => {
+      const game = createGameResponse({ analysisSummary: { depth: 18, white: side(12), black: side(30) } })
+      const { container } = renderWithProviders(<GameListItem game={game} />)
+      expect(container).toHaveTextContent('블런더0')
     })
 
     it('소유자가 없는 게임은 백·흑 cp loss를 함께 표시한다', () => {
@@ -123,9 +128,10 @@ describe('GameListItem', () => {
         ownerUsername: '',
         analysisSummary: { depth: 18, white: side(16), black: side(null) },
       })
-      renderWithProviders(<GameListItem game={game} />)
+      const { container } = renderWithProviders(<GameListItem game={game} />)
 
-      expect(screen.getByTestId('analysis-stats')).toHaveTextContent('cp loss 16 / -')
+      expect(container).toHaveTextContent('백 16')
+      expect(container).toHaveTextContent('흑 —')
     })
   })
 
@@ -135,9 +141,13 @@ describe('GameListItem', () => {
       { id: 'f2', name: '토너먼트', gameCount: 0 },
     ]
 
-    it('들어 있는 폴더를 태그로 보여준다', () => {
-      renderWithProviders(<GameListItem game={createGameResponse({ folders: [{ id: 'f1', name: '시실리안 연구' }] })} />)
-      expect(screen.getByText('시실리안 연구')).toBeInTheDocument()
+    it('들어 있는 폴더는 폴더 그림으로 (이름은 마우스를 올리면), 2개 이상이면 개수', () => {
+      const { unmount } = renderWithProviders(<GameListItem game={createGameResponse({ folders: [{ id: 'f1', name: '시실리안 연구' }] })} />)
+      expect(screen.getByLabelText('폴더 시실리안 연구')).toHaveAttribute('title', '시실리안 연구')
+      unmount()
+
+      renderWithProviders(<GameListItem game={createGameResponse({ folders: [{ id: 'f1', name: '시실리안 연구' }, { id: 'f2', name: '토너먼트' }] })} />)
+      expect(screen.getByLabelText('폴더 시실리안 연구, 토너먼트')).toHaveTextContent('2')
     })
 
     it('우클릭하면 폴더 목록(들어 있는 폴더는 체크)이 뜨고, 체크 안 된 폴더를 누르면 넣는다', async () => {
@@ -173,10 +183,11 @@ describe('GameListItem', () => {
   })
 
   describe('애칭·메모', () => {
-    it('애칭이 있으면 굵게 보여주고, 메모가 있으면 메모 표시(미리보기)를 붙인다', () => {
+    it('애칭이 있으면 첫 줄에 보여주고, 메모는 내용 없이 있다는 표시만 한다', () => {
       renderWithProviders(<GameListItem game={createGameResponse({ nickname: '에버그린', memo: '퀸 희생으로 메이트' })} />)
       expect(screen.getByText('에버그린')).toBeInTheDocument()
-      expect(screen.getByTitle('퀸 희생으로 메이트')).toHaveTextContent('메모')
+      expect(screen.getByLabelText('메모 있음')).toBeInTheDocument()
+      expect(screen.queryByText(/퀸 희생으로 메이트/)).not.toBeInTheDocument()
     })
   })
 

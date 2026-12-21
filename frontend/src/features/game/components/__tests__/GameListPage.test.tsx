@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { renderWithProviders } from '@/test/test-utils'
@@ -60,7 +60,7 @@ describe('GameListPage', () => {
     })
   })
 
-  it('전체 선택 체크박스로 모든 게임을 선택한다', async () => {
+  it('"선택"을 누르면 선택 줄로 바뀌고, 이 페이지 전체 선택으로 모든 게임을 고른다', async () => {
     const user = userEvent.setup()
     server.use(
       http.get('/api/games', () => HttpResponse.json(createPagedResponse(games, { totalElements: 3 }))),
@@ -72,28 +72,31 @@ describe('GameListPage', () => {
       expect(container.textContent).toContain('opponent1')
     })
 
-    // "전체 선택" 체크박스 클릭
-    const checkboxes = screen.getAllByRole('checkbox')
-    const selectAllCheckbox = checkboxes[0]
-    await user.click(selectAllCheckbox)
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '선택' }))
+    await user.click(screen.getByRole('checkbox', { name: '이 페이지 전체 선택' }))
 
     expect(screen.getByText('3개 선택')).toBeInTheDocument()
+    // 선택 해제하면 필터 줄로 돌아온다
+    await user.click(screen.getByRole('button', { name: '선택 해제' }))
+    expect(screen.getByRole('radiogroup', { name: '결과' })).toBeInTheDocument()
   })
 
   it('페이지네이션 정보를 표시한다', async () => {
     server.use(
       http.get('/api/games', () =>
-        HttpResponse.json(createPagedResponse(games, { totalElements: 50, page: 0, size: 20, hasNext: true })),
+        HttpResponse.json(createPagedResponse(games, { totalElements: 50, totalPages: 3, page: 0, size: 20, hasNext: true })),
       ),
     )
 
     renderWithProviders(<GameListPage />)
 
     await waitFor(() => {
-      expect(screen.getByText(/전체 50개/)).toBeInTheDocument()
+      expect(screen.getByText('50개 중 1–20')).toBeInTheDocument()
     })
-    expect(screen.getByText('이전')).toBeDisabled()
-    expect(screen.getByText('다음')).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: '이전' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '다음' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: '1' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('게임 가져오기 링크를 표시한다', () => {
@@ -105,25 +108,35 @@ describe('GameListPage', () => {
     expect(screen.getByText('게임 가져오기')).toBeInTheDocument()
   })
 
-  it('플랫폼 필터 버튼을 표시한다', () => {
-    server.use(
-      http.get('/api/games', () => HttpResponse.json(createPagedResponse([]))),
-    )
-
+  it('가져온 게임이 하나도 없으면 필터 줄 없이 가져오기를 안내한다', async () => {
+    server.use(http.get('/api/games', () => HttpResponse.json(createPagedResponse([]))))
     renderWithProviders(<GameListPage />)
-    expect(screen.getByText('Lichess')).toBeInTheDocument()
-    expect(screen.getByText('Chess.com')).toBeInTheDocument()
+
+    expect(await screen.findByText('lichess나 chess.com 닉네임으로 내 게임을 가져올 수 있습니다.')).toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: '결과' })).not.toBeInTheDocument()
   })
 
-  it('시간 필터 버튼을 표시한다', () => {
-    server.use(
-      http.get('/api/games', () => HttpResponse.json(createPagedResponse([]))),
-    )
-
+  it('모든 게임 맨 위에 가장 최근 게임을 크게 보여준다 (첫 쪽, 필터 없을 때)', async () => {
+    server.use(http.get('/api/games', () => HttpResponse.json(createPagedResponse(games, { totalElements: 3 }))))
     renderWithProviders(<GameListPage />)
-    expect(screen.getByText('블리츠')).toBeInTheDocument()
-    expect(screen.getByText('래피드')).toBeInTheDocument()
-    expect(screen.getByText('불릿')).toBeInTheDocument()
+
+    const spotlight = await screen.findByRole('region', { name: '가장 최근 게임' })
+    expect(spotlight).toHaveTextContent('testuser vs opponent1')
+    expect(within(spotlight).getByRole('link', { name: '게임 복기' })).toHaveAttribute('href', '/games/1')
+
+    await userEvent.click(screen.getByRole('radio', { name: '승리' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: '가장 최근 게임' })).not.toBeInTheDocument())
+  })
+
+  it('플랫폼·상대 레이팅은 슬라이더 버튼을 눌러야 보인다', async () => {
+    server.use(http.get('/api/games', () => HttpResponse.json(createPagedResponse(games, { totalElements: 3 }))))
+    renderWithProviders(<GameListPage />)
+
+    const more = await screen.findByRole('button', { name: '플랫폼·상대 레이팅' })
+    expect(screen.queryByRole('radio', { name: 'Lichess' })).not.toBeInTheDocument()
+    await userEvent.click(more)
+    expect(screen.getByRole('radio', { name: 'Lichess' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Chess.com' })).toBeInTheDocument()
   })
 
   describe('결과·레이팅 필터', () => {
@@ -148,10 +161,33 @@ describe('GameListPage', () => {
       expect(screen.getByRole('radio', { name: '패배' })).toHaveAttribute('aria-checked', 'true')
     })
 
+    it('시간 버튼은 여러 개 누를 수 있고, 불릿은 울트라불릿까지 함께 조회한다', async () => {
+      const urls = recordRequests()
+      renderWithProviders(<GameListPage />)
+      await userEvent.click(await screen.findByRole('button', { name: '불릿' }))
+      await userEvent.click(screen.getByRole('button', { name: '블리츠' }))
+
+      await waitFor(() => expect(urls.at(-1)?.searchParams.getAll('timeCategory')).toEqual(['BULLET', 'ULTRABULLET', 'BLITZ']))
+      expect(screen.getByRole('button', { name: '불릿' })).toHaveAttribute('aria-pressed', 'true')
+
+      await userEvent.click(screen.getByRole('button', { name: '불릿' }))
+      await waitFor(() => expect(urls.at(-1)?.searchParams.getAll('timeCategory')).toEqual(['BLITZ']))
+    })
+
+    it('"분석한 게임만"을 켜면 analyzed=true로 조회한다', async () => {
+      const urls = recordRequests()
+      renderWithProviders(<GameListPage />)
+      await userEvent.click(await screen.findByRole('switch', { name: '분석한 게임만' }))
+
+      await waitFor(() => expect(urls.at(-1)?.searchParams.get('analyzed')).toBe('true'))
+      expect(screen.getByRole('switch', { name: '분석한 게임만' })).toHaveAttribute('aria-checked', 'true')
+    })
+
     it('상대 레이팅 구간을 고르면 ratingBand로 조회한다', async () => {
       const urls = recordRequests()
       renderWithProviders(<GameListPage />)
-      await userEvent.click(await screen.findByRole('radio', { name: '1500–1799' }))
+      await userEvent.click(await screen.findByRole('button', { name: '플랫폼·상대 레이팅' }))
+      await userEvent.click(screen.getByRole('radio', { name: '1500–1799' }))
 
       await waitFor(() => expect(urls.at(-1)?.searchParams.get('ratingBand')).toBe('FROM_1500_TO_1799'))
       expect(screen.getByRole('radiogroup', { name: '상대 레이팅' })).toBeInTheDocument()
@@ -160,7 +196,8 @@ describe('GameListPage', () => {
     it('"레이팅 없음"을 고를 수 있다', async () => {
       const urls = recordRequests()
       renderWithProviders(<GameListPage />)
-      await userEvent.click(await screen.findByRole('radio', { name: '레이팅 없음' }))
+      await userEvent.click(await screen.findByRole('button', { name: '플랫폼·상대 레이팅' }))
+      await userEvent.click(screen.getByRole('radio', { name: '레이팅 없음' }))
 
       await waitFor(() => expect(urls.at(-1)?.searchParams.get('ratingBand')).toBe('UNRATED'))
     })
@@ -178,12 +215,18 @@ describe('GameListPage', () => {
     })
 
     it('필터 결과가 0개면 "가져온 게임 없음"이 아니라 조건에 맞는 게임이 없다고 안내한다', async () => {
-      recordRequests(createPagedResponse([]))
+      server.use(
+        http.get('/api/games', ({ request }) =>
+          HttpResponse.json(new URL(request.url).searchParams.has('outcome') ? createPagedResponse([]) : createPagedResponse(games, { totalElements: 3 })),
+        ),
+      )
       renderWithProviders(<GameListPage />)
       await userEvent.click(await screen.findByRole('radio', { name: '무승부' }))
 
       expect(await screen.findByText('조건에 맞는 게임이 없습니다.')).toBeInTheDocument()
       expect(screen.queryByText('아직 가져온 게임이 없습니다.')).not.toBeInTheDocument()
+      // 안내 안의 필터 초기화로 바로 풀 수 있다
+      expect(screen.getAllByRole('button', { name: '필터 초기화' })).toHaveLength(2)
     })
   })
 
@@ -212,7 +255,45 @@ describe('GameListPage', () => {
       await userEvent.click(await screen.findByRole('button', { name: /시실리안 연구\s*2/ }))
 
       await waitFor(() => expect(urls.at(-1)?.searchParams.get('folderId')).toBe('f1'))
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('시실리안 연구')
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('내 폴더›시실리안 연구')
+      // 폴더를 고르면 제목 옆에 이름 변경·삭제 버튼, 가장 최근 게임은 없다
+      expect(screen.getByRole('button', { name: '폴더 이름 변경' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '폴더 삭제' })).toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: '가장 최근 게임' })).not.toBeInTheDocument()
+    })
+
+    it('오프닝을 고르면 목록 위에 그 오프닝 전체의 수순·전적·cp loss 평균이 나온다', async () => {
+      const summaryUrls: URL[] = []
+      server.use(
+        http.get('/api/games/openings/summary', ({ request }) => {
+          summaryUrls.push(new URL(request.url))
+          return HttpResponse.json({
+            family: 'Sicilian Defense',
+            variation: 'Open',
+            line: { fen: 'rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4', moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4'] },
+            wins: 2,
+            draws: 0,
+            losses: 1,
+            analyzedCount: 2,
+            avgAcpl: 37,
+          })
+        }),
+      )
+      setup()
+      await userEvent.click(await screen.findByRole('button', { name: 'Sicilian Defense 바리에이션 펼치기' }))
+      await userEvent.click(screen.getByRole('button', { name: /Open\s*3/ }))
+
+      const header = await screen.findByRole('region', { name: '오프닝 전적' })
+      expect(header).toHaveTextContent('1. e4 c5 2. Nf3 d6 3. d4 cxd4')
+      expect(within(header).getByRole('img', { name: '승리 2, 무승부 0, 패배 1' })).toBeInTheDocument()
+      expect(within(header).getByTitle('cp loss 37 — 짧을수록 좋습니다')).toBeInTheDocument()
+      expect(summaryUrls.at(-1)?.searchParams.get('openingVariation')).toBe('Open')
+
+      // 목록 필터를 바꿔도 머리판은 다시 부르지 않는다 (그 오프닝 전체 기준)
+      const calls = summaryUrls.length
+      await userEvent.click(screen.getByRole('radio', { name: '패배' }))
+      await waitFor(() => expect(screen.getByRole('radio', { name: '패배' })).toHaveAttribute('aria-checked', 'true'))
+      expect(summaryUrls).toHaveLength(calls)
     })
 
     it('LNB에서 오프닝 패밀리를 고르면 openingFamily로 조회하고 제목이 패밀리 이름이 된다', async () => {
@@ -248,8 +329,9 @@ describe('GameListPage', () => {
 
     it('게임을 선택하고 "폴더에 추가"로 한 번에 넣는다', async () => {
       const { getAdded } = setup()
-      const checkboxes = await screen.findAllByRole('checkbox')
-      // [0] = 전체 선택, [1..] = 게임
+      await userEvent.click(await screen.findByRole('button', { name: '선택' }))
+      const checkboxes = screen.getAllByRole('checkbox')
+      // [0] = 이 페이지 전체 선택, [1..] = 게임
       await userEvent.click(checkboxes[1])
       await userEvent.click(checkboxes[2])
       await userEvent.click(screen.getByRole('button', { name: '폴더에 추가' }))

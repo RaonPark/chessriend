@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.flowOf
 import org.junit.jupiter.api.Test
 import org.raonpark.chessriend.game.domain.*
 import org.raonpark.chessriend.game.port.`in`.GetGameUseCase
+import org.raonpark.chessriend.game.port.`in`.GetOpeningSummaryUseCase
 import org.raonpark.chessriend.game.port.`in`.ImportGameUseCase
 import org.raonpark.chessriend.game.port.out.GameFetchCriteria
 import org.raonpark.chessriend.shared.domain.PagedResult
@@ -63,6 +64,7 @@ class GameControllerTest {
             .jsonPath("$.content[0].id").isEqualTo("1")
             .jsonPath("$.content[0].source").isEqualTo("LICHESS")
             .jsonPath("$.content[0].white.name").isEqualTo("Magnus")
+            .jsonPath("$.content[0].finalFen").isEqualTo(FINAL_FEN)
             .jsonPath("$.page").isEqualTo(0)
             .jsonPath("$.size").isEqualTo(20)
             .jsonPath("$.totalElements").isEqualTo(1)
@@ -104,6 +106,62 @@ class GameControllerTest {
             .expectStatus().isOk
             .expectBody()
             .jsonPath("$.totalElements").isEqualTo(1)
+    }
+
+    @Test
+    fun `시간 분류를 여러 개 받고 분석한 게임만 거른다`() {
+        webTestClient.get()
+            .uri { it.path("/api/games").queryParam("timeCategory", "BULLET", "ULTRABULLET").queryParam("analyzed", true).build() }
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$.totalElements").isEqualTo(1)
+    }
+
+    @Test
+    fun `오프닝 머리판 — 대표 장면·수순, 전적, cp loss 평균`() {
+        webTestClient.get()
+            .uri { it.path("/api/games/openings/summary").queryParam("openingFamily", "Italian Game").queryParam("openingVariation", "Two Knights Defense").build() }
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$.family").isEqualTo("Italian Game")
+            .jsonPath("$.variation").isEqualTo("Two Knights Defense")
+            .jsonPath("$.line.fen").isEqualTo(TWO_KNIGHTS_FEN)
+            .jsonPath("$.line.moves.length()").isEqualTo(6)
+            .jsonPath("$.wins").isEqualTo(5)
+            .jsonPath("$.draws").isEqualTo(1)
+            .jsonPath("$.losses").isEqualTo(2)
+            .jsonPath("$.analyzedCount").isEqualTo(3)
+            .jsonPath("$.avgAcpl").isEqualTo(41)
+    }
+
+    @Test
+    fun `오프닝 머리판 — 표에 없는 이름·분석 없음이면 line·avgAcpl 이 빠진다`() {
+        webTestClient.get()
+            .uri { it.path("/api/games/openings/summary").queryParam("openingFamily", "Modern Defense").build() }
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$.variation").doesNotExist()
+            .jsonPath("$.line").doesNotExist()
+            .jsonPath("$.losses").isEqualTo(3)
+            .jsonPath("$.analyzedCount").isEqualTo(0)
+            .jsonPath("$.avgAcpl").doesNotExist()
+    }
+
+    @Test
+    fun `오프닝 머리판 — 패밀리가 없거나 변화와 기본형을 함께 보내면 400`() {
+        webTestClient.get().uri("/api/games/openings/summary")
+            .exchange()
+            .expectStatus().isBadRequest
+        webTestClient.get()
+            .uri {
+                it.path("/api/games/openings/summary").queryParam("openingFamily", "Italian Game")
+                    .queryParam("openingVariation", "Two Knights Defense").queryParam("openingBase", true).build()
+            }
+            .exchange()
+            .expectStatus().isBadRequest
     }
 
     @Test
@@ -193,6 +251,7 @@ class GameControllerTest {
         assert(response.black.name == "Hikaru")
         assert(response.result == "1-0")
         assert(response.totalMoves == 1)
+        assert(response.finalFen == FINAL_FEN)
     }
 
     @Test
@@ -274,6 +333,10 @@ class GameControllerTest {
                 PagedResult(content = listOf(testGame), page = 0, size = 20, totalElements = 1, totalPages = 1)
             coEvery { mock.getGames(0, 20, GameSearchCriteria(opening = OpeningFilter.Base("Italian Game"))) } returns
                 PagedResult(content = listOf(testGame), page = 0, size = 20, totalElements = 1, totalPages = 1)
+            coEvery {
+                mock.getGames(0, 20, GameSearchCriteria(timeCategories = setOf(TimeCategory.BULLET, TimeCategory.ULTRABULLET), analyzedOnly = true))
+            } returns PagedResult(content = listOf(testGame), page = 0, size = 20, totalElements = 1, totalPages = 1)
+            every { mock.finalFenOf(any()) } returns FINAL_FEN
             coEvery { mock.getGame(1L) } returns testGame
             coEvery { mock.updateNote(1L, " 에버그린 ", "퀸 희생") } returns GameNote("에버그린", "퀸 희생")
             coEvery { mock.getOpeningGroups() } returns listOf(
@@ -288,5 +351,31 @@ class GameControllerTest {
                 org.raonpark.chessriend.shared.exception.GameNotFoundException(999L)
             return mock
         }
+
+        @Bean
+        @Primary
+        fun getOpeningSummaryUseCase(): GetOpeningSummaryUseCase {
+            val mock = mockk<GetOpeningSummaryUseCase>()
+            val twoKnights = OpeningFilter.Variation("Italian Game", "Two Knights Defense")
+            coEvery { mock.getOpeningSummary(twoKnights) } returns OpeningSummary(
+                filter = twoKnights,
+                line = OpeningLine(moves = listOf("e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6"), fen = TWO_KNIGHTS_FEN),
+                record = OutcomeCounts(wins = 5, draws = 1, losses = 2),
+                analyzedCount = 3,
+                avgAcpl = 41,
+            )
+            val modern = OpeningFilter.Family("Modern Defense")
+            coEvery { mock.getOpeningSummary(modern) } returns OpeningSummary(
+                filter = modern,
+                line = null,
+                record = OutcomeCounts(wins = 0, draws = 0, losses = 3),
+                analyzedCount = 0,
+                avgAcpl = null,
+            )
+            return mock
+        }
     }
 }
+
+private const val FINAL_FEN = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
+private const val TWO_KNIGHTS_FEN = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"

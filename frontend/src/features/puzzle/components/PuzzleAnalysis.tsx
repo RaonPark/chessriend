@@ -26,7 +26,7 @@ import { PUZZLE_PRIMARY_BUTTON, PUZZLE_SECONDARY_BUTTON } from '../constants'
 import type { Puzzle } from '../types/puzzle'
 
 const NAV_BUTTON =
-  'flex h-9 items-center justify-center rounded-lg border border-amber-200 bg-white text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:bg-gray-800 dark:text-amber-300 dark:hover:bg-gray-700'
+  'flex h-9 items-center justify-center rounded-md border border-stone-300 bg-white text-stone-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-stone-700 dark:bg-transparent dark:text-stone-200 dark:hover:bg-white/[0.06]'
 
 interface PuzzleAnalysisProps {
   puzzle: Puzzle
@@ -82,7 +82,7 @@ export function PuzzleAnalysis({ puzzle, onExit, onNext }: PuzzleAnalysisProps) 
   const atEnd = stepCursor(line, 1) === line
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,640px)_340px] lg:justify-center">
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="mx-auto w-full max-w-[640px] space-y-2">
         <div className="flex gap-2">
           <div className="hidden shrink-0 sm:block">
@@ -120,10 +120,10 @@ export function PuzzleAnalysis({ puzzle, onExit, onNext }: PuzzleAnalysisProps) 
       <div className="relative">
         <aside
           aria-label="퍼즐 분석 패널"
-          className="flex flex-col rounded-xl border border-amber-200 bg-white shadow-sm lg:absolute lg:inset-0 dark:border-gray-700 dark:bg-gray-800"
+          className="flex flex-col overflow-hidden rounded-lg bg-white ring-1 ring-stone-200 xl:absolute xl:inset-0 dark:bg-surface-dark dark:ring-stone-800"
         >
-          <div className="flex h-11 items-center justify-between gap-3 border-b border-amber-100 px-4 dark:border-gray-700">
-            <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">
+          <div className="flex h-11 items-center justify-between gap-3 border-b border-stone-200 px-4 dark:border-stone-800">
+            <span className="rounded-full bg-board-light/70 px-2.5 py-0.5 text-[12px] font-bold text-board-ink dark:bg-board-dark/25 dark:text-board-light">
               분석
             </span>
             <button
@@ -131,21 +131,21 @@ export function PuzzleAnalysis({ puzzle, onExit, onNext }: PuzzleAnalysisProps) 
               onClick={onExit}
               aria-label="분석 끝내기"
               title="분석 끝내기"
-              className="inline-flex items-center justify-center rounded-lg p-1.5 text-amber-700 transition hover:bg-amber-100 dark:text-amber-400 dark:hover:bg-gray-700"
+              className="inline-flex items-center justify-center rounded p-1.5 text-stone-500 transition hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
             >
               <CrossIcon />
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-3 border-b border-amber-100 px-4 py-2 text-xs dark:border-gray-700">
-            <span className={done < total ? 'text-indigo-600 dark:text-indigo-300' : 'text-amber-600 dark:text-amber-400'}>{status}</span>
+          <div className="flex items-center justify-between gap-3 border-b border-stone-200 px-4 py-2.5 text-[13px] dark:border-stone-800">
+            <span className={done < total ? 'text-indigo-600 dark:text-indigo-300' : 'text-stone-500 dark:text-stone-400'}>{status}</span>
             <span className="flex items-baseline gap-2">
               {bestSan && (
-                <span className="text-gray-500 dark:text-gray-400">
-                  최선수 <span className="font-semibold text-gray-800 dark:text-gray-100">{bestSan}</span>
+                <span className="text-stone-500 dark:text-stone-400">
+                  최선수 <span className="font-semibold text-stone-800 dark:text-stone-100">{bestSan}</span>
                 </span>
               )}
-              <span aria-label="평가" className="font-mono text-sm font-bold text-gray-900 dark:text-gray-100">
+              <span aria-label="평가" className="font-mono text-sm font-bold text-stone-900 dark:text-stone-100">
                 {engine.current ? formatScore(engine.current) : '…'}
               </span>
             </span>
@@ -159,10 +159,10 @@ export function PuzzleAnalysis({ puzzle, onExit, onNext }: PuzzleAnalysisProps) 
             onSelect={(cursor) => setLine((l) => selectCursor(l, cursor))}
           />
 
-          <p className="border-t border-amber-100 px-4 py-2 text-[11px] text-gray-500 dark:border-gray-700 dark:text-gray-400">
+          <p className="border-t border-stone-200 px-4 py-2 text-[11px] text-stone-400 dark:border-stone-800 dark:text-stone-500">
             보드에서 양쪽 수를 모두 둘 수 있습니다. ←/→ 로 수를 넘깁니다.
           </p>
-          <div className="grid grid-cols-2 gap-2 border-t border-amber-100 p-3 dark:border-gray-700">
+          <div className="grid grid-cols-2 gap-2 border-t border-stone-200 p-3 dark:border-stone-800">
             <Link to={puzzleGamePath(puzzle)} className={PUZZLE_SECONDARY_BUTTON}>
               <BoardIcon />
               경기 보러 가기

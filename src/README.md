@@ -234,8 +234,9 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 
 | 메서드 | 경로 | 설명 |
 |--------|------|------|
-| `GET` | `/api/games` | 게임 목록. 쿼리: `page`, `size`, `source`, `timeCategory`, `outcome`(WIN/LOSS/DRAW, 소유자 관점), `ratingBand`(상대 레이팅 구간, `UNRATED` 포함), `openingFamily`·`openingVariation`(패밀리 안의 변화, 하위 변화 포함)·`openingBase`(`true`면 변화 이름 없는 게임만 — 변화·기본형은 패밀리와 함께, 둘을 같이 보내면 400), `folderId`. 응답에 분석 요약(`analysisSummary`)·폴더 태그·애칭/메모 포함 |
+| `GET` | `/api/games` | 게임 목록. 쿼리: `page`, `size`, `source`, `timeCategory`(여러 개 — `?timeCategory=BULLET&timeCategory=ULTRABULLET`), `analyzed`(`true`면 분석을 저장한 게임만), `outcome`(WIN/LOSS/DRAW, 소유자 관점), `ratingBand`(상대 레이팅 구간, `UNRATED` 포함), `openingFamily`·`openingVariation`(패밀리 안의 변화, 하위 변화 포함)·`openingBase`(`true`면 변화 이름 없는 게임만 — 변화·기본형은 패밀리와 함께, 둘을 같이 보내면 400), `folderId`. 응답에 분석 요약(`analysisSummary`)·폴더 태그·애칭/메모·마지막 장면 `finalFen`(읽을 때 수순을 재생해 계산, 수가 없으면 시작 장면) 포함 |
 | `GET` | `/api/games/openings` | 오프닝 패밀리 → 변화 2단계 게임 수 `[{family, count, variations: [{variation, count}]}]`. 많은 순, `variation: null`(기본형)은 맨 끝 |
+| `GET` | `/api/games/openings/summary` | 오프닝 머리판 `{family, variation?, line?: {fen, moves}, wins, draws, losses, analyzedCount, avgAcpl?}`. 쿼리는 목록과 같은 `openingFamily`(필수)·`openingVariation`·`openingBase`. 목록의 결과·시간·분석 필터와 상관없이 그 오프닝 전체. `line`은 리체스 오프닝 표에 그 이름이 없으면 null, `avgAcpl`(내 쪽 cp loss 평균)은 분석한 게임이 없으면 null |
 | `GET` | `/api/games/{id}` | 게임 상세(수순 + 수별 메모·변형선·화살표 + 분석 + 애칭/메모) |
 | `POST` | `/api/games/from-pgn` | PGN 문자열로 게임 생성 (TimeControl·Event 태그로 시간 분류) |
 | `GET` | `/api/games/import` | 외부 API 게임 가져오기 — SSE(`text/event-stream`). 쿼리: `source`, `username`, `since`, `until`, `max`, `timeCategory`, `rated`, `color`, `vs`. `since`·`until`이 둘 다 없으면 이 플랫폼·닉네임으로 마지막 저장한 게임 다음부터 오래된 순으로 `max`개(다시 부르면 이어서). 같은 플랫폼·닉네임 가져오기가 성공한 지 60초 안이면 429 + `Retry-After` |

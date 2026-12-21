@@ -37,20 +37,20 @@ export function Dropdown({ value, options, placeholder = '선택', disabled, onC
         onClick={() => setOpen(!open)}
         className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm transition ${
           open
-            ? 'border-amber-500 ring-1 ring-amber-500'
-            : 'border-amber-200 dark:border-gray-600'
-        } bg-white disabled:opacity-40 dark:bg-gray-700 dark:text-gray-200`}
+            ? 'border-board-dark ring-1 ring-board-dark'
+            : 'border-stone-300 dark:border-stone-600'
+        } bg-white disabled:opacity-40 dark:bg-surface-dark dark:text-stone-200`}
       >
-        <span className={selected ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'}>
+        <span className={selected ? 'text-stone-900 dark:text-stone-100' : 'text-stone-400 dark:text-stone-500'}>
           {selected?.label ?? placeholder}
         </span>
-        <svg className={`h-4 w-4 text-gray-400 transition ${open ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <svg className={`h-4 w-4 text-stone-400 transition ${open ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
         </svg>
       </button>
 
       {open && !disabled && (
-        <div className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-amber-200 bg-white py-1 shadow-lg dark:border-gray-600 dark:bg-gray-700">
+        <div className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-stone-200 bg-white py-1 shadow-lg dark:border-stone-700 dark:bg-surface-dark">
           {options.map((opt) => (
             <button
               key={opt.value}
@@ -58,8 +58,8 @@ export function Dropdown({ value, options, placeholder = '선택', disabled, onC
               onClick={() => { onChange(opt.value); setOpen(false) }}
               className={`flex w-full items-center px-3 py-2 text-left text-sm transition ${
                 opt.value === value
-                  ? 'bg-amber-100 font-medium text-amber-900 dark:bg-amber-900/30 dark:text-amber-200'
-                  : 'text-gray-700 hover:bg-amber-50 dark:text-gray-300 dark:hover:bg-gray-600'
+                  ? 'bg-board-light/60 font-medium text-board-ink dark:bg-board-dark/25 dark:text-board-light'
+                  : 'text-stone-700 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-white/[0.06]'
               }`}
             >
               {opt.label}

@@ -139,6 +139,8 @@ export interface GameResponse {
   timeControl: TimeControlResponse
   opening: OpeningResponse | null
   totalMoves: number
+  /** 마지막 수를 둔 뒤의 장면 (목록 썸네일). 수가 없으면 시작 장면 */
+  finalFen: string
   playedAt: string
   /** 분석 완료된 게임만 값이 있음 */
   analysisSummary?: AnalysisSummaryResponse | null
@@ -183,6 +185,32 @@ export interface OpeningVariation {
   count: number
 }
 
+/** LNB 오프닝 선택 → 오프닝 조회 파라미터 (목록·머리판 공용) */
+export interface OpeningQuery {
+  openingFamily?: string
+  openingVariation?: string
+  openingBase?: boolean
+}
+
+/**
+ * 오프닝 머리판 (`GET /api/games/openings/summary`, 백엔드 `OpeningSummaryResponse`).
+ * 목록의 결과·시간·분석 필터와 상관없이 그 오프닝 전체로 센다.
+ */
+export interface OpeningSummary {
+  family: string
+  /** 바리에이션을 골랐을 때만 */
+  variation?: string | null
+  /** 오프닝 표의 대표 라인. 표에 그 이름이 없으면 없음 */
+  line?: { fen: string; moves: string[] } | null
+  wins: number
+  draws: number
+  losses: number
+  /** cp loss 평균에 들어간 게임 수 (분석했고 내 쪽을 아는 게임) */
+  analyzedCount: number
+  /** 게임별 내 쪽 cp loss의 평균. 분석한 게임이 없으면 없음 */
+  avgAcpl?: number | null
+}
+
 /** 결과 필터 (소유자 관점) */
 export type GameOutcomeFilter = 'WIN' | 'LOSS' | 'DRAW'
 
@@ -199,10 +227,13 @@ export interface GameFilter {
   page?: number
   size?: number
   source?: GameSource
-  timeCategory?: TimeCategory
+  /** 이 시간 분류 중 하나 (화면의 불릿 버튼은 BULLET·ULTRABULLET 둘을 보낸다) */
+  timeCategories?: TimeCategory[]
   outcome?: GameOutcomeFilter
   /** 상대 레이팅 구간 */
   ratingBand?: RatingBand
+  /** true면 엔진 분석을 저장한 게임만 */
+  analyzed?: boolean
   /** 오프닝 패밀리 (LNB 오프닝별). 바리에이션·기본형은 패밀리와 함께만 보낸다 */
   openingFamily?: string
   /** 패밀리 안의 한 바리에이션 (하위 바리에이션 포함) */

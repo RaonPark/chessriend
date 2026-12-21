@@ -10,13 +10,14 @@
 | --- | --- | --- |
 | `ImportGameService.kt` | `ImportGameUseCase` | `DistributedLock`으로 동일 `(source, username)` 동시 임포트 차단(`ImportAlreadyInProgressException` 409) → 락 안에서 `Cooldown` 확인(`ImportCooldownException` 429) → 기간이 없으면 `since`를 마지막 저장 게임 시각(`findLatestPlayedAt`)으로 채우고 `oldestFirst`로 오래된 순 이어 받기(새 게임이 `max`보다 많아도 사이가 비지 않게) → `ChessGameClient` 스트림 → 중복 제거(`existsBySourceGameId`) + `max` 제한 → 오프닝 판정(`OpeningClassifier`) → 저장 → 성공하면 쿨다운 시작(`chessriend.import.cooldown-seconds`, `ImportProperties`). 실패·중단이면 쿨다운 없음. Flow 취소가 상류 WebClient까지 전파. `getImportStatus`는 마지막 게임 시각 + 남은 쿨다운 |
 | `CreateGameFromPgnService.kt` | `CreateGameFromPgnUseCase` | PGN 문자열 → `ChessRules.parsePgn` → `TimeControl.fromPgnTag`(TimeControl·Event 태그) → 오프닝 판정(`OpeningClassifier`, 표에 없으면 PGN 태그) → `Game` 생성·저장. 복수 게임/`SetUp`·FEN 태그는 거절 |
-| `GetGameService.kt` | `GetGameUseCase` | 조회(없으면 `GameNotFoundException`)·삭제·일괄/전체 삭제·검색 조건 페이지 조회(`GameSearchCriteria`, `PagedResult`)·오프닝 패밀리 → 변화 게임 수(`OpeningFamilyCount.groupOf`)·주석/애칭·메모 업데이트 |
+| `GetGameService.kt` | `GetGameUseCase` | 조회(없으면 `GameNotFoundException`)·삭제·일괄/전체 삭제·검색 조건 페이지 조회(`GameSearchCriteria`, `PagedResult`)·마지막 장면 `finalFenOf`(`ChessRules.reconstructFens`로 재생)·오프닝 패밀리 → 변화 게임 수(`OpeningFamilyCount.groupOf`)·주석/애칭·메모 업데이트 |
 | `RunGameAnalysisService.kt` | `RunGameAnalysisUseCase` | **분석 오케스트레이션**(아래) |
 | `GetGameAnalysisService.kt` | `GetGameAnalysisUseCase` | `getAnalysis`(없으면 예외) / `findAnalysis`(없으면 null) 두 계약 + `findSummaries`(목록용 `GameAnalysisSummary` 일괄) |
 | `FolderService.kt` | `ManageFolderUseCase` | 폴더 생성(+게임 넣기)·이름 변경·삭제(이름 중복 → `DuplicateFolderNameException` 409, 없음 → `FolderNotFoundException` 404), 게임 넣기/빼기, 게임별 폴더 조회 |
 | `SaveGameAnalysisService.kt` | `SaveGameAnalysisUseCase` | 게임 존재 확인 후 `GameAnalysisRepository`에 위임 저장 → 퍼즐 생성 예약 |
 | `GeneratePuzzlesService.kt` | `GeneratePuzzlesUseCase` | **전술 퍼즐 생성**(아래) |
 | `PuzzleGenerationWorker.kt` | `SchedulePuzzleGenerationUseCase` | `Channel` 큐 + 단일 코루틴이 게임을 하나씩 생성(대기 중 중복 예약 무시, 한 게임 실패해도 계속). 서버 시작 시(`ApplicationReadyEvent`) 생성 표시 없는 분석 게임을 백필(`chess.puzzle.backfill-on-startup`, 테스트 프로필은 false) |
+| `OpeningSummaryService.kt` | `GetOpeningSummaryUseCase` | 오프닝 머리판: 수순(`OpeningBook.lineOf`) + 전적(`GameRepository.countOutcomes`) + 내 쪽 cp loss 평균(`findAnalyzedOwnerColors` → `GameAnalysisRepository.findByGameIds` 한 번 → `GameAnalysisSummary`). cp loss는 저장된 값이 없어 읽을 때 계산한다 |
 | `OpeningClassifier.kt` | — (`@Component`) | 수순 SAN을 `ChessRules.reconstructFens`로 재생 → 뒤에서부터 `OpeningBook.lookup`, 처음 걸린(가장 깊은) 이름. 순서가 바뀌어 같은 포지션이 된 게임(트랜스포지션)도 같은 이름. 표에 없거나 수가 없으면 플랫폼·PGN이 준 이름(fallback) |
 | `OpeningReclassificationWorker.kt` | — (`@Component`) | 서버 시작 시(`ApplicationReadyEvent`, `chess.opening.reclassify-on-startup` 기본 true, 테스트 프로필 false) 모든 게임을 200개씩 다시 판정해 이름이 바뀐 게임만 `updateOpening`. 판정 규칙·표를 바꾼 뒤 저장된 이름을 맞추는 용도 |
 | `GetPuzzleService.kt` | `GetPuzzleUseCase` | 직전 퍼즐 제외 무작위(그것뿐이면 직전 퍼즐 제외만 풀고 테마·안 푼 조건은 유지) + 출처 게임 묶기, 테마별 전체/안 푼 수(없는 테마 0) |

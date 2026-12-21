@@ -17,6 +17,8 @@ data class GameResponse(
     val timeControl: TimeControlResponse,
     val opening: OpeningResponse?,
     val totalMoves: Int,
+    /** 마지막 수를 둔 뒤의 장면 (목록 썸네일). 수가 없으면 시작 장면 */
+    val finalFen: String,
     val playedAt: Instant,
     /** 분석 완료된 게임만 값이 있음 (목록에서 "분석됨" 표시용) */
     val analysisSummary: AnalysisSummaryResponse? = null,
@@ -28,6 +30,7 @@ data class GameResponse(
     companion object {
         fun from(
             game: Game,
+            finalFen: String,
             analysisSummary: GameAnalysisSummary? = null,
             folders: List<Folder> = emptyList(),
         ): GameResponse = GameResponse(
@@ -44,6 +47,7 @@ data class GameResponse(
             ),
             opening = game.opening?.let { OpeningResponse(it.eco, it.name) },
             totalMoves = game.totalMoves,
+            finalFen = finalFen,
             playedAt = game.playedAt,
             analysisSummary = analysisSummary?.let { AnalysisSummaryResponse.from(it) },
             folders = folders.map { FolderTagResponse(requireNotNull(it.id) { "Folder id required" }.toString(), it.name) },
@@ -111,6 +115,37 @@ data class OpeningFamilyResponse(
 }
 
 data class OpeningVariationResponse(val variation: String?, val count: Long)
+
+/**
+ * 오프닝 머리판. 목록 필터와 상관없이 그 오프닝 전체로 센다.
+ * [variation]은 변화를 골랐을 때만, [line]은 오프닝 표에 그 이름이 있을 때만, [avgAcpl]은 [analyzedCount]가 1 이상일 때만 값이 있다.
+ */
+data class OpeningSummaryResponse(
+    val family: String,
+    val variation: String?,
+    val line: OpeningLineResponse?,
+    val wins: Long,
+    val draws: Long,
+    val losses: Long,
+    val analyzedCount: Int,
+    val avgAcpl: Int?,
+) {
+    companion object {
+        fun from(summary: OpeningSummary) = OpeningSummaryResponse(
+            family = summary.filter.family,
+            variation = (summary.filter as? OpeningFilter.Variation)?.variation,
+            line = summary.line?.let { OpeningLineResponse(fen = it.fen, moves = it.moves) },
+            wins = summary.record.wins,
+            draws = summary.record.draws,
+            losses = summary.record.losses,
+            analyzedCount = summary.analyzedCount,
+            avgAcpl = summary.avgAcpl,
+        )
+    }
+}
+
+/** 오프닝 표의 대표 라인 — [moves]를 둔 뒤의 장면이 [fen] */
+data class OpeningLineResponse(val fen: String, val moves: List<String>)
 
 data class PlayerResponse(
     val name: String,

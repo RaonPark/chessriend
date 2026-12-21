@@ -19,6 +19,8 @@ export function createGameResponse(overrides: Partial<GameResponse & GameDetailR
     timeControl: { time: '10+0', category: 'RAPID' },
     opening: { eco: 'B20', name: 'Sicilian Defense' },
     totalMoves: 35,
+    // 1. e4 c5 직후 (목록 썸네일)
+    finalFen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2',
     playedAt: '2025-04-10T12:00:00Z',
     annotations: { moveComments: {}, variations: [] },
     ...overrides,

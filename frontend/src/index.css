@@ -7,6 +7,39 @@
 @theme {
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto,
     "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+
+  /*
+   * 2026-12 개편 토큰 (docs/mockups/home-ui.html ② 빈티지 플랫 — frontend/DESIGN_SYSTEM.md).
+   * 이름 끝 -dark 는 다크 모드에서 쓰는 짝이다: text-brand dark:text-brand-dark
+   */
+  /* 주 버튼·브랜드 글자 — 호두나무 */
+  --color-brand: #7a4a24;
+  --color-brand-hover: #643b1b;
+  --color-brand-dark: #d9a877;
+  --color-brand-dark-hover: #e6bb8f;
+  /* 보드 칸 색 (react-chessboard 기본) — 선택 강조는 밝은 칸 색 */
+  --color-board-light: #f0d9b5;
+  --color-board-dark: #b58863;
+  --color-board-ink: #5b3517;
+  /* 결과 — 세이지·벽돌·회갈색 */
+  --color-win: #487261;
+  --color-win-dark: #86b39d;
+  --color-loss: #ae5142;
+  --color-loss-dark: #e38d7b;
+  --color-draw: #77716a;
+  --color-draw-dark: #a8a29e;
+  /* 기보 기호 ?? · ? */
+  --color-blunder: #af4536;
+  --color-blunder-dark: #ed9881;
+  --color-mistake: #a56b1c;
+  --color-mistake-dark: #dbb272;
+  /* 시간 분류 아이콘 */
+  --color-mode: #8b6440;
+  --color-mode-dark: #c9a27a;
+  /* 다크 모드 면 */
+  --color-page-dark: #1b1917;
+  --color-header-dark: #211f1d;
+  --color-surface-dark: #232120;
 }
 
 body {

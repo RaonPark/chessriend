@@ -42,6 +42,19 @@ class GamePersistenceAdapterTest {
     @Autowired
     lateinit var adapter: GamePersistenceAdapter
 
+    @Autowired
+    lateinit var analyses: GameAnalysisPersistenceAdapter
+
+    /** 백이 첫 수에서 cp 30을 잃은 분석 한 판 (백 acpl 30, 흑 acpl 0) */
+    private val sampleAnalysis = GameAnalysisData(
+        evaluations = listOf(
+            MoveEvaluationData(0, EvalScore(cp = 30), EvalScore(cp = 0), cpLoss = 30, classification = null),
+            MoveEvaluationData(1, EvalScore(cp = 0), EvalScore(cp = 0), cpLoss = 0, classification = null),
+        ),
+        depth = 18,
+        analyzedAt = "2026-12-18T09:00:00Z",
+    )
+
     private fun createGame(sourceGameId: String) = Game(
         id = null,
         source = GameSource.LICHESS,
@@ -156,12 +169,27 @@ class GamePersistenceAdapterTest {
         fun `timeCategory 필터로 조회한다`() = runTest {
             adapter.save(createGame("findall-tc-1"))
 
-            val result = adapter.findAll(0, 100, GameSearchCriteria(timeCategory = TimeCategory.RAPID)).toList()
+            val result = adapter.findAll(0, 100, GameSearchCriteria(timeCategories = setOf(TimeCategory.RAPID))).toList()
             assertTrue(result.isNotEmpty())
             assertTrue(result.all { it.timeControl.category == TimeCategory.RAPID })
 
-            val bulletResult = adapter.findAll(0, 100, GameSearchCriteria(timeCategory = TimeCategory.BULLET)).toList()
+            val bulletResult = adapter.findAll(0, 100, GameSearchCriteria(timeCategories = setOf(TimeCategory.BULLET))).toList()
             assertTrue(bulletResult.isEmpty())
+        }
+
+        @Test
+        fun `시간 분류를 여러 개 주면 그중 하나인 게임 (불릿 버튼 = BULLET + ULTRABULLET)`() = runTest {
+            val tag = java.util.UUID.randomUUID().toString().take(6)
+            val base = createGame("unused")
+            fun categoryOf(category: TimeCategory) = TimeControl(30.seconds, 0.seconds, category)
+            adapter.save(base.copy(sourceGameId = "tc-$tag-u", timeControl = categoryOf(TimeCategory.ULTRABULLET)))
+            adapter.save(base.copy(sourceGameId = "tc-$tag-b", timeControl = categoryOf(TimeCategory.BULLET)))
+            adapter.save(base.copy(sourceGameId = "tc-$tag-r"))
+
+            val keys = adapter.findAll(0, 1000, GameSearchCriteria(timeCategories = setOf(TimeCategory.BULLET, TimeCategory.ULTRABULLET)))
+                .toList().map { it.sourceGameId }.filter { it.startsWith("tc-$tag-") }.toSet()
+
+            assertEquals(setOf("tc-$tag-u", "tc-$tag-b"), keys)
         }
 
         @Test
@@ -286,6 +314,16 @@ class GamePersistenceAdapterTest {
         }
 
         @Test
+        fun `분석한 게임만 거른다`() = runTest {
+            seed()
+            val analyzed = requireNotNull(adapter.findAll(0, 1000, GameSearchCriteria()).toList().single { it.sourceGameId == "${prefix}2" }.id)
+            analyses.save(analyzed, sampleAnalysis)
+
+            assertEquals(listOf("2"), search(GameSearchCriteria(analyzedOnly = true)))
+            assertEquals(listOf("1", "2", "3", "4"), search(GameSearchCriteria(analyzedOnly = false)))
+        }
+
+        @Test
         fun `조건을 함께 쓰면 AND로 결합되고 count도 같은 조건을 따른다`() = runTest {
             seed()
             val criteria = GameSearchCriteria(outcome = OwnerOutcome.LOSS, ratingBand = RatingBand.FROM_1800_TO_2099)
@@ -343,6 +381,49 @@ class GamePersistenceAdapterTest {
             // 이스케이프하지 않으면 "Ital%:%" 가 위 게임(과 다른 테스트의 게임)에 걸린다
             assertEquals(0L, adapter.count(GameSearchCriteria(opening = OpeningFilter.Family("Ital%"))))
             assertEquals(0L, adapter.count(GameSearchCriteria(opening = OpeningFilter.Variation("Italian $tag", "Two_Knights Defense"))))
+        }
+
+        @Test
+        fun `오프닝 전적은 소유자 관점이고 목록의 결과 필터와 같은 수를 센다`() = runTest {
+            val family = "Scotch $tag"
+            val base = createGame("unused").copy(ownerUsername = "alice", opening = Opening("C45", family))
+            adapter.save(base.copy(sourceGameId = "rec-$tag-1", // 백 승
+                players = Players(Player("alice", 1500), Player("bob", 1500)), result = GameResult.WHITE_WIN))
+            adapter.save(base.copy(sourceGameId = "rec-$tag-2", // 흑 승 (대소문자 무시)
+                players = Players(Player("bob", 1500), Player("ALICE", 1500)), result = GameResult.BLACK_WIN))
+            adapter.save(base.copy(sourceGameId = "rec-$tag-3", // 흑 패
+                players = Players(Player("bob", 1500), Player("alice", 1500)), result = GameResult.WHITE_WIN))
+            adapter.save(base.copy(sourceGameId = "rec-$tag-4", // 무
+                players = Players(Player("alice", 1500), Player("bob", 1500)), result = GameResult.DRAW))
+            adapter.save(base.copy(sourceGameId = "rec-$tag-5", ownerUsername = "", // 소유자 없음 → 승패에 안 셈
+                players = Players(Player("x", 1500), Player("y", 1500)), result = GameResult.WHITE_WIN))
+            adapter.save(base.copy(sourceGameId = "rec-$tag-6", opening = Opening("C45", "$family: Mieses Variation"),
+                players = Players(Player("alice", 1500), Player("bob", 1500)), result = GameResult.BLACK_WIN))
+
+            assertEquals(OutcomeCounts(wins = 2, draws = 1, losses = 2), adapter.countOutcomes(OpeningFilter.Family(family)))
+            assertEquals(OutcomeCounts(wins = 2, draws = 1, losses = 1), adapter.countOutcomes(OpeningFilter.Base(family)))
+            assertEquals(
+                adapter.count(GameSearchCriteria(opening = OpeningFilter.Family(family), outcome = OwnerOutcome.LOSS)),
+                adapter.countOutcomes(OpeningFilter.Family(family)).losses,
+            )
+            assertEquals(OutcomeCounts(0, 0, 0), adapter.countOutcomes(OpeningFilter.Family("No such $tag")))
+        }
+
+        @Test
+        fun `오프닝에서 분석했고 소유자 쪽을 아는 게임의 소유자 색`() = runTest {
+            val family = "Vienna $tag"
+            val base = createGame("unused").copy(ownerUsername = "alice", opening = Opening("C25", family))
+            val white = adapter.save(base.copy(sourceGameId = "own-$tag-w", players = Players(Player("alice", 1500), Player("bob", 1500))))
+            val black = adapter.save(base.copy(sourceGameId = "own-$tag-b", players = Players(Player("bob", 1500), Player("Alice", 1500))))
+            val noOwner = adapter.save(base.copy(sourceGameId = "own-$tag-n", ownerUsername = ""))
+            adapter.save(base.copy(sourceGameId = "own-$tag-u", players = Players(Player("alice", 1500), Player("bob", 1500)))) // 분석 안 함
+            listOf(white, black, noOwner).forEach { analyses.save(requireNotNull(it.id), sampleAnalysis) }
+
+            assertEquals(
+                mapOf(requireNotNull(white.id) to Color.WHITE, requireNotNull(black.id) to Color.BLACK),
+                adapter.findAnalyzedOwnerColors(OpeningFilter.Family(family)),
+            )
+            assertEquals(emptyMap<Long, Color>(), adapter.findAnalyzedOwnerColors(OpeningFilter.Family("No such $tag")))
         }
 
         @Test

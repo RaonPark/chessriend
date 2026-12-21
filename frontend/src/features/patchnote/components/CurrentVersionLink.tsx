@@ -9,7 +9,7 @@ export function CurrentVersionLink() {
   return (
     <Link
       to="/patch-notes"
-      className="font-mono underline decoration-amber-300 underline-offset-2 hover:text-amber-900 dark:decoration-gray-600 dark:hover:text-gray-300"
+      className="font-mono underline decoration-stone-300 underline-offset-2 hover:text-stone-700 dark:decoration-stone-600 dark:hover:text-stone-300"
     >
       v{latest}
     </Link>

@@ -13,7 +13,8 @@
 | --- | --- | --- |
 | `ImportGameUseCase` | `importGames(source, criteria): Flow<Game>`, `getImportStatus(source, username): ImportStatus` | 외부 API에서 게임 가져와 저장(스트리밍) / 마지막 게임 시각·남은 쿨다운 |
 | `CreateGameFromPgnUseCase` | `createFromPgn(command): Game` (`suspend`) | PGN 붙여넣기로 게임 생성. `CreateGameFromPgnCommand` 입력 |
-| `GetGameUseCase` | `getGame`, `getGames(page, size, criteria: GameSearchCriteria)`, `getOpeningGroups`(패밀리 → 변화 2단계 게임 수), `deleteGame`/`deleteGames`/`deleteAllGames`, `updateAnnotations`, `updateNote(id, nickname, memo)` | 조회·검색·페이징·삭제·주석·애칭/메모 갱신 |
+| `GetGameUseCase` | `getGame`, `getGames(page, size, criteria: GameSearchCriteria)`, `finalFenOf(game)`(마지막 장면), `getOpeningGroups`(패밀리 → 변화 2단계 게임 수), `deleteGame`/`deleteGames`/`deleteAllGames`, `updateAnnotations`, `updateNote(id, nickname, memo)` | 조회·검색·페이징·삭제·주석·애칭/메모 갱신 |
+| `GetOpeningSummaryUseCase` | `getOpeningSummary(filter: OpeningFilter): OpeningSummary` | 오프닝 머리판 (수순·전적·cp loss 평균) |
 | `GetGameAnalysisUseCase` | `getAnalysis(gameId)`, `findAnalysis(gameId)`, `findSummaries(gameIds)` | 분석 조회(strict / nullable) + 목록용 요약 일괄 조회 |
 | `ManageFolderUseCase` | `getFolders`, `createFolder(name, gameIds)`, `renameFolder`, `deleteFolder`, `addGames`/`removeGames`, `findFoldersOfGames(gameIds)` | 폴더 관리 + 목록의 폴더 태그 |
 | `RunGameAnalysisUseCase` | `runAnalysis(gameId): Flow<AnalysisProgress>` | 백엔드 Stockfish 분석 실행(진행률 스트림) |
@@ -29,7 +30,7 @@
 
 | 인터페이스 | 대표 메서드 | 구현 어댑터 |
 | --- | --- | --- |
-| `GameRepository` | `save`, `findById`, `findAll(offset, limit, criteria): Flow<Game>`, `count(criteria)`, `countByOpening`, `existsBySourceGameId`, `findLatestPlayedAt(source, ownerUsername)`(닉네임 대소문자 무시), `updateAnnotations`, `updateNote`, `updateOpening(id, opening)`, `delete*` | `persistence/GamePersistenceAdapter` |
+| `GameRepository` | `save`, `findById`, `findAll(offset, limit, criteria): Flow<Game>`, `count(criteria)`, `countByOpening`, `countOutcomes(opening)`(소유자 관점 승·무·패), `findAnalyzedOwnerColors(opening)`(분석한 게임 → 소유자 색), `existsBySourceGameId`, `findLatestPlayedAt(source, ownerUsername)`(닉네임 대소문자 무시), `updateAnnotations`, `updateNote`, `updateOpening(id, opening)`, `delete*` | `persistence/GamePersistenceAdapter` |
 | `GameAnalysisRepository` | `save(gameId, analysis)`, `findByGameId`, `findByGameIds(ids)`, `existsByGameId`, `deleteByGameId` | `persistence/GameAnalysisPersistenceAdapter` |
 | `FolderRepository` | `insert`, `findById`, `existsByName(name, excludeId)`, `findAllWithCounts`, `rename`, `delete`, `addGames`/`removeGames`, `findFoldersByGameIds` | `persistence/FolderPersistenceAdapter` |
 | `ChessGameClient` | `fetchGames(criteria): Flow<Game>`, `source: GameSource` | `client/LichessClient`, `client/ChessComClient` |
@@ -40,7 +41,7 @@
 | `ChessEngine` | `evaluate(fen, depth): PositionEval`, `evaluateAmong(fen, depth, moves): PositionEval`(UCI `searchmoves`) (`suspend`) | `engine/StockfishEngineAdapter` |
 | `PositionEvalCache` | `get(key: PositionEvalKey): PositionEval?`, `put(key, eval)` (`suspend`) | `cache/LocalPositionEvalCacheAdapter` (`local`), `cache/RedisPositionEvalCacheAdapter` (`redis`) |
 | `PositionEvalRepository` | `findByKey(key)`, `upsert(key, eval)` (`suspend`) — 로컬 L2 영속 캐시 | `persistence/PositionEvalCachePersistenceAdapter` |
-| `OpeningBook` | `lookup(fen): Opening?` — 포지션(FEN 앞 3필드: 배치·차례·캐슬링)에 이름 붙은 오프닝, 없으면 null | `chess/LichessOpeningBook` |
+| `OpeningBook` | `lookup(fen): Opening?` — 포지션(FEN 앞 3필드: 배치·차례·캐슬링)에 이름 붙은 오프닝, 없으면 null. `lineOf(name): OpeningLine?` — 이름이 정확히 같은 줄(여럿이면 가장 짧은 수순), 없으면 null | `chess/LichessOpeningBook` |
 
 ## 주요 흐름
 

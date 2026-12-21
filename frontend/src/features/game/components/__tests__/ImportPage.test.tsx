@@ -1,10 +1,42 @@
-import { describe, it, expect } from 'vitest'
-import { screen } from '@testing-library/react'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/mocks/server'
 import { renderWithProviders } from '@/test/test-utils'
+import { createGameResponse } from '@/test/mocks/fixtures'
 import { ImportPage } from '../ImportPage'
+
+/** 가져오기는 SSE(EventSource)다. 테스트에서 메시지·완료·오류를 직접 흘린다 */
+class FakeEventSource {
+  static last: FakeEventSource | null = null
+  onmessage: ((event: MessageEvent) => void) | null = null
+  onerror: (() => void) | null = null
+  private listeners: Record<string, () => void> = {}
+  url: string
+  constructor(url: string) {
+    this.url = url
+    FakeEventSource.last = this
+  }
+  addEventListener(type: string, listener: () => void) {
+    this.listeners[type] = listener
+  }
+  close() {}
+  send(data: unknown) {
+    this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(data) }))
+  }
+  complete() {
+    this.listeners.complete?.()
+  }
+}
+
+async function startImport(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByPlaceholderText('lichess.org 닉네임'), 'testuser')
+  await user.click(screen.getByText('가져오기 시작'))
+  const es = FakeEventSource.last
+  if (!es) throw new Error('EventSource가 열리지 않았습니다')
+  return es
+}
 
 describe('ImportPage', () => {
   it('플랫폼 선택 카드를 렌더링한다', () => {
@@ -57,7 +89,7 @@ describe('ImportPage', () => {
     const user = userEvent.setup()
     renderWithProviders(<ImportPage />)
 
-    await user.click(screen.getByText('기간 지정 (선택사항)'))
+    await user.click(screen.getByRole('button', { name: /기간 지정/ }))
 
     expect(screen.getByText('시작')).toBeInTheDocument()
     expect(screen.getByText('종료')).toBeInTheDocument()
@@ -91,7 +123,7 @@ describe('ImportPage', () => {
 
       await user.type(screen.getByPlaceholderText('lichess.org 닉네임'), 'testuser')
 
-      expect(await screen.findByText('42초 뒤에 다시 가져올 수 있습니다.')).toBeInTheDocument()
+      expect(await screen.findByRole('status')).toHaveTextContent('42초 뒤에 다시 가져올 수 있습니다.')
       expect(screen.getByText('가져오기 시작')).toBeDisabled()
     })
 
@@ -122,6 +154,80 @@ describe('ImportPage', () => {
       expect(screen.getByText('최신 경기부터 가져옵니다. 이미 가져온 경기는 자동으로 건너뜁니다.')).toBeInTheDocument()
       expect(screen.queryByText(/초 뒤에 다시 가져올 수 있습니다/)).not.toBeInTheDocument()
       expect(screen.getByText('가져오기 시작')).not.toBeDisabled()
+    })
+  })
+
+  describe('가져온 게임 칸', () => {
+    beforeEach(() => {
+      FakeEventSource.last = null
+      vi.stubGlobal('EventSource', FakeEventSource)
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('처음에는 게임이 여기에 나온다는 안내를 보여 준다', () => {
+      renderWithProviders(<ImportPage />)
+      const results = screen.getByRole('region', { name: '가져온 게임' })
+      expect(within(results).getByText('가져온 게임이 여기에 하나씩 나옵니다.')).toBeInTheDocument()
+    })
+
+    it('가져오는 동안 받은 게임을 쌓고, 끝나면 개수와 내 게임에서 보기를 보여 준다', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ImportPage />)
+      const es = await startImport(user)
+
+      act(() => es.send(createGameResponse({ white: { name: 'testuser', rating: 1500 }, black: { name: 'pawnstorm', rating: 1502 } })))
+      const results = screen.getByRole('region', { name: '가져온 게임' })
+      expect(within(results).getByText('가져오는 중...')).toBeInTheDocument()
+      expect(within(results).getByText('1개 완료')).toBeInTheDocument()
+      expect(within(results).getByText('pawnstorm')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '중단' })).toBeInTheDocument()
+
+      act(() => es.complete())
+      expect(within(results).getByText(/개 게임을 가져왔습니다\./)).toHaveTextContent('총 1개 게임을 가져왔습니다.')
+      expect(within(results).getByRole('link', { name: '내 게임에서 보기' })).toHaveAttribute('href', '/games')
+    })
+
+    it('게임 없이 끝나면 오류가 아니라 새 게임이 없다는 안내를 보여 준다', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ImportPage />)
+      const es = await startImport(user)
+
+      act(() => es.complete())
+
+      expect(screen.getByText('새로 가져올 게임이 없습니다.')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('게임 없이 오류로 끝나면 닉네임을 확인하라고 알린다', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ImportPage />)
+      const es = await startImport(user)
+
+      act(() => es.onerror?.())
+
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent('가져오는 중 오류가 발생했습니다.')
+      expect(alert).toHaveTextContent('닉네임이 맞는지 확인한 뒤 다시 시도해 주세요.')
+    })
+
+    it('PGN으로 만든 게임은 오른쪽 칸에 쌓인다', async () => {
+      server.use(
+        http.post('/api/games/from-pgn', () =>
+          HttpResponse.json(createGameResponse({ source: 'PGN', white: { name: 'Morphy', rating: null }, black: { name: 'Duke', rating: null } })),
+        ),
+      )
+      const user = userEvent.setup()
+      renderWithProviders(<ImportPage />)
+
+      await user.click(screen.getByText('PGN으로 가져오기'))
+      await user.type(screen.getByLabelText('PGN 기보'), '1. e4 e5 1-0')
+      await user.click(screen.getByRole('button', { name: '게임 가져오기' }))
+
+      const results = screen.getByRole('region', { name: '가져온 게임' })
+      expect(await within(results).findByText('Morphy')).toBeInTheDocument()
+      expect(within(results).getByText(/개 게임을 가져왔습니다\./)).toHaveTextContent('1개 게임을 가져왔습니다.')
     })
   })
 })

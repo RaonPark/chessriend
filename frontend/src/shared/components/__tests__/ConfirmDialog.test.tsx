@@ -65,11 +65,11 @@ describe('ConfirmDialog', () => {
     expect(confirmBtn.className).toContain('bg-red-600')
   })
 
-  it('default variant일 때 확인 버튼에 amber 스타일이 적용된다', () => {
+  it('default variant일 때 확인 버튼은 주 버튼(호두나무) 색이다', () => {
     render(
       <ConfirmDialog open={true} title="t" message="m" variant="default" onConfirm={() => {}} onCancel={() => {}} />,
     )
     const confirmBtn = screen.getByText('확인')
-    expect(confirmBtn.className).toContain('bg-amber-700')
+    expect(confirmBtn.className).toContain('bg-brand')
   })
 })

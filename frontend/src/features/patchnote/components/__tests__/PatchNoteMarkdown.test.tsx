@@ -40,7 +40,7 @@ describe('PatchNoteMarkdown', () => {
     render(<PatchNoteMarkdown content={md} />)
 
     const quote = screen.getByText('개발자 코멘트').closest('blockquote')
-    expect(quote).toHaveClass('border-amber-400')
+    expect(quote).toHaveClass('bg-board-light/35')
     expect(quote).toHaveTextContent('오프닝 이름이 너무 길다.')
     // 줄마다 줄을 바꿔 보이도록 줄바꿈을 살린다
     expect(quote?.querySelector('p')).toHaveClass('whitespace-pre-line')
@@ -50,7 +50,7 @@ describe('PatchNoteMarkdown', () => {
   it('개발자 코멘트가 아닌 인용은 보통 인용으로 그린다', () => {
     render(<PatchNoteMarkdown content={'> ✏️ 2026.12.13 수정 — 표를 고쳤어요.'} />)
 
-    expect(screen.getByText(/표를 고쳤어요/).closest('blockquote')).not.toHaveClass('border-amber-400')
+    expect(screen.getByText(/표를 고쳤어요/).closest('blockquote')).not.toHaveClass('bg-board-light/35')
   })
 
   it('`[분석]` 은 코드가 아니라 영역 태그로 그린다', () => {
@@ -81,7 +81,7 @@ describe('PatchNoteMarkdown', () => {
     const heading = screen.getByRole('heading', { level: 4 })
     expect(heading.firstElementChild).toHaveTextContent('전술 퍼즐')
     expect(heading.firstElementChild).not.toHaveTextContent('상단 메뉴')
-    expect(screen.getByText('퍼즐').closest('span.text-amber-700')).toHaveTextContent('— 상단 메뉴 퍼즐')
+    expect(screen.getByText('퍼즐').closest('span.text-stone-500')).toHaveTextContent('— 상단 메뉴 퍼즐')
   })
 
   it('### 제목에 — 가 없으면 이름만 그린다', () => {

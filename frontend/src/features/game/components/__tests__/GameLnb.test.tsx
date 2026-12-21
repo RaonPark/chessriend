@@ -37,18 +37,24 @@ function renderLnb(selection: LnbSelection = { type: 'all' }, selectedGameIds: s
 }
 
 describe('GameLnb', () => {
-  it('모든 게임 / 내 폴더(게임 수) / 오프닝별을 보여주고, 오프닝 패밀리는 8개까지 보이다가 더보기로 펼친다', async () => {
+  it('모든 게임 / 내 폴더(게임 수) / 오프닝별을 보여주고, 오프닝 패밀리는 6개까지 보이다가 더보기로 펼친다', async () => {
     renderLnb()
     expect(screen.getByRole('button', { name: '모든 게임' })).toHaveAttribute('aria-current', 'true')
     expect(await screen.findByRole('button', { name: /시실리안 연구\s*12/ })).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /Italian Game\s*13/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Opening 6\s*2/ })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Opening 7\s*2/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Opening 4\s*2/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Opening 5\s*2/ })).not.toBeInTheDocument()
     // 처음에는 바리에이션이 접혀 있다
     expect(screen.queryByRole('group', { name: 'Italian Game 바리에이션' })).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: '더보기' }))
     expect(screen.getByRole('button', { name: /Opening 8\s*2/ })).toBeInTheDocument()
+  })
+
+  it('폴더가 없으면 없다고 안내한다', async () => {
+    server.use(http.get('/api/folders', () => HttpResponse.json([])))
+    renderWithProviders(<GameLnb selection={{ type: 'all' }} onSelect={vi.fn()} selectedGameIds={[]} />)
+    expect(await screen.findByText('폴더가 없습니다.')).toBeInTheDocument()
   })
 
   it('폴더를 누르면 선택을 알린다', async () => {
@@ -117,7 +123,7 @@ describe('GameLnb', () => {
       }),
     )
 
-    await userEvent.click(screen.getByRole('button', { name: '+ 새 폴더' }))
+    await userEvent.click(screen.getByRole('button', { name: '새 폴더 만들기' }))
     const dialog = screen.getByRole('dialog', { name: '새 폴더' })
     await userEvent.type(screen.getByLabelText('폴더 이름'), '토너먼트')
     // 시안대로 기본 체크
@@ -132,17 +138,17 @@ describe('GameLnb', () => {
     renderLnb()
     server.use(http.post('/api/folders', () => HttpResponse.json({ message: 'dup' }, { status: 409 })))
 
-    await userEvent.click(screen.getByRole('button', { name: '+ 새 폴더' }))
+    await userEvent.click(screen.getByRole('button', { name: '새 폴더 만들기' }))
     await userEvent.type(screen.getByLabelText('폴더 이름'), '시실리안 연구')
     await userEvent.click(screen.getByRole('button', { name: '만들기' }))
 
-    expect(await screen.findByText('같은 이름의 폴더가 이미 있어요.')).toBeInTheDocument()
+    expect(await screen.findByText('같은 이름의 폴더가 이미 있습니다.')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: '새 폴더' })).toBeInTheDocument()
   })
 
   it('새 폴더: 빈 이름이면 만들기 버튼이 비활성', async () => {
     renderLnb()
-    await userEvent.click(screen.getByRole('button', { name: '+ 새 폴더' }))
+    await userEvent.click(screen.getByRole('button', { name: '새 폴더 만들기' }))
     await userEvent.type(screen.getByLabelText('폴더 이름'), '   ')
     expect(screen.getByRole('button', { name: '만들기' })).toBeDisabled()
   })

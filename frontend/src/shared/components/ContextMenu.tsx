@@ -75,16 +75,16 @@ export function ContextMenu({ position, items, onClose, title }: ContextMenuProp
       role="menu"
       style={{ left, top, width: MENU_WIDTH }}
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-50 rounded-lg border border-amber-200 bg-white py-1 shadow-lg dark:border-gray-600 dark:bg-gray-800"
+      className="fixed z-50 rounded-lg border border-stone-200 bg-white py-1 shadow-lg dark:border-stone-700 dark:bg-surface-dark"
     >
-      {title && <p className="px-3 pb-1 pt-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">{title}</p>}
+      {title && <p className="px-3 pb-1 pt-1.5 text-[11px] font-semibold text-stone-500 dark:text-stone-400">{title}</p>}
       {items.map((item, index) => {
         if (item.type === 'separator') {
-          return <div key={`sep-${index}`} role="separator" className="my-1 border-t border-amber-100 dark:border-gray-700" />
+          return <div key={`sep-${index}`} role="separator" className="my-1 border-t border-stone-100 dark:border-stone-700" />
         }
         if (item.type === 'heading') {
           return (
-            <p key={`heading-${index}`} className="px-3 pb-1 pt-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+            <p key={`heading-${index}`} className="px-3 pb-1 pt-1.5 text-[11px] font-semibold text-stone-500 dark:text-stone-400">
               {item.label}
             </p>
           )
@@ -102,7 +102,7 @@ export function ContextMenu({ position, items, onClose, title }: ContextMenuProp
           className={`block w-full px-3 py-1.5 text-left text-sm outline-none transition ${
             item.danger
               ? 'text-red-600 hover:bg-red-50 focus:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 dark:focus:bg-red-950/40'
-              : 'text-gray-700 hover:bg-amber-50 focus:bg-amber-50 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:bg-gray-700'
+              : 'text-stone-700 hover:bg-stone-100 focus:bg-stone-100 dark:text-stone-200 dark:hover:bg-white/[0.06] dark:focus:bg-white/[0.06]'
           }`}
         >
           {item.checked !== undefined && (
@@ -110,8 +110,8 @@ export function ContextMenu({ position, items, onClose, title }: ContextMenuProp
               aria-hidden
               className={`mr-2 inline-flex h-3.5 w-3.5 items-center justify-center rounded border align-[-2px] text-[10px] leading-none ${
                 item.checked
-                  ? 'border-amber-700 bg-amber-700 text-white dark:border-amber-500 dark:bg-amber-500'
-                  : 'border-amber-300 dark:border-gray-500'
+                  ? 'border-brand bg-brand text-white dark:border-brand-dark dark:bg-brand-dark dark:text-page-dark'
+                  : 'border-stone-300 dark:border-stone-500'
               }`}
             >
               {item.checked && '✓'}
