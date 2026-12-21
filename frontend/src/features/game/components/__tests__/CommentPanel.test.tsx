@@ -323,3 +323,34 @@ describe('CommentPanel — 수 메모 삭제', () => {
     expect(screen.queryByRole('button', { name: '메모 삭제' })).not.toBeInTheDocument()
   })
 })
+
+describe('CommentPanel — 수 피드백 (분류·평가 변화)', () => {
+  const ev = (moveIndex: number, classification: 'mistake' | null, before: number, after: number) => ({
+    moveIndex, evalBefore: { cp: before, mate: null }, evalAfter: { cp: after, mate: null }, cpLoss: 0, classification,
+  })
+
+  beforeEach(() => {
+    useBoardStore.getState().loadMoves(SAMPLE_MOVES)
+    useBoardStore.getState().setAnalysis({
+      evaluations: [ev(0, null, 30, 35), ev(1, 'mistake', 35, 227)],
+      depth: 18,
+      analyzedAt: '',
+    })
+  })
+
+  it('분류된 수는 분류 이름과 수 전후 평가를 보여준다', () => {
+    useBoardStore.getState().goToMove(1)
+    renderPanel()
+
+    expect(screen.getByTestId('move-feedback-label')).toHaveTextContent('?실수')
+    expect(screen.getByText('평가 +0.3 → +2.3')).toBeInTheDocument() // 0.35는 부동소수 표현상 0.3으로 내려간다
+  })
+
+  it('분류가 없는 수에는 보여주지 않는다', () => {
+    useBoardStore.getState().goToMove(0)
+    renderPanel()
+
+    expect(screen.queryByTestId('move-feedback-label')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^평가 /)).not.toBeInTheDocument()
+  })
+})

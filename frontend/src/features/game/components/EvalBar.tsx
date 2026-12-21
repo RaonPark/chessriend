@@ -58,11 +58,11 @@ export function EvalBar({ evaluation, isEvaluating, orientation = 'white' }: Eva
 
   // 상단/하단 색상도 orientation에 따라 뒤집기
   const topColor = isFlipped
-    ? 'bg-white transition-all duration-300 ease-out dark:bg-gray-200'
-    : 'bg-gray-800 transition-all duration-300 ease-out dark:bg-gray-600'
+    ? 'bg-white transition-all duration-300 ease-out dark:bg-stone-200'
+    : 'bg-stone-800 transition-all duration-300 ease-out dark:bg-stone-950'
   const bottomColor = isFlipped
-    ? 'bg-gray-800 dark:bg-gray-600'
-    : 'bg-white dark:bg-gray-200'
+    ? 'bg-stone-800 dark:bg-stone-950'
+    : 'bg-white dark:bg-stone-200'
 
   const isWhiteAdvantage = evaluation != null && (
     (evaluation.cp !== null && evaluation.cp > 0) ||
@@ -78,11 +78,11 @@ export function EvalBar({ evaluation, isEvaluating, orientation = 'white' }: Eva
   // 텍스트 색상: 배경이 밝으면 어두운 글씨, 배경이 어두우면 밝은 글씨
   const topIsDark = !isFlipped
   const textColor = showOnBottom
-    ? (topIsDark ? 'text-gray-700' : 'text-gray-200')   // bottom: flipped면 어두운 배경, 아니면 밝은 배경
-    : (topIsDark ? 'text-gray-200' : 'text-gray-700')   // top
+    ? (topIsDark ? 'text-stone-700' : 'text-stone-100')   // bottom: flipped면 어두운 배경, 아니면 밝은 배경
+    : (topIsDark ? 'text-stone-100' : 'text-stone-700')   // top
 
   return (
-    <div className="relative flex h-full w-7 flex-col overflow-hidden rounded-md border border-amber-200 dark:border-gray-600" title={evaluation ? `Depth ${evaluation.depth}` : ''}>
+    <div className="relative flex h-full w-6 flex-col overflow-hidden rounded-md ring-1 ring-stone-300 dark:ring-stone-700" title={evaluation ? `Depth ${evaluation.depth}` : ''}>
       {/* 상단 영역 */}
       <div
         className={topColor}
@@ -97,7 +97,7 @@ export function EvalBar({ evaluation, isEvaluating, orientation = 'white' }: Eva
       <div className={`absolute inset-x-0 flex items-center justify-center ${
         showOnBottom ? 'bottom-1' : 'top-1'
       }`}>
-        <span className={`text-[10px] font-bold ${textColor}`}>
+        <span className={`text-[9px] font-bold tabular-nums ${textColor}`}>
           {isEvaluating && !evaluation ? '...' : formatEval(evaluation)}
         </span>
       </div>

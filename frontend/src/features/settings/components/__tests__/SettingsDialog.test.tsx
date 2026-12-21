@@ -20,7 +20,7 @@ function renderLayout() {
 describe('설정 다이얼로그', () => {
   beforeEach(() => {
     localStorage.clear()
-    useSettingsStore.setState({ showBestMoveArrow: false, theme: 'system' })
+    useSettingsStore.setState({ showBestMoveArrow: false, showMoveFeedback: true, theme: 'system' })
     document.documentElement.classList.remove('dark')
   })
 
@@ -69,5 +69,19 @@ describe('설정 다이얼로그', () => {
 
     await userEvent.click(screen.getByRole('radio', { name: '라이트' }))
     expect(document.documentElement).not.toHaveClass('dark')
+  })
+
+  it('수 피드백은 기본으로 켜져 있고, 끄면 바로 적용·저장된다', async () => {
+    renderLayout()
+    await userEvent.click(screen.getByRole('button', { name: '설정' }))
+
+    const toggle = screen.getByRole('switch', { name: '수 피드백' })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+
+    await userEvent.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(useSettingsStore.getState().showMoveFeedback).toBe(false)
+    expect(localStorage.getItem('chessriend-settings')).toContain('"showMoveFeedback":false')
   })
 })

@@ -1,5 +1,8 @@
 import { useEffect, useCallback, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
+import { Icon } from '@/shared/components/Icon'
+import { BTN_PRIMARY, BTN_SECONDARY } from '@/shared/styles/buttonStyles'
 import { useBoardStore, selectCurrentArrows } from '../stores/boardStore'
 import { useSettingsStore } from '@/features/settings'
 import { useStockfish, type EvalResult } from '../hooks/useStockfish'
@@ -8,7 +11,10 @@ import { gameKeys } from '../api/queryKeys'
 import { GameBoard } from './GameBoard'
 import { MoveList } from './MoveList'
 import { BoardControls } from './BoardControls'
+import { ArrowHelp } from './ArrowHelp'
 import { EvalBar } from './EvalBar'
+import { EvalGraph } from './EvalGraph'
+import { GameNicknameHeader } from './GameNote'
 import { AnalysisProgress } from './AnalysisProgress'
 import { CommentPanel } from './CommentPanel'
 import { PuzzleLineSaveButton } from './PuzzleLineSaveButton'
@@ -18,6 +24,9 @@ import { summarizeAnalysis } from '../utils/analysisStats'
 import { getPlayerBadge } from '../utils/outcome'
 import { clockAt, sideToMove } from '../utils/clock'
 import { playUciLine } from '../utils/lineParam'
+import { evalGraphPoints } from '../utils/evalGraph'
+import { openingFamilyOf } from '../utils/gameDisplay'
+import { materialFromFen } from '../utils/material'
 import type { GameDetailResponse } from '../types/game'
 import { ANALYSIS_DEPTH } from '../constants'
 
@@ -65,6 +74,7 @@ export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotati
   const activeVariationIndex = useBoardStore((s) => s.activeVariationIndex)
   const lineStartFen = useBoardStore((s) => (initialMoveIndex != null ? s.mainlineFens[initialMoveIndex + 1] : undefined))
   const showBestMoveArrow = useSettingsStore((s) => s.showBestMoveArrow)
+  const showMoveFeedback = useSettingsStore((s) => s.showMoveFeedback)
 
   // owner가 흑 플레이어일 때만 흑 시점. owner가 없거나(PGN 등) 백이면 백 시점 고정.
   const orientation = ownerUsername && ownerUsername.toLowerCase() === blackName.toLowerCase() ? 'black' : 'white'
@@ -174,6 +184,9 @@ export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotati
   }, [handleKeyDown])
 
   const stats = useMemo(() => (analysis ? summarizeAnalysis(analysis, moves) : null), [analysis, moves])
+  const graphPoints = useMemo(() => (analysis ? evalGraphPoints(analysis, moves) : []), [analysis, moves])
+  // 잡은 기물은 지금 보드(변형선 포함)의 기물 배치에서 센다
+  const material = useMemo(() => materialFromFen(currentFen), [currentFen])
   // 보드 방향 기준: 아래 = 내 시점 색, 위 = 상대
   const topColor = orientation === 'white' ? 'black' : 'white'
   const playerBar = (color: 'white' | 'black') => (
@@ -186,128 +199,176 @@ export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotati
       // 변형선에서는 분기 지점(currentIndex)의 시계를 보여주되, 실제 대국 흐름이 아니므로 차례 강조는 끈다
       clockMs={clockAt(moves, currentIndex, color, game.initialClockMs)}
       isToMove={!isInVariation && sideToMove(currentIndex) === color}
+      material={material[color]}
     />
   )
 
+  const toolButton = `${BTN_SECONDARY} h-7 whitespace-nowrap !px-2.5 !py-0 !text-[12px]`
+
   return (
-    <div className="flex flex-col gap-4 md:flex-row">
-      {/* 왼쪽: 대국자 바 + Eval Bar·체스보드 + 대국자 바 + 네비게이션 */}
-      <div className="flex w-full flex-col gap-1.5 md:w-auto md:self-start">
-        {playerBar(topColor)}
+    // 배치·보드 크기 계산은 index.css의 .review-* (시안 docs/mockups/review-ui.html A안)
+    <div className="review-shell">
+      <div className="review-layout">
+        {/* 왼쪽: 평가 막대 + 보드 — 한 변이 --board */}
         <div className="flex gap-2">
-          <div className="hidden sm:block md:h-[420px] lg:h-[480px] xl:h-[560px]">
+          <div className="h-[var(--board)] shrink-0">
             <EvalBar evaluation={displayEvaluation} isEvaluating={displayIsEvaluating} orientation={orientation} />
           </div>
-          <div className="w-full md:w-[420px] lg:w-[480px] xl:w-[560px]">
-            <GameBoard orientation={orientation} bestMove={bestMove} />
+          <div className="w-[var(--board)] shrink-0">
+            <GameBoard orientation={orientation} bestMove={bestMove} showMoveFeedback={showMoveFeedback} />
           </div>
         </div>
-        {playerBar(orientation)}
-        <div className="pt-1.5">
-          <BoardControls />
-        </div>
-      </div>
 
-      {/* 오른쪽: 상태 줄 + 탭 (기보·메모 / 경기 정보) */}
-      <div className="min-w-0 flex-1">
-        <div role="tablist" aria-label="게임 패널" className="mb-2 flex gap-1 rounded-xl bg-amber-100 p-1 dark:bg-gray-800">
-          {RIGHT_TABS.map(({ id, label }) => (
-            <button
-              key={id}
-              role="tab"
-              id={`game-tab-${id}`}
-              aria-selected={tab === id}
-              aria-controls={`game-tabpanel-${id}`}
-              onClick={() => setTab(id)}
-              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                tab === id
-                  ? 'bg-white font-semibold text-amber-800 shadow-sm dark:bg-gray-700 dark:text-amber-300'
-                  : 'text-amber-700 hover:bg-amber-50 dark:text-gray-400 dark:hover:bg-gray-700/50'
-              }`}
+        {/* 오른쪽 패널: 머리(목록·이름·탭) → 대국자 → 탭 내용 → 수 이동 */}
+        <section className="review-panel flex min-w-0 flex-col overflow-hidden rounded-lg bg-white ring-1 ring-stone-200 dark:bg-surface-dark dark:ring-stone-800">
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-stone-200 px-2.5 dark:border-stone-800">
+            <Link
+              to="/games"
+              className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-md pl-1 pr-2 text-[13px] font-semibold text-brand hover:bg-stone-100 dark:text-brand-dark dark:hover:bg-white/[0.06]"
             >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {/* 상태 줄: 공간이 모자라면 글자를 접지 않고 버튼들이 다음 줄로 넘어감 */}
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-          <span className="whitespace-nowrap text-xs text-amber-600 dark:text-amber-400">
-            {isReady ? (displayIsEvaluating ? '분석 중...' : `Stockfish · depth ${displayEvaluation?.depth ?? '-'}`) : 'Stockfish 로딩 중...'}
-          </span>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            {!batch.isAnalyzing && !analysis && isReady && (
-              <button
-                onClick={handleStartAnalysis}
-                className="whitespace-nowrap rounded-lg border border-amber-300 px-3 py-1 text-xs font-medium text-amber-700 transition hover:bg-amber-50 dark:border-gray-600 dark:text-amber-400 dark:hover:bg-gray-700"
-              >
-                게임 분석
-              </button>
-            )}
-            {hasArrows && (
-              <button
-                onClick={clearCurrentArrows}
-                className="whitespace-nowrap rounded-lg border border-amber-300 px-3 py-1 text-xs font-medium text-amber-700 transition hover:bg-amber-50 dark:border-gray-600 dark:text-amber-400 dark:hover:bg-gray-700"
-              >
-                화살표 지우기
-              </button>
-            )}
-            {isInVariation && (
-              <span className="whitespace-nowrap rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">
-                분석 모드
-              </span>
-            )}
-            {annotationsDirty && onSaveAnnotations && (
-              <button
-                onClick={onSaveAnnotations}
-                disabled={isSaving}
-                className="whitespace-nowrap rounded-lg bg-amber-600 px-3 py-1 text-xs font-medium text-white transition hover:bg-amber-700 disabled:opacity-50 dark:bg-amber-700 dark:hover:bg-amber-600"
-              >
-                {isSaving ? '저장 중...' : '저장 (Ctrl+S)'}
-              </button>
-            )}
+              <Icon name="chevronLeft" />
+              게임 목록
+            </Link>
+            <div className="min-w-0 flex-1">
+              {game.nickname ? (
+                <GameNicknameHeader nickname={game.nickname} />
+              ) : (
+                // 오프닝은 대분류만 (Italian Game: Fried Liver Attack → Italian Game) — 전체 이름은 경기 정보 탭에 있다. 탭 쪽(오른쪽)에 붙인다
+                game.opening && (
+                  <p className="truncate text-right text-[13px] text-stone-500 dark:text-stone-400" title={game.opening.name}>
+                    {openingFamilyOf(game.opening.name)}
+                  </p>
+                )
+              )}
+            </div>
+            <div role="tablist" aria-label="게임 패널" className="flex shrink-0 gap-0.5 rounded-md bg-stone-100 p-0.5 dark:bg-white/[0.06]">
+              {RIGHT_TABS.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  id={`game-tab-${id}`}
+                  aria-selected={tab === id}
+                  aria-controls={`game-tabpanel-${id}`}
+                  onClick={() => setTab(id)}
+                  className={`h-7 rounded-[5px] px-2.5 text-[12px] transition ${
+                    tab === id
+                      ? 'bg-white font-bold text-stone-900 shadow-sm dark:bg-stone-700 dark:text-white'
+                      : 'text-stone-600 hover:text-stone-900 dark:text-stone-300 dark:hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
 
-        {showLineSave && <PuzzleLineSaveButton onSave={handleSaveLine} isSaving={Boolean(isSaving)} />}
+          {/* 대국자 — 보드 방향과 같이 위가 상대, 아래가 내 시점 색 */}
+          <div className="shrink-0 divide-y divide-stone-100 border-b border-stone-200 dark:divide-stone-800/70 dark:border-stone-800">
+            {playerBar(topColor)}
+            {playerBar(orientation)}
+          </div>
 
-        {/* 분석 저장 결과 인라인 배너 */}
-        {analysisSaveMessage && (
           <div
-            role="status"
-            className={`mb-2 rounded-lg border px-3 py-2 text-xs ${
-              analysisSaveMessage.kind === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
-                : 'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300'
-            }`}
+            role="tabpanel"
+            id={`game-tabpanel-${tab}`}
+            aria-labelledby={`game-tab-${tab}`}
+            className="flex min-h-0 flex-1 flex-col"
           >
-            {analysisSaveMessage.text}
-          </div>
-        )}
+            {tab === 'moves' ? (
+              <>
+                {/* 평가 그래프 / 분석 진행 / 분석 시작 */}
+                <div className="shrink-0 border-b border-stone-200 dark:border-stone-800">
+                  {batch.isAnalyzing ? (
+                    <AnalysisProgress current={batch.progress.current} total={batch.progress.total} onCancel={batch.cancelAnalysis} />
+                  ) : analysis ? (
+                    <div className="px-3.5 py-2.5">
+                      <EvalGraph
+                        points={graphPoints}
+                        totalMoves={moves.length}
+                        currentIndex={currentIndex}
+                        onSelect={goToMove}
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3 px-3.5 py-3">
+                      <p className="text-[12px] leading-5 text-stone-500 dark:text-stone-400">
+                        분석하면 수 분류와 평가 그래프가 생기고 수마다 메모를 쓸 수 있습니다.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleStartAnalysis}
+                        disabled={!isReady}
+                        className={`${BTN_PRIMARY} ml-auto h-9 shrink-0 whitespace-nowrap !py-0`}
+                      >
+                        게임 분석
+                      </button>
+                    </div>
+                  )}
+                </div>
 
-        {/* 배치 분석 진행률 */}
-        {batch.isAnalyzing && (
-          <div className="mb-2">
-            <AnalysisProgress
-              current={batch.progress.current}
-              total={batch.progress.total}
-              onCancel={batch.cancelAnalysis}
-            />
-          </div>
-        )}
+                {/* 도구 줄: 공간이 모자라면 버튼들이 다음 줄로 넘어감 */}
+                <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-stone-200 px-3.5 py-1 dark:border-stone-800">
+                  <span className="whitespace-nowrap text-[12px] text-stone-500 dark:text-stone-400">
+                    {isReady ? (displayIsEvaluating ? '분석 중...' : `Stockfish · depth ${displayEvaluation?.depth ?? '-'}`) : 'Stockfish 로딩 중...'}
+                  </span>
+                  {isInVariation && (
+                    <span className="whitespace-nowrap rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
+                      분석 모드
+                    </span>
+                  )}
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                    {hasArrows && (
+                      <button type="button" onClick={clearCurrentArrows} className={toolButton}>
+                        화살표 지우기
+                      </button>
+                    )}
+                    {annotationsDirty && onSaveAnnotations && (
+                      <button
+                        type="button"
+                        onClick={onSaveAnnotations}
+                        disabled={isSaving}
+                        className={`${BTN_PRIMARY} h-7 whitespace-nowrap !px-2.5 !py-0 !text-[12px]`}
+                      >
+                        {isSaving ? '저장 중...' : '저장 (Ctrl+S)'}
+                      </button>
+                    )}
+                    {analysis && <ArrowHelp showBestMove={Boolean(bestMove)} />}
+                  </div>
+                </div>
 
-        <div role="tabpanel" id={`game-tabpanel-${tab}`} aria-labelledby={`game-tab-${tab}`}>
-          {tab === 'moves' ? (
-            <>
-              <div className="mb-2">
+                {showLineSave && (
+                  <div className="shrink-0 border-b border-stone-200 p-2.5 dark:border-stone-800">
+                    <PuzzleLineSaveButton onSave={handleSaveLine} isSaving={Boolean(isSaving)} />
+                  </div>
+                )}
+
+                {/* 분석 저장 결과 인라인 배너 */}
+                {analysisSaveMessage && (
+                  <div
+                    role="status"
+                    className={`shrink-0 border-b border-stone-200 px-3.5 py-2 text-[12px] font-semibold dark:border-stone-800 ${
+                      analysisSaveMessage.kind === 'success'
+                        ? 'bg-win/[0.07] text-win dark:text-win-dark'
+                        : 'bg-loss/[0.07] text-loss dark:text-loss-dark'
+                    }`}
+                  >
+                    {analysisSaveMessage.text}
+                  </div>
+                )}
+
+                <MoveList />
                 <CommentPanel onPersist={onSaveAnnotations} isPersisting={isSaving} />
+              </>
+            ) : (
+              <div className="min-h-0 flex-1 overflow-y-auto p-3 [scrollbar-width:thin]">
+                <GameInfoPanel game={game} analysis={analysis} onDelete={onDelete} isDeleting={isDeleting} />
               </div>
-              <MoveList />
-            </>
-          ) : (
-            <GameInfoPanel game={game} analysis={analysis} onDelete={onDelete} isDeleting={isDeleting} />
-          )}
-        </div>
+            )}
+          </div>
+
+          <BoardControls />
+        </section>
       </div>
     </div>
   )

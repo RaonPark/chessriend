@@ -58,6 +58,8 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
 function SettingsPanel() {
   const showBestMoveArrow = useSettingsStore((s) => s.showBestMoveArrow)
   const setShowBestMoveArrow = useSettingsStore((s) => s.setShowBestMoveArrow)
+  const showMoveFeedback = useSettingsStore((s) => s.showMoveFeedback)
+  const setShowMoveFeedback = useSettingsStore((s) => s.setShowMoveFeedback)
   const theme = useSettingsStore((s) => s.theme)
   const setTheme = useSettingsStore((s) => s.setTheme)
 
@@ -94,6 +96,13 @@ function SettingsPanel() {
           description="Stockfish가 찾은 현재 포지션의 최선수를 보드에 파란 화살표로 표시합니다."
           checked={showBestMoveArrow}
           onChange={setShowBestMoveArrow}
+        />
+        <div className="my-3 border-t border-stone-100 dark:border-stone-800" />
+        <ToggleRow
+          label="수 피드백"
+          description="복기할 때 분류된 수(!! ! ?? ? ?!)의 도착 칸에 기호를 표시합니다."
+          checked={showMoveFeedback}
+          onChange={setShowMoveFeedback}
         />
       </section>
     </div>

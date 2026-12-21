@@ -12,10 +12,10 @@ interface GameNoteProps {
   memo: string | null | undefined
 }
 
-/** 상세 화면 맨 위의 게임 이름(애칭) — 표시만. 이름 변경은 게임 목록에서 우클릭 → "게임 이름 변경" */
+/** 복기 패널 머리의 게임 이름(애칭) — 표시만. 이름 변경은 게임 목록에서 우클릭 → "게임 이름 변경" */
 export function GameNicknameHeader({ nickname }: { nickname: string | null | undefined }) {
   if (!nickname) return null
-  return <h1 className="truncate text-2xl font-bold text-amber-900 dark:text-amber-100">{nickname}</h1>
+  return <h1 className="truncate text-[14px] font-bold text-stone-900 dark:text-stone-50">{nickname}</h1>
 }
 
 /** "경기 정보" 탭의 게임 메모 (보기 ↔ 수정). 애칭은 기존 값을 함께 보낸다. */
@@ -43,16 +43,16 @@ export function GameMemoSection({ gameId, nickname, memo }: GameNoteProps) {
   }
 
   return (
-    <section className="rounded-xl border border-amber-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
+    <section className="rounded-lg p-3 ring-1 ring-stone-200 dark:ring-stone-800">
       <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-xs font-semibold text-amber-700 dark:text-amber-400">게임 메모</h3>
+        <h3 className="text-[13px] font-bold text-stone-800 dark:text-stone-100">게임 메모</h3>
         {memo && !editing && (
           <div className="flex items-center gap-0.5">
             <button
               type="button"
               aria-label="메모 수정"
               onClick={() => setEditing(true)}
-              className="rounded-md px-1.5 text-sm text-amber-600 hover:bg-amber-100 dark:text-amber-400 dark:hover:bg-gray-700"
+              className="rounded-md px-1.5 text-sm text-stone-500 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-white/[0.06]"
             >
               ✎
             </button>
@@ -62,7 +62,7 @@ export function GameMemoSection({ gameId, nickname, memo }: GameNoteProps) {
               title="메모 삭제"
               onClick={() => void remove()}
               disabled={update.isPending}
-              className="rounded-md p-1 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:text-gray-500 dark:hover:bg-red-950/30 dark:hover:text-red-400"
+              className="rounded-md p-1 text-stone-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:text-stone-500 dark:hover:bg-red-950/30 dark:hover:text-red-400"
             >
               <TrashIcon />
             </button>
@@ -85,15 +85,15 @@ export function GameMemoSection({ gameId, nickname, memo }: GameNoteProps) {
               if (e.key === 'Escape') setEditing(false)
               if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save()
             }}
-            className="w-full resize-y rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-gray-800 focus:border-amber-400 focus:outline-none dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+            className="block w-full resize-y rounded-md border border-stone-300 bg-white px-2.5 py-2 text-[13px] text-stone-900 placeholder:text-stone-400 focus:border-brand focus:outline-none dark:border-stone-700 dark:bg-page-dark dark:text-stone-100 dark:focus:border-brand-dark"
           />
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-amber-500 dark:text-gray-500">Ctrl+Enter 저장 · Esc 취소</span>
+            <span className="text-[11px] text-stone-400 dark:text-stone-500">Ctrl+Enter 저장 · Esc 취소</span>
             <div className="flex gap-1.5">
               <button
                 type="button"
                 onClick={() => setEditing(false)}
-                className="rounded px-2.5 py-1 text-xs text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"
+                className="h-7 rounded-md px-2.5 text-[12px] font-semibold text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-white/[0.06]"
               >
                 취소
               </button>
@@ -101,7 +101,7 @@ export function GameMemoSection({ gameId, nickname, memo }: GameNoteProps) {
                 type="button"
                 onClick={() => void save()}
                 disabled={update.isPending}
-                className="rounded bg-amber-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50 dark:bg-amber-700 dark:hover:bg-amber-600"
+                className="h-7 rounded-md bg-brand px-3 text-[12px] font-bold text-white hover:bg-brand-hover disabled:opacity-50 dark:bg-brand-dark dark:text-page-dark dark:hover:bg-brand-dark-hover"
               >
                 {update.isPending ? '저장 중...' : '저장'}
               </button>
@@ -109,12 +109,12 @@ export function GameMemoSection({ gameId, nickname, memo }: GameNoteProps) {
           </div>
         </div>
       ) : memo ? (
-        <p className="whitespace-pre-wrap text-sm text-gray-900 dark:text-white">{memo}</p>
+        <p className="whitespace-pre-wrap text-[13px] text-stone-900 dark:text-white">{memo}</p>
       ) : (
         <button
           type="button"
           onClick={() => setEditing(true)}
-          className="w-full rounded-lg border border-dashed border-amber-300 px-3 py-2 text-left text-sm text-amber-500 hover:bg-amber-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-900"
+          className="w-full rounded-md border border-dashed border-stone-300 px-2.5 py-2 text-left text-[13px] text-stone-400 hover:border-stone-400 dark:border-stone-700 dark:text-stone-500 dark:hover:border-stone-500"
         >
           게임 메모 추가
         </button>

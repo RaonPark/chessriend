@@ -1,12 +1,16 @@
 import type { MoveClassification } from '../types/game'
 
-/** 기보 표기 기호 (수 목록·대국자 바 공용) */
-export const MOVE_SYMBOLS: Record<MoveClassification, { symbol: string; label: string; className: string }> = {
-  brilliant: { symbol: '!!', label: 'Brilliant', className: 'text-cyan-600 dark:text-cyan-400' },
-  only: { symbol: '!', label: 'Only move', className: 'text-sky-600 dark:text-sky-400' },
-  blunder: { symbol: '??', label: 'Blunder', className: 'text-red-600 dark:text-red-400' },
-  mistake: { symbol: '?', label: 'Mistake', className: 'text-orange-600 dark:text-orange-400' },
-  inaccuracy: { symbol: '?!', label: 'Inaccuracy', className: 'text-yellow-600 dark:text-yellow-400' },
+/**
+ * 기보 표기 기호 (수 목록·대국자 바 공용).
+ * koLabel은 수 피드백(보드 배지·현재 수 칩)에 쓰는 한국어 이름 — 표기는 docs/patch-notes/GLOSSARY.md를 따른다.
+ * badgeClassName은 그 배지·칩의 채움색
+ */
+export const MOVE_SYMBOLS: Record<MoveClassification, { symbol: string; label: string; koLabel: string; className: string; badgeClassName: string }> = {
+  brilliant: { symbol: '!!', label: 'Brilliant', koLabel: '탁월수', className: 'text-cyan-600 dark:text-cyan-400', badgeClassName: 'bg-cyan-600' },
+  only: { symbol: '!', label: 'Only move', koLabel: '유일수', className: 'text-sky-600 dark:text-sky-400', badgeClassName: 'bg-sky-600' },
+  blunder: { symbol: '??', label: 'Blunder', koLabel: '블런더', className: 'text-red-600 dark:text-red-400', badgeClassName: 'bg-red-600' },
+  mistake: { symbol: '?', label: 'Mistake', koLabel: '실수', className: 'text-orange-600 dark:text-orange-400', badgeClassName: 'bg-orange-600' },
+  inaccuracy: { symbol: '?!', label: 'Inaccuracy', koLabel: '부정확한 수', className: 'text-yellow-600 dark:text-yellow-400', badgeClassName: 'bg-yellow-600' },
 }
 
 /**
