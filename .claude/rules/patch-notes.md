@@ -9,7 +9,7 @@ paths:
   - `TEMPLATE.md`: 양식과 작성 규칙
   - `EXAMPLES.md`: 사람이 쓴 실제 패치 노트 문장. 말투와 단어 고르는 법은 이 예시를 따른다
   - `GLOSSARY.md`: 화면 이름과 체스 용어 표기, 쓰지 않는 말. 새 표기는 더하기 전에 사용자에게 묻는다(`glossary.md`)
-- 기준 예시는 `docs/patch-notes/2026-12-07_tactic-puzzles.md`
+- 기준 예시는 `docs/patch-notes/2026-12-13_import-incremental-cooldown.md`(짧은 패치) · `docs/patch-notes/2026-12-12_opening-grouping.md`(새 기능)
 - 파일 이름은 `YYYY-MM-DD_{feature}.md`. 날짜는 내보내는 날이다
 - 맨 위에 front matter(`version`·`date`·`title`·`summary`)를 둔다. 앱 **패치 노트** 화면(`/patch-notes`)이 이 폴더의 날짜 글을 빌드 때 리소스로 복사해 읽는다(`build.gradle.kts` `processResources`, `patchnote/`). 버전 규칙은 `TEMPLATE.md`
 - 고친 뒤 `ClasspathPatchNoteSourceTest`를 돌린다. 형식 오류, 버전 중복, 굵게 끊김을 잡는다

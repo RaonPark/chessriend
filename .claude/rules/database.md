@@ -50,7 +50,7 @@ bindQuery(finalQuery).map { row, _ -> toEntity(row) }.all().asFlow()
 databaseClient.sql("SELECT * FROM games WHERE source = :source")
 ```
 
-> 실제 구현: `bindQuery`는 어댑터마다 `private fun`으로 들어 있다(`GamePersistenceAdapter`·`GameAnalysisPersistenceAdapter`·`FolderPersistenceAdapter`·`PuzzlePersistenceAdapter`). 새 어댑터도 같은 형태를 따르고, 바인딩 규칙(JSONB·null)을 바꾸면 네 곳을 함께 고친다.
+> 실제 구현: `bindQuery`는 어댑터마다 `private fun`으로 들어 있다(`GamePersistenceAdapter`·`GameAnalysisPersistenceAdapter`·`FolderPersistenceAdapter`·`PuzzlePersistenceAdapter`·`PositionEvalCachePersistenceAdapter`). 새 어댑터도 같은 형태를 따르고, 바인딩 규칙(JSONB·null)을 바꾸면 모두 함께 고친다.
 
 ## JSONB
 

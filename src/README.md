@@ -234,16 +234,21 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 
 | 메서드 | 경로 | 설명 |
 |--------|------|------|
-| `GET` | `/api/games` | 게임 목록. 쿼리: `page`, `size`, `source`, `timeCategory`(여러 개 — `?timeCategory=BULLET&timeCategory=ULTRABULLET`), `analyzed`(`true`면 분석을 저장한 게임만), `outcome`(WIN/LOSS/DRAW, 소유자 관점), `ratingBand`(상대 레이팅 구간, `UNRATED` 포함), `openingFamily`·`openingVariation`(패밀리 안의 변화, 하위 변화 포함)·`openingBase`(`true`면 변화 이름 없는 게임만 — 변화·기본형은 패밀리와 함께, 둘을 같이 보내면 400), `folderId`. 응답에 분석 요약(`analysisSummary`)·폴더 태그·애칭/메모·마지막 장면 `finalFen`(읽을 때 수순을 재생해 계산, 수가 없으면 시작 장면) 포함 |
-| `GET` | `/api/games/openings` | 오프닝 패밀리 → 변화 2단계 게임 수 `[{family, count, variations: [{variation, count}]}]`. 많은 순, `variation: null`(기본형)은 맨 끝 |
-| `GET` | `/api/games/openings/summary` | 오프닝 머리판 `{family, variation?, line?: {fen, moves}, wins, draws, losses, analyzedCount, avgAcpl?}`. 쿼리는 목록과 같은 `openingFamily`(필수)·`openingVariation`·`openingBase`. 목록의 결과·시간·분석 필터와 상관없이 그 오프닝 전체. `line`은 리체스 오프닝 표에 그 이름이 없으면 null, `avgAcpl`(내 쪽 cp loss 평균)은 분석한 게임이 없으면 null |
-| `GET` | `/api/games/{id}` | 게임 상세(수순 + 수별 메모·변형선·화살표 + 분석 + 애칭/메모) |
-| `POST` | `/api/games/from-pgn` | PGN 문자열로 게임 생성 (TimeControl·Event 태그로 시간 분류) |
-| `GET` | `/api/games/import` | 외부 API 게임 가져오기 — SSE(`text/event-stream`). 쿼리: `source`, `username`, `since`, `until`, `max`, `timeCategory`, `rated`, `color`, `vs`. `since`·`until`이 둘 다 없으면 이 플랫폼·닉네임으로 마지막 저장한 게임 다음부터 오래된 순으로 `max`개(다시 부르면 이어서). 같은 플랫폼·닉네임 가져오기가 성공한 지 60초 안이면 429 + `Retry-After` |
-| `GET` | `/api/games/import/status` | 가져오기 상태 `{latestGameAt?, cooldownRemainingSeconds}`. 쿼리: `source`, `username`(대소문자 무시). EventSource가 429를 읽지 못해 화면이 누르기 전에 쓴다 |
+| `GET` | `/api/games` | 게임 목록(페이지네이션, 필터·분석 요약·폴더 태그·마지막 장면 포함) |
+| `GET` | `/api/games/openings` | 오프닝 패밀리 → 바리에이션 2단계 게임 수 (많은 순, 기본형은 맨 끝) |
+| `GET` | `/api/games/openings/summary` | 고른 오프닝 전체의 머리판(수순·전적·분석한 게임 수·평균 cp loss) |
+| `GET` | `/api/games/{id}` | 게임 상세(수순·메모·변형선·화살표·분석·애칭/메모) |
+| `POST` | `/api/games/from-pgn` | PGN 문자열로 게임 생성 (`TimeControl`·`Event` 태그로 시간 분류) |
+| `GET` | `/api/games/import` | 외부 API 게임 가져오기 — SSE(`text/event-stream`) |
+| `GET` | `/api/games/import/status` | 플랫폼·닉네임별 마지막 게임 시각과 남은 쿨다운 조회 |
 | `PUT` | `/api/games/{id}/annotations` | 수별 메모·변형선·화살표 저장 |
 | `PUT` | `/api/games/{id}/note` | 게임 애칭·메모 저장 (빈 값은 지움) |
 | `DELETE` | `/api/games/{id}` · `/batch` · `/all` | 개별 / 일괄 / 전체 삭제 |
+
+- **`GET /api/games` 쿼리**: `page`, `size`, `source`, `timeCategory`(복수 가능), `analyzed`(`true`면 분석을 저장한 게임만), `outcome`(소유자 관점 `WIN`/`LOSS`/`DRAW`), `ratingBand`(`UNRATED` 포함), `openingFamily`, `openingVariation`, `openingBase`, `folderId`. `openingVariation`·`openingBase`는 `openingFamily`가 필요하며 둘을 함께 보내면 400. `openingVariation`은 하위 변화까지, `openingBase=true`는 변화 이름이 없는 게임(기본형)만.
+- **`GET /api/games/openings/summary` 쿼리**: `openingFamily`(필수), `openingVariation`, `openingBase`. 목록 필터와 무관하게 그 오프닝 전체로 집계. `line`(대표 라인)은 이름이 오프닝 표에 없으면, `avgAcpl`은 분석한 게임이 없으면 `null`.
+- **`GET /api/games/import` 쿼리·제약**: `source`, `username`, `since`, `until`, `max`, `timeCategory`, `rated`, `color`, `vs`. `since`·`until`이 모두 없으면 마지막 저장 게임 다음부터 오래된 순으로 `max`개 이어 받는다. 같은 `(source, username)` 성공 후 60초 안에는 `429` + `Retry-After`.
+- **`GET /api/games/import/status` 쿼리**: `source`, `username`(대소문자 무시). `EventSource`가 `429`를 읽지 못하므로 화면이 요청 전에 조회한다.
 
 ### 분석
 
@@ -288,71 +293,11 @@ OpenAPI UI: springdoc(`/swagger-ui.html`).
 
 ## 개발 방식 (Claude Code)
 
-이 저장소는 Claude Code로 개발한다. 규칙과 자동 검사는 모두 파일로 저장소에 들어 있다. 단계를 왜 이렇게 나눴는지는 [`docs/dev-workflow.md`](../docs/dev-workflow.md)에 있다.
+이 저장소는 Claude Code로 개발한다.
 
-| 위치 | 내용 |
-|------|------|
-| [`CLAUDE.md`](../CLAUDE.md) | 기술 스택, 헥사고날 규칙, 기능 개발 체크리스트, macOS·Windows 차이 |
-| [`.claude/rules/`](../.claude/rules/) | 파일 종류별로 자동으로 읽히는 규칙 (frontmatter `paths`) |
-| [`.claude/skills/`](../.claude/skills/) | 기능 개발·버그 수정 단계별 스킬 |
-| [`.claude/hooks/`](../.claude/hooks/) | 편집·명령·커밋 때 도는 검사. 등록은 `.claude/settings.local.json` |
-
-### 스킬
-
-| 스킬 | 쓰는 때 |
-|------|---------|
-| `/feature-flow` | 새 화면·API·테이블이 생기는 기능. 시안 → 계약 → 구현 → 검증 → 마무리 순서로 진행한다. 그런 요청이면 Claude가 알아서 고른다 |
-| `/bugfix` | 버그 수정. 재현 → 고치기 전에 실패하는 테스트 → 최소 수정 → `/verify` → 작업내역. 버그 수정 요청이면 Claude가 알아서 고른다 |
-| `/mockup` | 새 화면이나 패널의 정적 HTML 시안 (`docs/mockups/`) |
-| `/verify` | 바뀐 기능의 테스트, 실서버 Playwright 확인, PR 전 체크리스트 |
-| `/patch-note` | 사용자가 체감하는 변화를 패치 노트로 (`docs/patch-notes/`) |
-
-### 규칙
-
-| 파일 | 다루는 것 |
-|------|-----------|
-| `kotlin.md` | 널 안전, 코루틴, 로깅, 상수 위치, enum과 sealed 선택 |
-| `spring.md` | WebFlux, DI, 예외 |
-| `database.md` | jOOQ + R2DBC |
-| `architecture.md` | 새 기능을 둘 곳, 컨텍스트 간 참조, UseCase, DTO |
-| `testing.md` | 백엔드·프론트엔드 테스트 |
-| `be-fe-sync.md` | 백엔드와 프론트엔드가 함께 바꿔야 하는 값 |
-| `react.md` | 상태, 타입, feature 경계 |
-| `ui.md` | 네이티브 UI 금지, amber 테마 |
-| `ui-text.md` | 화면 문구 문체(합니다체)와 표기 |
-| `playwright.md` | 브라우저 시나리오 |
-| `docs.md` | 작업내역 위치와 내용 |
-| `patch-notes.md` | 패치 노트 양식, 예시, 용어집 |
-| `glossary.md` | 사용자가 읽는 글에 새 표기를 쓸 때 용어집에 더할지 사용자에게 묻는 법 |
-
-### 훅
-
-모든 훅은 `run-hook.sh <이름>`을 거쳐 OS별로 갈린다. macOS는 `.claude/hooks/<이름>.sh`, Windows(Git Bash)는 `.claude/hooks/windows/<이름>.sh`를 실행한다. 훅을 고치면 두 판을 함께 맞춘다. Windows 판은 python이나 `frontend/node_modules`가 없으면 검사를 건너뛴다.
-
-| 훅 | 이벤트 | 하는 일 |
-|----|--------|---------|
-| `bash-guard` | PreToolUse(Bash) | 재귀 삭제, force push, `.env` 읽기 같은 위험한 명령을 막거나 확인을 받는다 |
-| `worklog-check` | PreToolUse(Bash) | 기능 브랜치(`feat/` `fix/` `update/` 등)에서 작업내역 없이 커밋하면 확인을 받는다 |
-| `flyway-guard` | Pre·PostToolUse(Edit·Write) | 병합된 마이그레이션 수정을 막고, 마이그레이션을 고친 뒤 `generateJooq`를 알려 준다 |
-| `test-style-guard` | PreToolUse(Edit·Write) | 백엔드 테스트에 JUnit `@Test`가 새로 들어오는 것을 막는다 |
-| `domain-deps-check` | PostToolUse | `domain/`에 Spring·jOOQ·R2DBC import가 들어오면 경고한다 |
-| `kotlin-conventions` | PostToolUse | `.block()`, `GlobalScope`, `@Autowired` 필드 주입, `!!`, `ResponseEntity` 등을 막는다 |
-| `eslint-check` | PostToolUse | 편집한 프론트엔드 파일에 ESLint를 돌린다 |
-| `tsc-check` | Stop | 턴이 끝날 때 프론트엔드 타입 검사를 한 번 돌린다 |
-| `notify` | Notification·Stop | 데스크톱 알림 (macOS `osascript`, Windows 토스트) |
-| `readme-check` | 등록 안 함 | 패키지 README가 없으면 경고한다. 등록 방법은 아래 |
-
-`readme-check`를 쓰려면 `.claude/settings.local.json`의 `PostToolUse`(matcher `Edit|Write`)에 다음을 더한다. 막지 않고 경고만 한다.
-
-```json
-{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/run-hook.sh\" readme-check", "timeout": 10 }
-```
-
-### MCP 서버
-
-- `postgres`(`.mcp.json`): 로컬 DB 조회. Claude Code를 띄운 셸에 `POSTGRES_*` 환경 변수가 있어야 한다
-- `serena`(`.claude/settings.local.json`): LSP 기반 코드 분석. 경로가 macOS 기준이다
-- `playwright`: 브라우저 확인
+- 프로젝트 규칙·체크리스트: [`CLAUDE.md`](../CLAUDE.md)
+- 개발 흐름과 설계 원칙: [`docs/dev-workflow.md`](../docs/dev-workflow.md)
+- 스킬·규칙·훅·MCP 상세 목록: [`docs/claude-setup.md`](../docs/claude-setup.md)
 
 ---
 
@@ -370,8 +315,8 @@ OpenAPI UI: springdoc(`/swagger-ui.html`).
 chessriend/
 ├── README.md             # 앱 소개, 시작하기
 ├── src/                  # 백엔드 (Kotlin) — 이 문서
-│   ├── main/kotlin/...   # game/ + shared/  (패키지별 README 있음)
-│   ├── main/resources/   # application.yml, db/migration/V1~V10, logback-spring.xml
+│   ├── main/kotlin/...   # game/ + patchnote/ + shared/  (패키지별 README 있음)
+│   ├── main/resources/   # application.yml, db/migration/V1~V11, logback-spring.xml
 │   └── test/kotlin/...   # Kotest + Testcontainers
 ├── frontend/             # React + TS (frontend/README.md)
 ├── monitoring/           # prometheus / loki / tempo / grafana 설정

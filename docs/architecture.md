@@ -30,30 +30,19 @@ Domain ← Port ← Adapter
 
 ```
 game/
-├── domain/              # 순수 Kotlin 클래스. 외부 의존성 zero.
-│   ├── Game.kt          # 엔티티
-│   ├── Move.kt          # 값 객체
-│   └── Position.kt      # 값 객체 (FEN 기반)
-│
-├── application/         # UseCase 구현 (domain + port 사용)
-│   └── ImportGameUseCase.kt
-│
+├── domain/              # 순수 Kotlin. 외부 의존성 zero. Game, Move, Opening … + analysis/, puzzle/
+├── application/         # UseCase 구현 — *Service, *Worker (ImportGameService 등)
 ├── port/
-│   ├── in/              # Inbound Port - UseCase 인터페이스
-│   │   └── ImportGamePort.kt
-│   └── out/             # Outbound Port - 외부 시스템 인터페이스
-│       ├── GameRepository.kt
-│       └── ChessGameClient.kt
-│
+│   ├── in/              # Inbound Port - *UseCase 인터페이스 (ImportGameUseCase 등)
+│   └── out/             # Outbound Port - GameRepository, ChessGameClient, ChessEngine, ChessRules …
 └── adapter/
-    ├── in/web/          # Inbound Adapter - REST Controller
-    │   └── GameController.kt
+    ├── in/web/          # Inbound Adapter - REST Controller + DTO(*Response.kt)
     └── out/
-        ├── persistence/ # Outbound Adapter - DB 구현
-        │   └── R2dbcGameRepository.kt
-        └── client/      # Outbound Adapter - 외부 API 구현
-            ├── LichessClient.kt
-            └── ChessComClient.kt
+        ├── persistence/ # jOOQ DSL + R2DBC
+        ├── client/      # lichess · chess.com API
+        ├── engine/      # Stockfish 프로세스 풀
+        ├── chess/       # chesslib 체스 규칙 · 오프닝 표
+        └── cache/       # 포지션 평가 캐시 (local · redis)
 ```
 
 ### 흐름 예시: "lichess에서 게임 가져오기"
@@ -91,9 +80,9 @@ GET /api/games/import?source=LICHESS&username=magnus
   5. PuzzleRepository.replaceForGame (게임 퍼즐 교체 + 생성 완료 표시, 같은 수의 퍼즐은 ID 유지)
 
 (헤더 X-Visitor-Id: 브라우저 익명 방문자 UUID)
-GET  /api/puzzles/random?theme=FORK&exclude=12   → 이 방문자가 안 푼 무작위 퍼즐 (테마 필터 — 현재 화면에선 안 씀, 직전 퍼즐 회피)
+GET  /api/puzzles/random?theme=FORK&exclude=12   → 이 방문자가 안 푼 무작위 퍼즐 (테마 필터·직전 퍼즐 회피)
 GET  /api/puzzles/random?includeSolved=true      → 푼 퍼즐도 포함 (다 풀고 "다시 풀기")
-GET  /api/puzzles/themes                          → 테마별 전체/안 푼 퍼즐 수 (현재 화면에선 안 씀)
+GET  /api/puzzles/themes                          → 테마별 전체/안 푼 퍼즐 수
 POST /api/puzzles/{id}/attempts                   → 결과 기록 (SOLVED/FAILED/REVEALED, 첫 결과만)
 ```
 
@@ -146,17 +135,7 @@ lichess API          Backend                    Frontend
 - 수백 게임 import 시 전체 완료 대기 없이 실시간 진행 표시 가능
 - 서버→클라이언트 단방향 스트리밍에 적합 (GraphQL Subscription은 과도함)
 
-**프론트엔드 연동 (추후):**
-```typescript
-const eventSource = new EventSource(
-  '/api/games/import?source=LICHESS&username=magnus'
-);
-eventSource.onmessage = (event) => {
-  const game = JSON.parse(event.data);
-  // 게임 목록에 추가, 진행률 업데이트
-};
-eventSource.onerror = () => eventSource.close();
-```
+**프론트엔드 연동:** `features/game/hooks/useGameImport.ts`가 `EventSource`로 구독한다.
 
 **curl 테스트:**
 ```bash
@@ -201,7 +180,7 @@ frontend/src/
 │   ├── game/           # 게임 목록·가져오기·복기(보드·기보·분석·메모)·폴더
 │   ├── puzzle/         # 전술 퍼즐 (내 게임에서 상대가 실수한 순간 풀기 — 보드 + 패널)
 │   ├── patchnote/      # 패치 노트 (버전 목록 + 글, 상단 메뉴 N 표시, 푸터 버전 링크)
-│   └── settings/       # 브라우저별 사용자 설정 (헤더 다이얼로그, localStorage — 테마·엔진 최선수 화살표)
+│   └── settings/       # 브라우저별 사용자 설정 (헤더 다이얼로그, localStorage — 테마·엔진 최선수 화살표·수 피드백)
 ├── shared/             # 공유 코드
 │   ├── api/            # API 클라이언트 (apiFetch, ApiError)
 │   ├── components/     # Dropdown, ConfirmDialog, ContextMenu 등 공통 UI
@@ -210,9 +189,9 @@ frontend/src/
 ├── test/               # vitest setup, MSW 핸들러
 ├── App.tsx
 └── main.tsx
+```
 
 > 처음 계획했던 `analysis/`, `review/` feature는 따로 두지 않고 `game/` 안에 합쳤다(분석·복기 모두 게임 상세 화면의 일부). 자세한 구조는 [`frontend/README.md`](../frontend/README.md).
-```
 
 ### 핵심 라이브러리
 
@@ -220,54 +199,3 @@ frontend/src/
 |-----------|------|------|
 | **chess.js** | 체스 로직 | 수 이동 검증, FEN/PGN 파싱, 체크/체크메이트 판정 |
 | **react-chessboard** | 보드 UI | 드래그앤드롭, 화살표, 하이라이트 지원 체스보드 컴포넌트 |
-
-### chess.js 기본 사용법
-
-```typescript
-import { Chess } from 'chess.js'
-
-// 새 게임 생성
-const game = new Chess()
-
-// PGN에서 게임 로드
-game.loadPgn('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6')
-
-// 현재 보드 상태 (FEN)
-game.fen() // → 'r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4'
-
-// 수 이동
-game.move('d4')
-game.move({ from: 'e7', to: 'e5' })
-
-// 기보 탐색 (undo/redo)
-game.undo()
-
-// 가능한 수 목록
-game.moves() // → ['a3', 'b3', 'c3', ...]
-```
-
-### react-chessboard 기본 사용법
-
-```tsx
-import { Chessboard } from 'react-chessboard'
-import { Chess } from 'chess.js'
-
-function ReviewBoard() {
-  const [game, setGame] = useState(new Chess())
-
-  function onPieceDrop(source: string, target: string) {
-    const move = game.move({ from: source, to: target })
-    if (move === null) return false // 불법 수
-    setGame(new Chess(game.fen()))
-    return true
-  }
-
-  return (
-    <Chessboard
-      position={game.fen()}
-      onPieceDrop={onPieceDrop}
-      boardWidth={560}
-    />
-  )
-}
-```
