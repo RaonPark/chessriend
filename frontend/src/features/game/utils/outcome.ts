@@ -61,3 +61,12 @@ export function getPlayerBadge(game: OutcomeGame, color: 'white' | 'black'): Pla
   const winner = game.result === '1-0' ? 'white' : game.result === '0-1' ? 'black' : null
   return winner === color ? { text: `승리 (${game.result})`, tone: 'win' } : null
 }
+
+/** 소유자가 둔 색. 소유자가 없거나 양쪽 이름과 맞지 않으면 null */
+export function getOwnerColor(game: OutcomeGame): 'white' | 'black' | null {
+  const owner = game.ownerUsername.trim().toLowerCase()
+  if (!owner) return null
+  if (game.white.name.toLowerCase() === owner) return 'white'
+  if (game.black.name.toLowerCase() === owner) return 'black'
+  return null
+}

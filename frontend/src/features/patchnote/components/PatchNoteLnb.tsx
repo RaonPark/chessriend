@@ -1,3 +1,4 @@
+import { NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/shared/styles/navStyles'
 import type { PatchNoteSummary } from '../types/patchNote'
 import { formatPatchDateShort, groupByMinor } from '../utils/patchVersion'
 
@@ -8,23 +9,15 @@ interface PatchNoteLnbProps {
   onSelect: (version: string) => void
 }
 
-const ITEM = 'block w-full rounded-lg px-2.5 py-1.5 text-left transition'
-const ACTIVE = 'bg-amber-100 text-amber-900 dark:bg-gray-700 dark:text-amber-200'
-const IDLE = 'text-gray-700 hover:bg-amber-50 dark:text-gray-300 dark:hover:bg-gray-700/60'
-const DIGIT = 'font-mono font-bold text-amber-800 dark:text-amber-300'
+const DIGIT = 'font-bold text-brand dark:text-brand-dark'
 
-/** 패치 노트 왼쪽 버전 목록 — v1.2 · v1.1처럼 앞 두 자리로 묶는다 */
+/** 패치 노트 왼쪽 버전 목록 — v1.2 · v1.1처럼 앞 두 자리로 묶는다. 게임 목록 왼쪽 메뉴와 같은 모양 */
 export function PatchNoteLnb({ notes, selectedVersion, onSelect }: PatchNoteLnbProps) {
   return (
-    <nav
-      aria-label="버전 목록"
-      className="w-full shrink-0 md:w-56 space-y-0.5 rounded-xl border border-amber-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800"
-    >
-      {groupByMinor(notes).map(({ group, notes: groupNotes }, i) => (
-        <div key={group} className="space-y-0.5">
-          <div className={`px-2.5 pb-1 text-[11px] font-bold text-amber-600 dark:text-amber-500 ${i === 0 ? 'pt-1' : 'pt-3'}`}>
-            v{group}
-          </div>
+    <nav aria-label="버전 목록" className="space-y-4">
+      {groupByMinor(notes).map(({ group, notes: groupNotes }) => (
+        <div key={group}>
+          <p className="mb-1 px-3 text-[12px] font-bold text-stone-400 dark:text-stone-500">v{group}</p>
           {groupNotes.map((note) => {
             const active = note.version === selectedVersion
             return (
@@ -33,14 +26,16 @@ export function PatchNoteLnb({ notes, selectedVersion, onSelect }: PatchNoteLnbP
                 type="button"
                 onClick={() => onSelect(note.version)}
                 aria-current={active ? 'true' : undefined}
-                className={`${ITEM} ${active ? ACTIVE : IDLE}`}
+                className={`block w-full rounded-md px-3 py-1.5 text-left transition ${active ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE}`}
               >
-                <span className="flex items-center justify-between gap-2">
+                <span className="flex items-baseline justify-between gap-2">
                   <span className="font-mono text-[13px] font-semibold">v{note.version}</span>
-                  <span className="text-[11px] text-gray-400 dark:text-gray-500">{formatPatchDateShort(note.date)}</span>
+                  <span className="text-[11px] font-normal tabular-nums text-stone-400 dark:text-stone-500">
+                    {formatPatchDateShort(note.date)}
+                  </span>
                 </span>
                 <span
-                  className={`mt-0.5 block truncate text-xs ${active ? 'text-amber-800 dark:text-amber-300' : 'text-gray-500 dark:text-gray-400'}`}
+                  className={`mt-0.5 block truncate text-[12px] font-normal ${active ? '' : 'text-stone-500 dark:text-stone-400'}`}
                 >
                   {note.title}
                 </span>
@@ -50,16 +45,16 @@ export function PatchNoteLnb({ notes, selectedVersion, onSelect }: PatchNoteLnbP
         </div>
       ))}
 
-      <div className="mt-3 border-t border-amber-100 px-2.5 pt-3 text-[11px] leading-5 text-gray-500 dark:border-gray-700 dark:text-gray-400">
-        <p className="mb-1 font-bold text-amber-600 dark:text-amber-500">버전 읽는 법</p>
-        <p>
-          <span className={DIGIT}>1</span>.2.1 — 대규모 업데이트
+      <div className="border-t border-stone-200 px-3 pt-4 text-[12px] text-stone-500 dark:border-stone-800 dark:text-stone-400">
+        <p className="mb-2 font-bold text-stone-400 dark:text-stone-500">버전 읽는 법</p>
+        <p className="font-mono">
+          <span className={DIGIT}>1</span>.2.1 <span className="font-sans">— 대규모 업데이트</span>
         </p>
-        <p>
-          1.<span className={DIGIT}>2</span>.1 — 새 기능 업데이트
+        <p className="mt-1 font-mono">
+          1.<span className={DIGIT}>2</span>.1 <span className="font-sans">— 새 기능 업데이트</span>
         </p>
-        <p>
-          1.2.<span className={DIGIT}>1</span> — 패치(수정·조정)
+        <p className="mt-1 font-mono">
+          1.2.<span className={DIGIT}>1</span> <span className="font-sans">— 패치(수정·조정)</span>
         </p>
       </div>
     </nav>
@@ -69,14 +64,11 @@ export function PatchNoteLnb({ notes, selectedVersion, onSelect }: PatchNoteLnbP
 /** 목록을 불러오는 동안 자리만 */
 export function PatchNoteLnbSkeleton() {
   return (
-    <div
-      aria-hidden
-      className="w-full shrink-0 md:w-56 rounded-xl border border-amber-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800"
-    >
+    <div aria-hidden className="space-y-4 px-3">
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="space-y-1.5 px-2.5 py-2">
-          <div className="h-3 w-14 animate-pulse rounded bg-amber-100 dark:bg-gray-700" />
-          <div className="h-2.5 w-28 animate-pulse rounded bg-amber-50 dark:bg-gray-700/60" />
+        <div key={i} className="space-y-1.5">
+          <div className="h-3.5 w-20 animate-pulse rounded bg-stone-200 dark:bg-white/[0.08]" />
+          <div className="h-3 w-36 animate-pulse rounded bg-stone-100 dark:bg-white/[0.05]" />
         </div>
       ))}
     </div>

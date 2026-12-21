@@ -34,24 +34,24 @@ export function ConfirmDialog({
 
   const confirmStyles = variant === 'danger'
     ? 'bg-red-600 text-white hover:bg-red-700'
-    : 'bg-amber-700 text-white hover:bg-amber-800'
+    : 'bg-brand text-white hover:bg-brand-hover dark:bg-brand-dark dark:text-page-dark dark:hover:bg-brand-dark-hover'
 
   return (
     <dialog
       ref={dialogRef}
       onClose={onCancel}
-      className="fixed inset-0 z-50 m-auto w-full max-w-sm rounded-xl border border-amber-900/20 bg-amber-50 p-0 shadow-2xl backdrop:bg-black/50 dark:border-amber-200/10 dark:bg-gray-800"
+      className="fixed inset-0 z-50 m-auto w-full max-w-sm rounded-xl border border-stone-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-stone-700 dark:bg-surface-dark"
     >
       <div className="p-6">
         <div className="mb-1 flex items-center gap-2">
           <span className="text-lg">&#9822;</span>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">{title}</h3>
+          <h3 className="text-lg font-semibold text-stone-900 dark:text-stone-100">{title}</h3>
         </div>
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">{message}</p>
+        <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">{message}</p>
         <div className="mt-6 flex justify-end gap-3">
           <button
             onClick={onCancel}
-            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+            className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 dark:border-stone-600 dark:text-stone-300 dark:hover:bg-white/[0.06]"
           >
             {cancelLabel}
           </button>

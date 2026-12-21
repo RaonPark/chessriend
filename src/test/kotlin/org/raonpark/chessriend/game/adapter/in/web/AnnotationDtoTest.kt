@@ -123,7 +123,7 @@ class AnnotationDtoTest : DescribeSpec({
         )
 
         it("분석이 없으면 analysisSummary는 null") {
-            GameResponse.from(game).analysisSummary shouldBe null
+            GameResponse.from(game, "8/8/8/8/8/8/8/8 w - - 0 1").analysisSummary shouldBe null
         }
 
         it("분석 요약이 있으면 백·흑별로 담긴다") {
@@ -133,7 +133,7 @@ class AnnotationDtoTest : DescribeSpec({
                 black = org.raonpark.chessriend.game.domain.analysis.SideAnalysisSummary(1, 0, 0, 0, null),
             )
 
-            val response = GameResponse.from(game, summary).analysisSummary!!
+            val response = requireNotNull(GameResponse.from(game, "8/8/8/8/8/8/8/8 w - - 0 1", summary).analysisSummary)
 
             response.depth shouldBe 18
             response.white shouldBe SideAnalysisSummaryResponse(brilliant = 0, blunder = 1, mistake = 2, inaccuracy = 3, acpl = 42)

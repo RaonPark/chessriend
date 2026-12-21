@@ -1,19 +1,21 @@
 import { apiFetch, ApiError } from '@/shared/api/apiClient'
 import type { PagedResponse } from '@/shared/types/api'
-import type { AnnotationRequest, CreateGameFromPgnRequest, GameAnalysis, GameDetailResponse, GameFilter, GameNote, GameResponse, GameSource, ImportParams, ImportStatus, OpeningFamily } from '../types/game'
+import type { AnnotationRequest, CreateGameFromPgnRequest, GameAnalysis, GameDetailResponse, GameFilter, GameNote, GameResponse, GameSource, ImportParams, ImportStatus, OpeningFamily, OpeningQuery, OpeningSummary } from '../types/game'
 
 export async function fetchGames(filters: GameFilter = {}): Promise<PagedResponse<GameResponse>> {
   const params = new URLSearchParams()
   if (filters.page != null) params.set('page', String(filters.page))
   if (filters.size != null) params.set('size', String(filters.size))
   if (filters.source) params.set('source', filters.source)
-  if (filters.timeCategory) params.set('timeCategory', filters.timeCategory)
+  // 여러 개는 같은 이름으로 반복한다: ?timeCategory=BULLET&timeCategory=ULTRABULLET
+  filters.timeCategories?.forEach((category) => params.append('timeCategory', category))
   if (filters.outcome) params.set('outcome', filters.outcome)
   if (filters.ratingBand) params.set('ratingBand', filters.ratingBand)
   if (filters.openingFamily) params.set('openingFamily', filters.openingFamily)
   if (filters.openingVariation) params.set('openingVariation', filters.openingVariation)
   if (filters.openingBase) params.set('openingBase', 'true')
   if (filters.folderId) params.set('folderId', filters.folderId)
+  if (filters.analyzed) params.set('analyzed', 'true')
 
   const query = params.toString()
   return apiFetch(`/api/games${query ? `?${query}` : ''}`)
@@ -106,6 +108,15 @@ export async function fetchImportStatus(source: GameSource, username: string): P
 /** LNB "오프닝별": 패밀리 → 바리에이션 2단계 게임 수 (많은 순) */
 export async function fetchOpeningGroups(): Promise<OpeningFamily[]> {
   return apiFetch('/api/games/openings')
+}
+
+/** 오프닝 머리판: 대표 장면·수순, 전적, 내 쪽 cp loss 평균 (목록 필터와 상관없이 그 오프닝 전체) */
+export async function fetchOpeningSummary(opening: OpeningQuery): Promise<OpeningSummary> {
+  const params = new URLSearchParams()
+  if (opening.openingFamily) params.set('openingFamily', opening.openingFamily)
+  if (opening.openingVariation) params.set('openingVariation', opening.openingVariation)
+  if (opening.openingBase) params.set('openingBase', 'true')
+  return apiFetch(`/api/games/openings/summary?${params}`)
 }
 
 /** 게임 애칭·메모 저장 (둘 다 보냄 — 빈 값은 지움). 정리된 값을 돌려줌 */

@@ -20,16 +20,16 @@ export function PatchNoteArticle({ note, isLatest, older, newer, onSelect }: Pat
   const { data, isLoading, error, refetch } = usePatchNote(note.version)
 
   return (
-    <article className="rounded-xl border border-amber-200 bg-white px-5 py-6 shadow-sm sm:px-10 sm:py-8 dark:border-gray-700 dark:bg-gray-800">
+    <article className="rounded-lg bg-white px-5 py-6 ring-1 ring-stone-200 sm:px-10 sm:py-8 dark:bg-surface-dark dark:ring-stone-800">
       <header className="break-keep">
         <div className="flex flex-wrap items-center gap-2">
           <PatchVersionBadge version={note.version} />
           <PatchTypeChip type={note.type} />
           {isLatest && <LatestChip />}
-          <span className="ml-auto text-sm text-gray-400 dark:text-gray-500">{formatPatchDate(note.date)}</span>
+          <span className="ml-auto text-[13px] tabular-nums text-stone-400 dark:text-stone-500">{formatPatchDate(note.date)}</span>
         </div>
-        <h2 className="mt-3 text-2xl font-bold text-amber-900 dark:text-amber-100">{note.title}</h2>
-        <p className="mt-1.5 text-gray-600 dark:text-gray-400">
+        <h2 className="mt-4 text-balance text-[28px] font-extrabold leading-tight tracking-tight text-stone-900 dark:text-stone-50">{note.title}</h2>
+        <p className="mt-2 text-[16px] leading-7 text-stone-600 dark:text-stone-300">
           <PatchNoteInline text={note.summary} />
         </p>
       </header>
@@ -47,7 +47,7 @@ export function PatchNoteArticle({ note, isLatest, older, newer, onSelect }: Pat
       {(older || newer) && (
         <nav
           aria-label="이전·다음 버전"
-          className="mt-12 grid grid-cols-2 gap-3 border-t border-amber-100 pt-5 dark:border-gray-700"
+          className="mt-10 grid grid-cols-2 gap-4 border-t border-stone-200 pt-4 dark:border-stone-800"
         >
           {older ? <SiblingButton note={older} label="← 이전 버전" onSelect={onSelect} /> : <span />}
           {newer && <SiblingButton note={newer} label="다음 버전 →" alignRight onSelect={onSelect} />}
@@ -72,10 +72,10 @@ function SiblingButton({
     <button
       type="button"
       onClick={() => onSelect(note.version)}
-      className={`rounded-lg border border-amber-200 px-4 py-3 transition hover:bg-amber-50 dark:border-gray-700 dark:hover:bg-gray-700/60 ${alignRight ? 'text-right' : 'text-left'}`}
+      className={`min-w-0 rounded-md px-3 py-2.5 transition hover:bg-stone-50 dark:hover:bg-white/[0.03] ${alignRight ? 'text-right' : 'text-left'}`}
     >
-      <span className="block text-xs text-gray-400 dark:text-gray-500">{label}</span>
-      <span className="mt-0.5 block truncate text-sm font-medium text-amber-900 dark:text-amber-200">
+      <span className="block text-[12px] text-stone-400 dark:text-stone-500">{label}</span>
+      <span className="mt-0.5 block truncate text-[14px] font-semibold text-stone-800 dark:text-stone-100">
         <span className="font-mono">v{note.version}</span> {note.title}
       </span>
     </button>

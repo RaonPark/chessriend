@@ -140,6 +140,49 @@ describe('useGameImport', () => {
     expect(es.close).toHaveBeenCalled()
   })
 
+  it('게임 없이 완료되면 오류가 아니라 noNewGames로 끝난다', () => {
+    const { result } = renderHook(() => useGameImport(), { wrapper: createWrapper() })
+
+    act(() => {
+      result.current.startImport({ source: 'LICHESS', username: 'testuser' })
+    })
+    const es = MockEventSource.instances[0]
+    act(() => {
+      es.dispatch('complete')
+    })
+
+    expect(result.current.isImporting).toBe(false)
+    expect(result.current.noNewGames).toBe(true)
+    expect(result.current.error).toBeNull()
+  })
+
+  it('게임을 받고 완료되면 noNewGames가 아니다, 다시 시작하면 초기화된다', () => {
+    const { result } = renderHook(() => useGameImport(), { wrapper: createWrapper() })
+
+    act(() => {
+      result.current.startImport({ source: 'LICHESS', username: 'testuser' })
+    })
+    act(() => {
+      MockEventSource.instances[0].dispatch('complete')
+    })
+    expect(result.current.noNewGames).toBe(true)
+
+    act(() => {
+      result.current.startImport({ source: 'LICHESS', username: 'testuser' })
+    })
+    expect(result.current.noNewGames).toBe(false)
+    const es = MockEventSource.instances[1]
+    act(() => {
+      es.onmessage?.(new MessageEvent('message', { data: JSON.stringify(createGameResponse()) }))
+    })
+    act(() => {
+      es.dispatch('complete')
+    })
+
+    expect(result.current.importedGames).toHaveLength(1)
+    expect(result.current.noNewGames).toBe(false)
+  })
+
   it('cancelImport 호출 시 EventSource를 닫고 importing을 중단한다', () => {
     const { result } = renderHook(() => useGameImport(), { wrapper: createWrapper() })
 

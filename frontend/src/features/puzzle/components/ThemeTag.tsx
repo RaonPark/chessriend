@@ -43,7 +43,7 @@ export function ThemeTag({ label, description }: ThemeTagProps) {
         onMouseLeave={hide}
         onFocus={show}
         onBlur={hide}
-        className="cursor-help rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-200 dark:hover:bg-amber-900/70"
+        className="cursor-help rounded-full bg-board-light/70 px-2 py-0.5 text-[12px] font-semibold text-board-ink transition hover:bg-board-light dark:bg-board-dark/25 dark:text-board-light dark:hover:bg-board-dark/40"
       >
         {label}
       </button>
@@ -51,9 +51,9 @@ export function ThemeTag({ label, description }: ThemeTagProps) {
         <span
           id={tooltipId}
           role="tooltip"
-          className={`pointer-events-none absolute ${PLACEMENT_CLASS[placement]} z-20 w-60 rounded-lg border border-amber-200 bg-white p-3 text-left text-xs leading-relaxed text-gray-700 shadow-lg dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200`}
+          className={`pointer-events-none absolute ${PLACEMENT_CLASS[placement]} z-20 w-60 rounded-lg border border-stone-200 bg-white p-3 text-left text-xs leading-relaxed text-stone-700 shadow-lg dark:border-stone-700 dark:bg-surface-dark dark:text-stone-200`}
         >
-          <span className="mb-1 block font-semibold text-amber-700 dark:text-amber-400">{label}</span>
+          <span className="mb-1 block font-semibold text-brand dark:text-brand-dark">{label}</span>
           {description}
         </span>
       )}

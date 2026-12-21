@@ -167,7 +167,7 @@ describe('PuzzlePage', () => {
     expect(within(panel).queryByRole('button', { name: '정답 보기' })).not.toBeInTheDocument()
   })
 
-  it('정답 보기를 누르면 정답을 재생한 뒤 결과(실패·실전 여부·정답 수순·테마·경기 보러 가기)를 공개하고, 결과를 한 번 기록한다', async () => {
+  it('정답 보기를 누르면 정답을 재생한 뒤 결과(실패·테마·내 실전과 비교·경기 보러 가기)를 공개하고, 결과를 한 번 기록한다', async () => {
     const requests = mockPuzzles(() => ({ puzzle: createPuzzle(), totalCount: 2 }))
     const user = userEvent.setup()
     renderWithProviders(<PuzzlePage />)
@@ -180,10 +180,16 @@ describe('PuzzlePage', () => {
     expect(screen.getByLabelText('기보')).toHaveTextContent('2.Nc7+Ke73.Nxa8')
     expect(boardMarker()).toBeNull()
     expect(within(result).getByRole('status')).toHaveTextContent(/^실패$/)
-    expect(within(result).getByText('실전에서 놓친 수')).toBeInTheDocument()
-    expect(result).toHaveTextContent('실전: 2.Kf2')
-    expect(within(result).getByText('2.Nc7+ Ke7 3.Nxa8')).toBeInTheDocument()
+    // 실전 수와 정답 첫 수를 나란히 — 정답 보기로 끝났으면 「이번에 찾은 수」가 아니라 「정답」
+    const compare = within(result).getByRole('region', { name: '내 실전과 비교' })
+    expect(compare).toHaveTextContent('래피드 · 2026.11.01')
+    expect(within(compare).getByRole('button', { name: /실전에서 둔 수\s*2\.Kf2/ })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(compare).getByRole('button', { name: /^정답\s*2\.Nc7\+/ })).toBeInTheDocument()
+    expect(within(compare).queryByText('실전에서도 같은 수를 뒀습니다.')).not.toBeInTheDocument()
+    // 테마 태그 + 테마 설명
     expect(within(result).getByRole('button', { name: '포크' })).toBeInTheDocument()
+    expect(compare).toHaveTextContent('포크 — 한 기물이 두 목표를 동시에 노립니다.')
+    expect(within(result).getByText('정답 수순')).toBeInTheDocument()
     // 실전에서 놓친 퍼즐 → 정답 수순을 변형선으로 넣도록 line 을 넘긴다
     expect(within(result).getByRole('link', { name: '경기 보러 가기' })).toHaveAttribute(
       'href',
@@ -204,11 +210,67 @@ describe('PuzzlePage', () => {
     await solveForkPuzzle()
 
     const result = screen.getByLabelText('퍼즐 결과')
-    expect(within(result).getByText('실전에서 찾은 수')).toBeInTheDocument()
+    expect(within(result).getByRole('status')).toHaveTextContent(/^정답$/)
+    expect(within(result).getByText('실전에서도 찾은 수입니다.')).toBeInTheDocument()
+    expect(within(result).getByText('실전에서도 같은 수를 뒀습니다.')).toBeInTheDocument()
     expect(within(result).getByRole('link', { name: '경기 보러 가기' })).toHaveAttribute(
       'href',
       '/games/351049825678000128?move=1',
     )
+  })
+
+  it('풀고 나면 「내 실전과 비교」의 두 수를 눌러 보드와 기보를 바꿔 본다', async () => {
+    mockPuzzles(() => ({ puzzle: createPuzzle(), totalCount: 2 }))
+    const user = userEvent.setup()
+    await solveForkPuzzle()
+
+    const result = screen.getByLabelText('퍼즐 결과')
+    expect(within(result).getByText('실전에서 놓친 수를 찾았습니다.')).toBeInTheDocument()
+    const gameMove = within(result).getByRole('button', { name: /실전에서 둔 수/ })
+    const foundMove = within(result).getByRole('button', { name: /이번에 찾은 수\s*2\.Nc7\+/ })
+
+    // 실전에서 둔 수: 그 수를 둔 장면, 기보도 실전 수순으로
+    await user.click(gameMove)
+    expect(gameMove).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('chessboard')).toHaveAttribute('data-position', 'r3k3/8/8/3N4/8/8/5K2/8 b - - 2 2')
+    expect(boardMarker()).toBeNull()
+    expect(within(result).getByText('실전 기보')).toBeInTheDocument()
+    expect(screen.getByLabelText('기보')).toHaveTextContent('2.Kf2')
+    expect(screen.getByLabelText('기보')).not.toHaveTextContent('Nxa8')
+
+    // 이번에 찾은 수: 정답 첫 수 뒤 장면 + 직접 찾았으니 ✓
+    await user.click(foundMove)
+    expect(foundMove).toHaveAttribute('aria-pressed', 'true')
+    expect(gameMove).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByTestId('chessboard').getAttribute('data-position')).toMatch(/^r3k3\/2N5\//)
+    expect(boardMarker()).toBe('good:c7')
+    expect(screen.getByLabelText('기보')).toHaveTextContent('3.Nxa8')
+
+    // 다시 누르면 지금 장면(정답 끝)으로
+    await user.click(foundMove)
+    expect(foundMove).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByTestId('chessboard').getAttribute('data-position')).toMatch(/^N7\//)
+  })
+
+  it('왼쪽 메뉴에서 테마를 고르면 그 테마 퍼즐만 받고, 제목과 진행률이 그 테마 기준으로 바뀐다', async () => {
+    const requests = mockPuzzles(
+      () => ({ puzzle: createPuzzle(), totalCount: 5 }),
+      createPuzzleThemeCounts(5, { FORK: 4, SKEWER: 2 }, { remainingCount: 3, remaining: { FORK: 3, SKEWER: 0 } }),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<PuzzlePage />)
+
+    const nav = await screen.findByRole('navigation', { name: '퍼즐 분류' })
+    expect(screen.getByRole('heading', { level: 1, name: '모든 퍼즐' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('progressbar', { name: '풀이 진행률' })).toHaveAttribute('aria-valuenow', '2'))
+    expect(screen.getByText('2 / 5 완료')).toBeInTheDocument()
+
+    await user.click(within(nav).getByRole('button', { name: /^포크/ }))
+
+    expect(screen.getByRole('heading', { level: 1, name: '포크' })).toBeInTheDocument()
+    await waitFor(() => expect(requests.at(-1)?.get('theme')).toBe('FORK'))
+    expect(screen.getByText('1 / 4 완료')).toBeInTheDocument()
+    expect(within(nav).getByRole('button', { name: /^포크/ })).toHaveAttribute('aria-current', 'true')
   })
 
   it('분석을 누르면 퍼즐 수순만 담은 분석 보드로 바뀌고, 양쪽 수를 두며 이어 보다가 ✕ 로 결과로 돌아온다', async () => {
@@ -262,7 +324,7 @@ describe('PuzzlePage', () => {
     const tag = screen.getByRole('button', { name: '포크' })
     await user.hover(tag)
 
-    expect(screen.getByRole('tooltip')).toHaveTextContent('한 기물이 두 목표를 동시에 노려요')
+    expect(screen.getByRole('tooltip')).toHaveTextContent('한 기물이 두 목표를 동시에 노립니다')
     await user.unhover(tag)
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
@@ -319,7 +381,7 @@ describe('PuzzlePage', () => {
 
     renderWithProviders(<PuzzlePage />)
 
-    expect(await screen.findByText('아직 퍼즐이 없어요')).toBeInTheDocument()
+    expect(await screen.findByText('아직 퍼즐이 없습니다.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '내 게임 보러 가기' })).toHaveAttribute('href', '/games')
   })
 
@@ -332,16 +394,18 @@ describe('PuzzlePage', () => {
     const user = userEvent.setup()
     renderWithProviders(<PuzzlePage />)
 
-    expect(await screen.findByText('모든 퍼즐을 풀었어요')).toBeInTheDocument()
+    expect(await screen.findByText('모든 퍼즐을 풀었습니다.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '푼 퍼즐 다시 풀기' }))
 
     expect(await screen.findByRole('complementary', { name: '퍼즐 패널' })).toBeInTheDocument()
     expect(requests.at(-1)?.get('includeSolved')).toBe('true')
-    expect(screen.getByText('푼 퍼즐도 함께 나와요.')).toBeInTheDocument()
+    expect(screen.getByText('푼 퍼즐도 함께 나옵니다.')).toBeInTheDocument()
+    // 왼쪽 메뉴의 스위치도 켜져 있다
+    expect(screen.getByRole('switch', { name: '푼 퍼즐 포함' })).toHaveAttribute('aria-checked', 'true')
 
     // 안 푼 퍼즐만 풀기로 돌아가면 다시 완료 안내
     await user.click(screen.getByRole('button', { name: '안 푼 퍼즐만 풀기' }))
-    expect(await screen.findByText('모든 퍼즐을 풀었어요')).toBeInTheDocument()
+    expect(await screen.findByText('모든 퍼즐을 풀었습니다.')).toBeInTheDocument()
   })
 
   it('불러오기에 실패하면 다시 시도할 수 있다', async () => {

@@ -16,6 +16,7 @@ import tools.jackson.databind.ObjectMapper
 import org.raonpark.chessriend.game.domain.*
 import org.raonpark.chessriend.game.port.out.GameRepository
 import org.raonpark.chessriend.jooq.tables.references.GAMES
+import org.raonpark.chessriend.jooq.tables.references.GAME_ANALYSES
 import org.raonpark.chessriend.jooq.tables.references.GAME_FOLDERS
 import org.raonpark.chessriend.shared.id.SnowflakeIdGenerator
 import org.springframework.r2dbc.core.DatabaseClient
@@ -109,25 +110,25 @@ class GamePersistenceAdapter(
         return bindQuery(finalQuery)
             .map { row, _ ->
                 GameEntity(
-                    id = row.get("id", Long::class.java)!!,
-                    source = row.get("source", String::class.java)!!,
-                    sourceGameId = row.get("source_game_id", String::class.java)!!,
-                    ownerUsername = row.get("owner_username", String::class.java)!!,
-                    whiteName = row.get("white_name", String::class.java)!!,
+                    id = requireNotNull(row.get("id", Long::class.java)),
+                    source = requireNotNull(row.get("source", String::class.java)),
+                    sourceGameId = requireNotNull(row.get("source_game_id", String::class.java)),
+                    ownerUsername = requireNotNull(row.get("owner_username", String::class.java)),
+                    whiteName = requireNotNull(row.get("white_name", String::class.java)),
                     // 박싱 타입으로 조회 — rating 이 NULL 인 게임(FEN 생성·익명 등)에서 primitive int NPE 방지
                     whiteRating = row.get("white_rating", Int::class.javaObjectType),
-                    blackName = row.get("black_name", String::class.java)!!,
+                    blackName = requireNotNull(row.get("black_name", String::class.java)),
                     blackRating = row.get("black_rating", Int::class.javaObjectType),
-                    result = row.get("result", String::class.java)!!,
-                    initialTime = row.get("initial_time", Long::class.java)!!,
-                    increment = row.get("increment", Long::class.java)!!,
-                    timeCategory = row.get("time_category", String::class.java)!!,
+                    result = requireNotNull(row.get("result", String::class.java)),
+                    initialTime = requireNotNull(row.get("initial_time", Long::class.java)),
+                    increment = requireNotNull(row.get("increment", Long::class.java)),
+                    timeCategory = requireNotNull(row.get("time_category", String::class.java)),
                     openingEco = row.get("opening_eco", String::class.java),
                     openingName = row.get("opening_name", String::class.java),
-                    moves = row.get("moves", Json::class.java)!!,
-                    pgn = row.get("pgn", String::class.java)!!,
-                    playedAt = row.get("played_at", java.time.Instant::class.java)!!,
-                    importedAt = row.get("imported_at", java.time.Instant::class.java)!!,
+                    moves = requireNotNull(row.get("moves", Json::class.java)),
+                    pgn = requireNotNull(row.get("pgn", String::class.java)),
+                    playedAt = requireNotNull(row.get("played_at", java.time.Instant::class.java)),
+                    importedAt = requireNotNull(row.get("imported_at", java.time.Instant::class.java)),
                     annotations = row.get("annotations", Json::class.java) ?: Json.of("""{"moveComments":{},"variations":[]}"""),
                     nickname = row.get("nickname", String::class.java),
                     memo = row.get("memo", String::class.java),
@@ -141,7 +142,7 @@ class GamePersistenceAdapter(
             .where(conditionOf(criteria))
 
         return bindQuery(query)
-            .map { row, _ -> row.get(0, Long::class.java)!! }
+            .map { row, _ -> requireNotNull(row.get(0, Long::class.java)) }
             .one()
             .awaitSingle()
     }
@@ -155,10 +156,51 @@ class GamePersistenceAdapter(
             .orderBy(gameCount.desc(), GAMES.OPENING_NAME.asc())
 
         return bindQuery(query)
-            .map { row, _ -> OpeningCount(row.get("opening_name", String::class.java)!!, row.get("game_count", Long::class.java)!!) }
+            .map { row, _ -> OpeningCount(requireNotNull(row.get("opening_name", String::class.java)), requireNotNull(row.get("game_count", Long::class.java))) }
             .all()
             .collectList()
             .awaitSingle()
+    }
+
+    override suspend fun countOutcomes(opening: OpeningFilter): OutcomeCounts {
+        // 목록의 결과 필터와 같은 조건을 FILTER 절로 — 승 필터를 걸었을 때 나오는 게임 수와 맞는다
+        val query = dsl.select(
+            DSL.count().filterWhere(outcomeCondition(OwnerOutcome.WIN)).`as`("wins"),
+            DSL.count().filterWhere(outcomeCondition(OwnerOutcome.DRAW)).`as`("draws"),
+            DSL.count().filterWhere(outcomeCondition(OwnerOutcome.LOSS)).`as`("losses"),
+        )
+            .from(GAMES)
+            .where(openingCondition(opening))
+
+        return bindQuery(query)
+            .map { row, _ ->
+                OutcomeCounts(
+                    wins = requireNotNull(row.get("wins", Long::class.javaObjectType)),
+                    draws = requireNotNull(row.get("draws", Long::class.javaObjectType)),
+                    losses = requireNotNull(row.get("losses", Long::class.javaObjectType)),
+                )
+            }
+            .one()
+            .awaitSingle()
+    }
+
+    override suspend fun findAnalyzedOwnerColors(opening: OpeningFilter): Map<Long, Color> {
+        val ownerWhite = DSL.field(ownerIsWhite).`as`("owner_white")
+        val query = dsl.select(GAMES.ID, ownerWhite)
+            .from(GAMES)
+            .where(openingCondition(opening))
+            .and(hasAnalysis)
+            .and(ownerIsWhite.or(ownerIsBlack))
+
+        return bindQuery(query)
+            .map { row, _ ->
+                val color = if (requireNotNull(row.get("owner_white", Boolean::class.javaObjectType))) Color.WHITE else Color.BLACK
+                requireNotNull(row.get("id", Long::class.javaObjectType)) to color
+            }
+            .all()
+            .collectList()
+            .awaitSingle()
+            .toMap()
     }
 
     // 소유자가 백/흑인지: 이름과 owner_username을 대소문자 무시 비교 (owner가 빈 문자열이면 둘 다 false)
@@ -167,11 +209,18 @@ class GamePersistenceAdapter(
     private val ownerIsBlack: Condition =
         GAMES.OWNER_USERNAME.ne("").and(DSL.lower(GAMES.BLACK_NAME).eq(DSL.lower(GAMES.OWNER_USERNAME)))
 
+    // 엔진 분석을 저장한 게임. EXISTS(SELECT 1 …)는 쓰지 않는다 — selectOne()의 1 이 인라인 파라미터로
+    // query.params 에 섞여 bindQuery 의 순번 바인딩이 어긋난다 (openingNameStartsWith 주석과 같은 문제)
+    private val hasAnalysis: Condition =
+        GAMES.ID.`in`(DSL.select(GAME_ANALYSES.GAME_ID).from(GAME_ANALYSES))
+
     /** 검색 조건 → WHERE 절. null 비교는 SQL 의미상 `= NULL`이 아닌 isNull()을 사용 */
     private fun conditionOf(criteria: GameSearchCriteria): Condition {
         var condition: Condition = DSL.trueCondition()
         criteria.source?.let { condition = condition.and(GAMES.SOURCE.eq(it.name)) }
-        criteria.timeCategory?.let { condition = condition.and(GAMES.TIME_CATEGORY.eq(it.name)) }
+        if (criteria.timeCategories.isNotEmpty()) {
+            condition = condition.and(GAMES.TIME_CATEGORY.`in`(criteria.timeCategories.map { it.name }))
+        }
         criteria.outcome?.let { condition = condition.and(outcomeCondition(it)) }
         criteria.ratingBand?.let { condition = condition.and(opponentRatingCondition(it)) }
         criteria.opening?.let { condition = condition.and(openingCondition(it)) }
@@ -180,6 +229,7 @@ class GamePersistenceAdapter(
                 GAMES.ID.`in`(DSL.select(GAME_FOLDERS.GAME_ID).from(GAME_FOLDERS).where(GAME_FOLDERS.FOLDER_ID.eq(folderId))),
             )
         }
+        if (criteria.analyzedOnly) condition = condition.and(hasAnalysis)
         return condition
     }
 

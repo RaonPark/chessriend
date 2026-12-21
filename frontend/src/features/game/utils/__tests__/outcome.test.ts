@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getOwnerOutcome, getPlayerBadge, getResultLabel } from '../outcome'
+import { getOwnerOutcome, getPlayerBadge, getResultLabel, getOwnerColor } from '../outcome'
 
 function game(ownerUsername: string, result: string, white = 'Alice', black = 'Bob') {
   return { ownerUsername, result, white: { name: white }, black: { name: black } }
@@ -63,5 +63,19 @@ describe('getPlayerBadge', () => {
     const g = game('', '1/2-1/2')
     expect(getPlayerBadge(g, 'white')).toEqual({ text: '무승부', tone: 'draw' })
     expect(getPlayerBadge(g, 'black')).toEqual({ text: '무승부', tone: 'draw' })
+  })
+})
+
+describe('getOwnerColor', () => {
+  const players = { white: { name: 'Alice' }, black: { name: 'Bob' }, result: '1-0' }
+
+  it('소유자 이름이 맞는 쪽 (대소문자 무시)', () => {
+    expect(getOwnerColor({ ...players, ownerUsername: 'alice' })).toBe('white')
+    expect(getOwnerColor({ ...players, ownerUsername: ' BOB ' })).toBe('black')
+  })
+
+  it('소유자가 없거나 양쪽과 맞지 않으면 null', () => {
+    expect(getOwnerColor({ ...players, ownerUsername: '' })).toBeNull()
+    expect(getOwnerColor({ ...players, ownerUsername: 'carol' })).toBeNull()
   })
 })

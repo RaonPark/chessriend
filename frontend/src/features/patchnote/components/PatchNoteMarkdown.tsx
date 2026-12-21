@@ -127,36 +127,36 @@ const AREA_TAG = /^\[(.+)\]$/
 
 const components: Components = {
   h1: ({ children }) => (
-    <h3 className="mt-10 border-b border-amber-100 pb-2 text-lg font-bold text-amber-900 first:mt-0 dark:border-gray-700 dark:text-amber-100">
+    <h3 className="mt-10 border-b border-stone-200 pb-2 text-[18px] font-extrabold text-stone-900 first:mt-0 dark:border-stone-800 dark:text-stone-50">
       {spaceLeadingEmoji(children)}
     </h3>
   ),
   h2: ({ children }) => (
-    <h3 className="mt-10 border-b border-amber-100 pb-2 text-lg font-bold text-amber-900 first:mt-0 dark:border-gray-700 dark:text-amber-100">
+    <h3 className="mt-10 border-b border-stone-200 pb-2 text-[18px] font-extrabold text-stone-900 first:mt-0 dark:border-stone-800 dark:text-stone-50">
       {spaceLeadingEmoji(children)}
     </h3>
   ),
   h3: ({ children }) => {
     const [name, where] = splitLocation(children)
     return (
-      <h4 className="mt-7 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-base font-bold text-gray-900 dark:text-gray-100">
+      <h4 className="mt-7 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-base font-bold text-stone-900 dark:text-stone-100">
         <span>{spaceLeadingEmoji(name)}</span>
         {where.length > 0 && (
-          <span className="text-sm font-normal text-amber-700 dark:text-amber-400">— {where}</span>
+          <span className="text-[13px] font-normal text-stone-500 dark:text-stone-400">— {where}</span>
         )}
       </h4>
     )
   },
-  h4: ({ children }) => <h5 className="mt-5 text-sm font-bold text-amber-800 dark:text-amber-300">{children}</h5>,
+  h4: ({ children }) => <h5 className="mt-5 text-sm font-bold text-brand dark:text-brand-dark">{children}</h5>,
   p: ({ node, children }) => {
     const first = node?.children[0]
     // 패치 노트는 문장마다 줄을 바꿔 쓴다 → 문단 안 줄바꿈을 살린다(whitespace-pre-line)
     if (first?.type === 'text' && first.value.startsWith('※')) {
-      return <p className="mt-3 whitespace-pre-line text-sm leading-6 text-gray-500 dark:text-gray-400">{children}</p>
+      return <p className="mt-3 whitespace-pre-line text-sm leading-6 text-stone-500 dark:text-stone-400">{children}</p>
     }
     if (first?.type === 'element' && first.tagName === 'strong' && textOf(first) === '확인 사항') {
       return (
-        <div className="mt-4 whitespace-pre-line rounded-lg border border-amber-300 bg-amber-100/40 px-4 py-3 text-sm leading-6 text-gray-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-gray-300">
+        <div className="mt-5 whitespace-pre-line rounded-lg px-5 py-4 text-sm leading-7 text-stone-700 ring-1 ring-board-dark/40 dark:text-stone-200 dark:ring-board-dark/30 [&_strong]:text-brand dark:[&_strong]:text-brand-dark">
           <span aria-hidden className="mr-1.5">
             ✅
           </span>
@@ -165,7 +165,7 @@ const components: Components = {
       )
     }
     return (
-      <p className="mt-3 whitespace-pre-line leading-7 text-gray-700 dark:text-gray-300">
+      <p className="mt-3 whitespace-pre-line leading-7 text-stone-700 dark:text-stone-300">
         {spaceLeadingEmoji(children)}
       </p>
     )
@@ -173,30 +173,30 @@ const components: Components = {
   blockquote: ({ node, children }) => {
     if (node && textOf(node).trim().startsWith('💬')) {
       return (
-        <blockquote className="mt-5 rounded-r-lg border-l-4 border-amber-400 bg-amber-50 px-4 py-3 dark:border-amber-600 dark:bg-gray-900/60 [&_strong]:text-amber-700 dark:[&_strong]:text-amber-400 [&>p:first-child]:mt-0">
+        <blockquote className="mt-5 rounded-lg bg-board-light/35 px-5 py-4 dark:bg-board-dark/10 [&_strong]:text-brand dark:[&_strong]:text-brand-dark [&>p:first-child]:mt-0">
           {children}
         </blockquote>
       )
     }
     return (
-      <blockquote className="mt-4 border-l-4 border-amber-200 pl-4 dark:border-gray-600 [&>p:first-child]:mt-0">
+      <blockquote className="mt-4 border-l-4 border-stone-300 pl-4 dark:border-stone-600 [&>p:first-child]:mt-0">
         {children}
       </blockquote>
     )
   },
   ul: ({ children }) => (
-    <ul className="mt-3 list-disc space-y-1.5 pl-5 leading-7 text-gray-700 marker:text-amber-400 dark:text-gray-300 dark:marker:text-amber-600">
+    <ul className="mt-3 list-disc space-y-1.5 pl-5 leading-7 text-stone-700 marker:text-board-dark dark:text-stone-300">
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol className="mt-3 list-decimal space-y-1.5 pl-5 leading-7 text-gray-700 marker:text-amber-500 dark:text-gray-300">
+    <ol className="mt-3 list-decimal space-y-1.5 pl-5 leading-7 text-stone-700 marker:text-board-dark dark:text-stone-300">
       {children}
     </ol>
   ),
-  strong: ({ children }) => <strong className="font-semibold text-amber-900 dark:text-amber-200">{children}</strong>,
+  strong: ({ children }) => <strong className="font-bold text-stone-900 dark:text-stone-50">{children}</strong>,
   a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noreferrer" className="text-amber-700 underline underline-offset-2 hover:text-amber-900 dark:text-amber-400">
+    <a href={href} target="_blank" rel="noreferrer" className="text-brand underline underline-offset-2 hover:text-brand-hover dark:text-brand-dark">
       {children}
     </a>
   ),
@@ -204,19 +204,19 @@ const components: Components = {
     const tag = AREA_TAG.exec(String(children))
     if (!className && tag) {
       return (
-        <span className="mr-0.5 inline-block rounded-md bg-amber-100 px-1.5 py-px align-[1px] text-xs font-semibold text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
+        <span className="mr-0.5 inline-block rounded bg-stone-100 px-1.5 py-px align-[1px] text-xs font-bold text-stone-600 dark:bg-white/10 dark:text-stone-300">
           {tag[1]}
         </span>
       )
     }
     return (
-      <code className={className ?? 'rounded bg-gray-100 px-1 py-px font-mono text-[0.9em] text-gray-800 dark:bg-gray-700 dark:text-gray-200'}>
+      <code className={className ?? 'rounded bg-stone-100 px-1 py-px font-mono text-[0.9em] text-stone-800 dark:bg-stone-700 dark:text-stone-200'}>
         {children}
       </code>
     )
   },
   pre: ({ children }) => (
-    <pre className="mt-3 overflow-x-auto rounded-lg border border-amber-100 bg-amber-50/60 px-4 py-3 font-mono text-sm leading-6 text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 [&_code]:bg-transparent [&_code]:p-0">
+    <pre className="mt-3 overflow-x-auto rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 font-mono text-sm leading-6 text-stone-700 dark:border-stone-800 dark:bg-black/20 dark:text-stone-200 [&_code]:bg-transparent [&_code]:p-0">
       {children}
     </pre>
   ),
@@ -229,28 +229,28 @@ const components: Components = {
           {cards.map((card) => (
             <div
               key={card.title}
-              className="rounded-lg border border-amber-200 bg-amber-50/60 px-4 py-4 text-center dark:border-gray-700 dark:bg-gray-900/40"
+              className="rounded-lg border border-stone-200 bg-stone-50 px-4 py-4 text-center dark:border-stone-800 dark:bg-white/[0.03]"
             >
               <div className="text-2xl" aria-hidden>
                 {card.emoji}
               </div>
-              <p className="mt-2 font-semibold text-amber-900 dark:text-amber-100">{card.title}</p>
-              <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-400">{card.description}</p>
+              <p className="mt-2 font-bold text-stone-900 dark:text-stone-50">{card.title}</p>
+              <p className="mt-1 text-xs leading-5 text-stone-600 dark:text-stone-400">{card.description}</p>
             </div>
           ))}
         </div>
       )
     }
     return (
-      <div className="mt-3 overflow-hidden rounded-lg border border-amber-200 dark:border-gray-700">
+      <div className="mt-3 overflow-hidden rounded-lg border border-stone-200 dark:border-stone-800">
         <table className="w-full text-sm">{children}</table>
       </div>
     )
   },
   thead: ({ children }) => (
-    <thead className="bg-amber-50 text-left text-amber-800 dark:bg-gray-900 dark:text-amber-300">{children}</thead>
+    <thead className="bg-stone-50 text-left text-stone-600 dark:bg-white/[0.03] dark:text-stone-300">{children}</thead>
   ),
-  tbody: ({ children }) => <tbody className="divide-y divide-amber-100 dark:divide-gray-700">{children}</tbody>,
+  tbody: ({ children }) => <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{children}</tbody>,
   th: ({ children }) => <th className="px-3 py-2 font-semibold">{children}</th>,
-  td: ({ children }) => <td className="px-3 py-2 text-gray-700 dark:text-gray-300">{children}</td>,
+  td: ({ children }) => <td className="px-3 py-2 text-stone-700 dark:text-stone-300">{children}</td>,
 }

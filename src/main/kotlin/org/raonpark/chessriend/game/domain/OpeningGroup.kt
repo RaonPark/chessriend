@@ -41,14 +41,23 @@ data class OpeningVariationCount(val variation: String?, val count: Long)
 sealed interface OpeningFilter {
     val family: String
 
+    /** 오프닝 표에서 이 선택의 대표 라인을 찾을 이름 — 패밀리·기본형은 패밀리 이름, 변화는 "Family: Variation" */
+    val lineName: String
+
     /** 패밀리 전체 — "Italian Game" 과 "Italian Game: …" */
-    data class Family(override val family: String) : OpeningFilter
+    data class Family(override val family: String) : OpeningFilter {
+        override val lineName: String get() = family
+    }
 
     /** 한 변화와 그 하위 변화 — "Italian Game: Two Knights Defense" 와 "Italian Game: Two Knights Defense, …" */
-    data class Variation(override val family: String, val variation: String) : OpeningFilter
+    data class Variation(override val family: String, val variation: String) : OpeningFilter {
+        override val lineName: String get() = "$family: $variation"
+    }
 
     /** 변화 이름이 없는 게임(기본형) — 이름이 패밀리 이름 그대로("Italian Game")인 것 */
-    data class Base(override val family: String) : OpeningFilter
+    data class Base(override val family: String) : OpeningFilter {
+        override val lineName: String get() = family
+    }
 
     companion object {
         /**

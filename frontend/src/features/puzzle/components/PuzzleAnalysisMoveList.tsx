@@ -42,11 +42,11 @@ export function PuzzleAnalysisMoveList({ rows, cursor, opponentClassification, r
 
   return (
     <div ref={containerRef} aria-label="분석 기보" className="min-h-0 flex-1 overflow-y-auto text-sm">
-      <ol className="divide-y divide-amber-50 dark:divide-gray-700/60">
+      <ol className="divide-y divide-stone-100 dark:divide-stone-800">
         {rows.map((row) =>
           row.type === 'moves' ? (
             <li key={`m${row.moveNumber}`} className="grid grid-cols-[2.5rem_1fr_1fr] items-center">
-              <span className="px-2 py-1 text-right text-xs tabular-nums text-amber-600/70 dark:text-gray-500">{row.moveNumber}.</span>
+              <span className="px-2 py-1 text-right text-xs tabular-nums text-stone-400 dark:text-stone-500">{row.moveNumber}.</span>
               {row.white ? <MoveCell {...cellProps(row.white)} symbol={symbol} /> : <EmptyCell />}
               {row.black ? <MoveCell {...cellProps(row.black)} symbol={symbol} /> : <EmptyCell />}
             </li>
@@ -68,8 +68,8 @@ export function PuzzleAnalysisMoveList({ rows, cursor, opponentClassification, r
 }
 
 const TONE: Record<AnalysisCell['kind'], string> = {
-  mistake: 'font-semibold text-gray-900 dark:text-gray-100',
-  puzzle: 'font-semibold text-amber-800 dark:text-amber-300',
+  mistake: 'font-semibold text-stone-900 dark:text-stone-100',
+  puzzle: 'font-bold text-brand dark:text-brand-dark',
   mine: 'font-medium text-indigo-700 dark:text-indigo-300',
 }
 
@@ -82,21 +82,21 @@ interface CellProps {
 
 function ScoreText({ score }: { score: EvalResult | null }) {
   return score ? (
-    <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400">{formatScore(score)}</span>
+    <span className="text-xs tabular-nums text-stone-500 dark:text-stone-400">{formatScore(score)}</span>
   ) : (
-    <span className="text-xs text-gray-300 dark:text-gray-600">…</span>
+    <span className="text-xs text-stone-300 dark:text-stone-600">…</span>
   )
 }
 
 function MoveCell({ cell, isCurrent, score, onSelect, symbol }: CellProps & { symbol: { symbol: string; className: string } }) {
-  const current = cell.kind === 'mine' ? 'bg-indigo-100 dark:bg-indigo-900/40' : 'bg-amber-100 dark:bg-amber-900/40'
+  const current = cell.kind === 'mine' ? 'bg-indigo-100 dark:bg-indigo-900/40' : 'bg-board-light/60 dark:bg-board-dark/25'
   return (
     <button
       type="button"
       data-current={isCurrent}
       onClick={() => onSelect(cell.cursor)}
-      className={`flex w-full items-baseline justify-between gap-2 px-2 py-1 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400 ${
-        isCurrent ? current : 'hover:bg-amber-50 dark:hover:bg-gray-700'
+      className={`flex w-full items-baseline justify-between gap-2 px-2 py-1 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-board-dark ${
+        isCurrent ? current : 'hover:bg-stone-100 dark:hover:bg-white/[0.06]'
       }`}
     >
       <span className={TONE[cell.kind]}>
@@ -125,5 +125,5 @@ function VariationCell({ cell, isCurrent, score, onSelect, numbered }: CellProps
 }
 
 function EmptyCell() {
-  return <span className="px-2 py-1 text-gray-300 dark:text-gray-600">…</span>
+  return <span className="px-2 py-1 text-stone-300 dark:text-stone-600">…</span>
 }

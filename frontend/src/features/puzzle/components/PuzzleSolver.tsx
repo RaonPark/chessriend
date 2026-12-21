@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatNumberedMove } from '@/features/game'
+import { formatNumberedMove, TIME_CATEGORY_LABELS, TimeModeIcon, timeModeOf } from '@/features/game'
+import { Icon } from '@/shared/components/Icon'
+import { NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/shared/styles/navStyles'
+import { BTN_SECONDARY } from '@/shared/styles/buttonStyles'
 import { PuzzleBoard, type SquareMarker } from './PuzzleBoard'
 import { PuzzleMoveList } from './PuzzleMoveList'
 import { PuzzleAnalysis } from './PuzzleAnalysis'
@@ -12,12 +15,11 @@ import {
   isFinished,
   outcomeOf,
   puzzleReducer,
-  solutionToSan,
   type PuzzlePhase,
   type PuzzleSession,
 } from '../utils/puzzleSession'
 import { buildTimeline, stepPly } from '../utils/puzzleTimeline'
-import { formatLine } from '../utils/puzzleFormat'
+import { playedPosition, solutionPosition, type ComparePosition, type CompareSide } from '../utils/puzzleCompare'
 import { puzzleGamePath } from '../utils/gameLink'
 import { PUZZLE_THEMES, themeLabel } from '../utils/puzzleThemes'
 import { PUZZLE_PRIMARY_BUTTON, PUZZLE_SECONDARY_BUTTON } from '../constants'
@@ -36,10 +38,10 @@ interface PuzzleSolverProps {
 }
 
 /**
- * 퍼즐 한 개 풀기 — 왼쪽 보드(내 색이 아래) + 오른쪽 패널(기보, 실패/결과, 버튼).
- * 정답·오답은 문구 대신 보드 칸 위 ✓/✗ 로 알린다. 퍼즐이 바뀌면 key 로 새로 마운트한다.
- * 패널에는 상대·시간 분류·날짜와 정답 길이(내 수 진행)를 두지 않는다 — 몇 수까지 봐야 하는지 미리 드러내지 않는다.
- * 퍼즐이 끝나면 분석 보드(PuzzleAnalysis)로 바꿔 볼 수 있다.
+ * 퍼즐 한 개 풀기 — 왼쪽 보드(내 색이 아래) + 오른쪽 패널 (시안 C: docs/mockups/redesign-pages-ui.html).
+ * 풀 때 패널에는 기보와 버튼만 둔다 — 상대·시간·날짜·정답 길이·내 색 안내 문구를 두지 않아 답을 미리 드러내지 않는다.
+ * 틀리면 맨 위에 「실패」만, 끝나면 정답/실패 + 「내 실전과 비교」(실전에서 둔 수 ↔ 정답을 눌러 보드를 바꿔 본다).
+ * 퍼즐이 바뀌면 key 로 새로 마운트한다. 끝난 뒤 분석 보드(PuzzleAnalysis)로 바꿔 볼 수 있다.
  */
 export function PuzzleSolver({ puzzle, onNext, onResult }: PuzzleSolverProps) {
   const [session, dispatch] = useReducer(
@@ -49,7 +51,8 @@ export function PuzzleSolver({ puzzle, onNext, onResult }: PuzzleSolverProps) {
   )
   // 풀고 난 뒤 기보에서 고른 칸 (null = 현재 포지션)
   const [viewPly, setViewPly] = useState<number | null>(null)
-  // 풀고 난 뒤 분석 보드로 보는 중인지
+  // 풀고 난 뒤 「내 실전과 비교」에서 고른 쪽 (null = 기보가 고른 장면)
+  const [compare, setCompare] = useState<CompareSide | null>(null)
   const [analyzing, setAnalyzing] = useState(false)
 
   // 단계별 자동 진행: 상대 응수 / 틀린 수 되돌리기 / 정답 재생
@@ -75,19 +78,42 @@ export function PuzzleSolver({ puzzle, onNext, onResult }: PuzzleSolverProps) {
   }, [outcome, session.hintUsed, onResult])
 
   const finished = isFinished(session.phase)
+  const solved = outcome === 'SOLVED'
   const timeline = useMemo(
     () => buildTimeline({ history: puzzle.history, fen: puzzle.fen, lastMove: puzzle.lastMove, played: session.played }),
     [puzzle.history, puzzle.fen, puzzle.lastMove, session.played],
   )
+  const comparePositions = useMemo(
+    () => ({ game: playedPosition(puzzle.fen, puzzle.playedSan), solution: solutionPosition(puzzle.fen, puzzle.solution) }),
+    [puzzle.fen, puzzle.playedSan, puzzle.solution],
+  )
+  // 「실전에서 둔 수」를 고르면 기보도 실전 수순(게임 수 + 실전에서 둔 수)으로 바꾼다
+  const gameTimeline = useMemo(
+    () =>
+      comparePositions.game
+        ? buildTimeline({ history: puzzle.history, fen: puzzle.fen, lastMove: puzzle.lastMove, played: [comparePositions.game.uci] })
+        : timeline,
+    [comparePositions.game, puzzle.history, puzzle.fen, puzzle.lastMove, timeline],
+  )
+  const compared = finished && compare ? comparePositions[compare] : null
+  const shownTimeline = compare === 'game' ? gameTimeline : timeline
   const livePly = timeline.length > 0 ? timeline[timeline.length - 1].ply : null
-  const viewed = finished && viewPly != null ? timeline.find((p) => p.ply === viewPly && p.fen != null) : undefined
+  // 기보에서 따로 고르지 않았을 때 강조할 칸: 비교 중이면 퍼즐 첫 수, 아니면 마지막 수
+  const anchorPly = compared ? puzzle.history.length : livePly
+  const viewed = finished && viewPly != null ? shownTimeline.find((p) => p.ply === viewPly && p.fen != null) : undefined
 
   function selectPly(ply: number) {
-    setViewPly(ply === livePly ? null : ply)
+    setViewPly(ply === anchorPly ? null : ply)
+  }
+
+  function toggleCompare(side: CompareSide) {
+    setViewPly(null)
+    setCompare((current) => (current === side ? null : side))
   }
 
   function restart() {
     setViewPly(null)
+    setCompare(null)
     dispatch({ type: 'reset' })
   }
 
@@ -99,51 +125,93 @@ export function PuzzleSolver({ puzzle, onNext, onResult }: PuzzleSolverProps) {
       const target = e.target as HTMLElement | null
       if (target?.closest('input, textarea, [contenteditable="true"], [role="dialog"]')) return
       e.preventDefault()
-      const current = viewPly ?? (livePly as number)
-      const next = stepPly(timeline, current, e.key === 'ArrowLeft' ? -1 : 1)
-      if (next != null) setViewPly(next === livePly ? null : next)
+      const current = viewPly ?? (anchorPly as number)
+      const next = stepPly(shownTimeline, current, e.key === 'ArrowLeft' ? -1 : 1)
+      if (next != null) setViewPly(next === anchorPly ? null : next)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [finished, analyzing, livePly, viewPly, timeline])
+  }, [finished, analyzing, livePly, anchorPly, viewPly, shownTimeline])
 
   if (finished && analyzing) {
     return <PuzzleAnalysis puzzle={puzzle} onExit={() => setAnalyzing(false)} onNext={onNext} />
   }
 
+  // 보드: 기보에서 고른 장면 > 비교 장면 > 지금 장면
+  const board = viewed
+    ? { fen: viewed.fen ?? session.fen, lastMove: viewed.from && viewed.to ? { from: viewed.from, to: viewed.to } : null, marker: null }
+    : compared
+      ? {
+          fen: compared.fen,
+          lastMove: { from: compared.from, to: compared.to },
+          // 정답 보기로 본 수에는 ✓를 붙이지 않는다 — 직접 찾았을 때만
+          marker: compare === 'solution' && solved ? ({ square: compared.to, type: 'good' } as const) : null,
+        }
+      : { fen: session.fen, lastMove: session.lastMove, marker: markerOf(session) }
+  const showingLive = !compared && !viewed
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,640px)_340px] lg:justify-center">
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="mx-auto w-full max-w-[640px]">
         <PuzzleBoard
-          fen={viewed?.fen ?? session.fen}
+          fen={board.fen}
           orientation={puzzle.color === 'WHITE' ? 'white' : 'black'}
           interactive={session.phase === 'playing'}
-          lastMove={viewed?.from && viewed.to ? { from: viewed.from, to: viewed.to } : session.lastMove}
-          wrongMove={viewed ? null : session.wrongMove}
-          hintSquare={viewed ? null : hintSquare(session)}
-          marker={viewed ? null : markerOf(session)}
+          lastMove={board.lastMove}
+          wrongMove={showingLive ? session.wrongMove : null}
+          hintSquare={showingLive ? hintSquare(session) : null}
+          marker={board.marker}
           onMove={(from, to, promotion) => dispatch({ type: 'move', from, to, promotion })}
         />
       </div>
 
-      {/* 큰 화면: 패널을 보드 높이에 맞춘다 (absolute 라 패널 내용이 행 높이를 늘리지 않음) */}
+      {/* 넓은 화면: 패널을 보드 높이에 맞춘다 (absolute 라 패널 내용이 행 높이를 늘리지 않음) */}
       <div className="relative">
         <aside
           aria-label="퍼즐 패널"
-          className="flex flex-col rounded-xl border border-amber-200 bg-white shadow-sm lg:absolute lg:inset-0 dark:border-gray-700 dark:bg-gray-800"
+          className="flex flex-col overflow-hidden rounded-lg bg-white ring-1 ring-stone-200 xl:absolute xl:inset-0 dark:bg-surface-dark dark:ring-stone-800"
         >
-          <PuzzleMoveList
-            className="max-h-64 lg:max-h-none"
-            timeline={timeline}
-            opponentClassification={puzzle.opponentClassification}
-            currentPly={viewed ? viewed.ply : livePly}
-            onSelect={finished ? selectPly : undefined}
-          />
-
-          {finished ? <PuzzleResult puzzle={puzzle} session={session} /> : session.failed && <FailedBar />}
+          {finished ? (
+            <section aria-label="퍼즐 결과" className="flex min-h-0 flex-1 flex-col">
+              <ResultHead puzzle={puzzle} solved={solved} hintUsed={session.hintUsed} />
+              <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
+                <CompareSection
+                  puzzle={puzzle}
+                  solved={solved}
+                  compare={compare}
+                  positions={comparePositions}
+                  onCompare={toggleCompare}
+                />
+                <div className="border-t border-stone-200 px-1 py-3 dark:border-stone-800">
+                  <p className="mb-1.5 px-3 text-[13px] font-bold text-stone-800 dark:text-stone-100">
+                    {compare === 'game' ? '실전 기보' : '정답 수순'}
+                  </p>
+                  <PuzzleMoveList
+                    className="max-h-64 xl:max-h-none"
+                    timeline={shownTimeline}
+                    opponentClassification={puzzle.opponentClassification}
+                    currentPly={viewed ? viewed.ply : anchorPly}
+                    onSelect={selectPly}
+                  />
+                </div>
+              </div>
+            </section>
+          ) : (
+            <>
+              {session.failed && <FailedHead />}
+              <div className="flex min-h-0 flex-1 flex-col px-1 py-2">
+                <PuzzleMoveList
+                  className="max-h-64 xl:max-h-none"
+                  timeline={timeline}
+                  opponentClassification={puzzle.opponentClassification}
+                  currentPly={livePly}
+                />
+              </div>
+            </>
+          )}
 
           {/* 한 줄의 버튼은 같은 크기 (3칸) */}
-          <div className="grid grid-cols-3 gap-2 border-t border-amber-100 p-3 dark:border-gray-700">
+          <div className="grid grid-cols-3 gap-2 border-t border-stone-200 p-3 dark:border-stone-800">
             {finished ? (
               <>
                 <button type="button" onClick={restart} className={PUZZLE_SECONDARY_BUTTON}>
@@ -201,107 +269,140 @@ function markerOf(session: PuzzleSession): SquareMarker | null {
   return null
 }
 
-const HINT_BADGE = (
-  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-    힌트 사용
-  </span>
-)
+const OUTCOME_HEAD = {
+  solved: 'border-b border-win/20 bg-win/[0.07] dark:border-win-dark/20 dark:bg-win-dark/10',
+  failed: 'border-b border-loss/20 bg-loss/[0.07] dark:border-loss-dark/20 dark:bg-loss-dark/10',
+}
 
-/**
- * 정답/실패 원형 아이콘 — 실패 줄과 결과 카드가 같은 크기·간격(gap-2.5)을 써서
- * 결과 카드로 바뀌어도 "실패" 글자 위치가 그대로다
- */
-function OutcomeIcon({ solved }: { solved: boolean }) {
+/** 정답/실패 표시 — 원 안의 ✓/✗ + 글자. 실패 줄과 결과 머리가 같은 모양이라 바뀌어도 글자 위치가 그대로다 */
+function OutcomeLabel({ solved, children }: { solved: boolean; children?: React.ReactNode }) {
   return (
-    <span
-      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white ${solved ? 'bg-emerald-500' : 'bg-red-500'}`}
+    <div
+      role="status"
+      className={`flex items-center gap-2 text-[16px] font-extrabold ${solved ? 'text-win dark:text-win-dark' : 'text-loss dark:text-loss-dark'}`}
     >
-      {solved ? <CheckIcon className="h-3.5 w-3.5" strokeWidth={3} /> : <CrossIcon className="h-3.5 w-3.5" strokeWidth={3} />}
-    </span>
+      <span
+        aria-hidden
+        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white ${solved ? 'bg-win dark:bg-win-dark' : 'bg-loss dark:bg-loss-dark'}`}
+      >
+        {solved ? <CheckIcon className="h-3.5 w-3.5" strokeWidth={3} /> : <CrossIcon className="h-3.5 w-3.5" strokeWidth={3} />}
+      </span>
+      {solved ? '정답' : '실패'}
+      {children}
+    </div>
   )
 }
 
 /** 한 번 틀린 뒤 — 결과는 실패로 확정, 계속 둘 수는 있다 */
-function FailedBar() {
+function FailedHead() {
   return (
-    <div
-      role="status"
-      className="flex items-center gap-2.5 border-t border-red-200 bg-red-50 px-4 py-3 text-base font-bold text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-400"
-    >
-      <OutcomeIcon solved={false} />
-      실패
+    <div className={`px-4 py-3.5 ${OUTCOME_HEAD.failed}`}>
+      <OutcomeLabel solved={false} />
+    </div>
+  )
+}
+
+/** 결과 머리 — 정답/실패(+ 힌트 사용), 오른쪽에 전술 테마(마우스를 올리면 설명) */
+function ResultHead({ puzzle, solved, hintUsed }: { puzzle: Puzzle; solved: boolean; hintUsed: boolean }) {
+  const playerMoveCount = Math.ceil(puzzle.solution.length / 2)
+  return (
+    <div className={`px-4 py-3.5 ${solved ? OUTCOME_HEAD.solved : OUTCOME_HEAD.failed}`}>
+      <div className="flex items-start gap-2">
+        <OutcomeLabel solved={solved}>
+          {hintUsed && (
+            <span className="rounded-full bg-stone-200/70 px-2 py-0.5 text-[11px] font-bold text-stone-600 dark:bg-white/10 dark:text-stone-300">
+              힌트 사용
+            </span>
+          )}
+        </OutcomeLabel>
+        {/* 여러 개면 오른쪽에 붙은 채로 줄을 바꾼다 */}
+        <div className="ml-auto flex min-h-6 flex-wrap items-center justify-end gap-1">
+          {puzzle.themes.length === 0 ? (
+            <span className="text-[12px] text-stone-500 dark:text-stone-400">전술 테마 없음</span>
+          ) : (
+            puzzle.themes.map((theme) => (
+              <ThemeTag key={theme} label={themeLabel(theme, playerMoveCount)} description={PUZZLE_THEMES[theme].description} />
+            ))
+          )}
+        </div>
+      </div>
+      {solved && (
+        <p className="mt-1 text-[13px] text-stone-600 dark:text-stone-300">
+          {puzzle.foundInGame ? '실전에서도 찾은 수입니다.' : '실전에서 놓친 수를 찾았습니다.'}
+        </p>
+      )}
     </div>
   )
 }
 
 /**
- * 풀고 나서 공개: 정답/실패(+ 힌트 사용), 오른쪽 위 전술 테마(마우스를 올리면 설명),
- * 실전에서 찾았는지, 정답 수순, 경기 보러 가기.
- * 아래 글자들은 아이콘 오른쪽으로 들여 쓰지 않고 아이콘과 같은 왼쪽 선에서 시작한다.
+ * 「내 실전과 비교」 — 실전에서 둔 수와 정답 첫 수를 눌러 보드에서 비교하고(다시 누르면 지금 장면), 그 게임으로 간다.
+ * 둘 수 없는 수(예상 밖 데이터)는 버튼을 숨긴다
  */
-function PuzzleResult({ puzzle, session }: { puzzle: Puzzle; session: PuzzleSession }) {
-  const solved = outcomeOf(session) === 'SOLVED'
-  const line = useMemo(
-    () => formatLine(puzzle.moveIndex, solutionToSan(puzzle.fen, puzzle.solution)),
-    [puzzle.moveIndex, puzzle.fen, puzzle.solution],
-  )
-  const playerMoveCount = Math.ceil(puzzle.solution.length / 2)
-
+function CompareSection({ puzzle, solved, compare, positions, onCompare }: {
+  puzzle: Puzzle
+  solved: boolean
+  compare: CompareSide | null
+  positions: Record<CompareSide, ComparePosition | null>
+  onCompare: (side: CompareSide) => void
+}) {
+  const mode = timeModeOf(puzzle.game.timeCategory)
   return (
-    <section
-      aria-label="퍼즐 결과"
-      className={`border-t px-4 py-4 ${
-        solved
-          ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900/60 dark:bg-emerald-950/30'
-          : 'border-red-200 bg-red-50/60 dark:border-red-900/60 dark:bg-red-950/30'
-      }`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div role="status" className="flex h-6 shrink-0 items-center gap-2.5">
-          <OutcomeIcon solved={solved} />
-          <span className={`text-base font-bold ${solved ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'}`}>
-            {solved ? '정답' : '실패'}
-          </span>
-          {session.hintUsed && HINT_BADGE}
-        </div>
-        {/* 전술 테마는 오른쪽 위 — 여러 개면 오른쪽에 붙은 채로 줄을 바꾼다 */}
-        {puzzle.themes.length === 0 ? (
-          <span className="flex h-6 items-center text-xs text-gray-500 dark:text-gray-400">전술 테마 없음</span>
-        ) : (
-          <div className="flex min-h-6 flex-wrap items-center justify-end gap-1.5">
-            {puzzle.themes.map((theme) => (
-              <ThemeTag
-                key={theme}
-                label={themeLabel(theme, playerMoveCount)}
-                description={PUZZLE_THEMES[theme]?.description ?? ''}
-              />
-            ))}
-          </div>
-        )}
+    <section aria-label="내 실전과 비교" className="px-4 py-4">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <b className="text-[13px] font-bold text-stone-800 dark:text-stone-100">내 실전과 비교</b>
+        <span className="flex items-center gap-1 text-[12px] text-stone-500 dark:text-stone-400">
+          {mode && <TimeModeIcon mode={mode} size={15} />}
+          {TIME_CATEGORY_LABELS[puzzle.game.timeCategory]} · {formatGameDate(puzzle.game.playedAt)}
+        </span>
       </div>
-
-      {/* 「정답」 줄 아래는 넓게, 아래 줄끼리는 좁게 */}
-      <div className="mt-4 space-y-2.5">
-        {/* 배지 대신 색 글자 — 배지 안쪽 여백 때문에 글자 시작점이 어긋나지 않게 */}
-        <p className="text-xs text-gray-600 dark:text-gray-300">
-          <span
-            className={`font-semibold ${
-              puzzle.foundInGame ? 'text-green-700 dark:text-green-400' : 'text-orange-700 dark:text-orange-400'
-            }`}
-          >
-            {puzzle.foundInGame ? '실전에서 찾은 수' : '실전에서 놓친 수'}
-          </span>
-          <span className="mx-1.5 text-gray-400 dark:text-gray-500" aria-hidden="true">·</span>
-          실전: {formatNumberedMove(puzzle.moveIndex, puzzle.playedSan)}
+      {positions.game && (
+        <CompareButton
+          label="실전에서 둔 수"
+          move={formatNumberedMove(puzzle.moveIndex, positions.game.san)}
+          pressed={compare === 'game'}
+          onClick={() => onCompare('game')}
+        />
+      )}
+      {positions.solution && (
+        <CompareButton
+          label={solved ? '이번에 찾은 수' : '정답'}
+          move={formatNumberedMove(puzzle.moveIndex, positions.solution.san)}
+          pressed={compare === 'solution'}
+          onClick={() => onCompare('solution')}
+        />
+      )}
+      {puzzle.foundInGame && <p className="mt-2 px-3 text-[12px] text-win dark:text-win-dark">실전에서도 같은 수를 뒀습니다.</p>}
+      {puzzle.themes.map((theme) => (
+        <p key={theme} className="mt-3 text-[13px] leading-5 text-stone-600 dark:text-stone-300">
+          <b className="text-stone-800 dark:text-stone-100">{PUZZLE_THEMES[theme].label}</b> — {PUZZLE_THEMES[theme].description}.
         </p>
-
-        <p className="break-words font-mono text-sm text-gray-900 dark:text-gray-100">{line}</p>
-
-        <Link to={puzzleGamePath(puzzle)} className={PUZZLE_SECONDARY_BUTTON}>
-          <BoardIcon />
-          경기 보러 가기
-        </Link>
-      </div>
+      ))}
+      <Link to={puzzleGamePath(puzzle)} className={`${BTN_SECONDARY} mt-3 w-full`}>
+        <BoardIcon />
+        경기 보러 가기
+      </Link>
     </section>
   )
+}
+
+function CompareButton({ label, move, pressed, onClick }: { label: string; move: string; pressed: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={`flex w-full items-center gap-2 rounded-md px-3 py-2 text-[13px] transition ${pressed ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE}`}
+    >
+      {label}
+      <b className="ml-auto tabular-nums">{move}</b>
+      <Icon name="chevronRight" className="h-3.5 w-3.5 text-stone-400" />
+    </button>
+  )
+}
+
+/** 2026.12.14 */
+function formatGameDate(iso: string): string {
+  const date = new Date(iso)
+  return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`
 }

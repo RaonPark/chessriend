@@ -48,4 +48,26 @@ class LichessOpeningBookTest : DescribeSpec({
             book.lookup("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1").shouldBeNull()
         }
     }
+
+    describe("lineOf") {
+        it("이름이 정확히 같은 라인의 수순과 그 수순을 둔 뒤의 장면") {
+            val line = book.lineOf("Italian Game")
+
+            line?.moves shouldBe listOf("e4", "e5", "Nf3", "Nc6", "Bc4")
+            line?.let { book.lookup(it.fen) }?.name shouldBe "Italian Game"
+        }
+
+        it("같은 이름의 라인이 여럿이면 수순이 가장 짧은 것 (Sicilian Defense: 1.e4 c5)") {
+            book.lineOf("Sicilian Defense")?.moves shouldBe listOf("e4", "c5")
+        }
+
+        it("변화는 \"패밀리: 변화\" 이름으로 찾는다") {
+            book.lineOf("Italian Game: Two Knights Defense")?.moves shouldBe listOf("e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6")
+        }
+
+        it("표에 없는 이름 → null") {
+            book.lineOf("Italian Game: No Such Variation").shouldBeNull()
+            book.lineOf("italian game").shouldBeNull()
+        }
+    }
 })

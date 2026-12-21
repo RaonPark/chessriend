@@ -4,9 +4,12 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.flow.flowOf
 import org.raonpark.chessriend.game.domain.*
+import org.raonpark.chessriend.game.port.out.ChessRules
 import org.raonpark.chessriend.game.port.out.GameRepository
 import org.raonpark.chessriend.shared.exception.GameNotFoundException
 import java.time.Instant
@@ -16,7 +19,8 @@ import kotlin.time.Duration.Companion.seconds
 class GetGameServiceTest : DescribeSpec({
 
     val gameRepository = mockk<GameRepository>()
-    val service = GetGameService(gameRepository)
+    val chessRules = mockk<ChessRules>()
+    val service = GetGameService(gameRepository, chessRules)
 
     fun createGame(id: Long, sourceGameId: String, timeCategory: TimeCategory = TimeCategory.RAPID) = Game(
         id = id,
@@ -104,6 +108,31 @@ class GetGameServiceTest : DescribeSpec({
             result.content.size shouldBe 0
             result.totalElements shouldBe 0L
             result.totalPages shouldBe 0
+        }
+    }
+
+    describe("finalFenOf") {
+        val start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        val afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+
+        it("마지막 수에 FEN이 저장돼 있으면 그대로 쓴다 (PGN으로 만든 게임)") {
+            val game = createGame(1L, "pgn").copy(moves = listOf(Move(1, Color.WHITE, "e4", afterE4, null, null)))
+
+            service.finalFenOf(game) shouldBe afterE4
+            verify(exactly = 0) { chessRules.reconstructFens(any()) }
+        }
+
+        it("FEN이 비어 있으면 수순을 다시 둬서 구한다 (lichess·chess.com에서 가져온 게임)") {
+            val game = createGame(2L, "lichess").copy(moves = listOf(Move(1, Color.WHITE, "e4", "", null, null)))
+            every { chessRules.reconstructFens(listOf("e4")) } returns listOf(start, afterE4)
+
+            service.finalFenOf(game) shouldBe afterE4
+        }
+
+        it("수가 없으면 시작 장면") {
+            every { chessRules.reconstructFens(emptyList()) } returns listOf(start)
+
+            service.finalFenOf(createGame(3L, "empty").copy(moves = emptyList())) shouldBe start
         }
     }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatNumberedMove, variationMovePly } from '../moveNumber'
+import { formatMoveSequence, formatNumberedMove, variationMovePly } from '../moveNumber'
 
 describe('formatNumberedMove', () => {
   it('백 수(짝수 ply) → "N.수"', () => {
@@ -25,5 +25,15 @@ describe('variationMovePly', () => {
 
   it('1.e4 이후(startMoveIndex 0) 분기한 변형선의 첫 수는 흑', () => {
     expect(formatNumberedMove(variationMovePly(0, 0), 'd5')).toBe('1...d5')
+  })
+})
+
+describe('formatMoveSequence', () => {
+  it('백의 수 앞에만 번호를 붙인다', () => {
+    expect(formatMoveSequence(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'])).toBe('1. e4 e5 2. Nf3 Nc6 3. Bc4')
+  })
+
+  it('수가 없으면 빈 문자열', () => {
+    expect(formatMoveSequence([])).toBe('')
   })
 })

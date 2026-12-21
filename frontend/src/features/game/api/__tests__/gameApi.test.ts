@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fetchGames, fetchGame, deleteGame, deleteGames, deleteAllGames, submitAnalysis, updateAnnotations, createImportEventSource } from '../gameApi'
+import { fetchGames, fetchGame, deleteGame, deleteGames, deleteAllGames, submitAnalysis, updateAnnotations, createImportEventSource, fetchOpeningSummary } from '../gameApi'
 import { ApiError } from '@/shared/api/apiClient'
 import type { GameAnalysis } from '../../types/game'
 
@@ -36,13 +36,39 @@ describe('fetchGames', () => {
       new Response(JSON.stringify({ content: [] }), { status: 200 }),
     )
 
-    await fetchGames({ page: 1, size: 10, source: 'LICHESS', timeCategory: 'BLITZ' })
+    await fetchGames({ page: 1, size: 10, source: 'LICHESS', timeCategories: ['BLITZ'] })
 
     const calledUrl = (fetch as ReturnType<typeof vi.fn>).mock.calls[0][0] as string
     expect(calledUrl).toContain('page=1')
     expect(calledUrl).toContain('size=10')
     expect(calledUrl).toContain('source=LICHESS')
     expect(calledUrl).toContain('timeCategory=BLITZ')
+  })
+
+  it('시간 분류 여러 개는 같은 이름으로 반복하고, 분석한 게임만은 analyzed=true', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ content: [] }), { status: 200 }))
+
+    await fetchGames({ timeCategories: ['BULLET', 'ULTRABULLET'], analyzed: true })
+    await fetchGames({ timeCategories: [], analyzed: false })
+
+    const params = (i: number) => new URL((fetch as ReturnType<typeof vi.fn>).mock.calls[i][0] as string, 'http://localhost').searchParams
+    expect(params(0).getAll('timeCategory')).toEqual(['BULLET', 'ULTRABULLET'])
+    expect(params(0).get('analyzed')).toBe('true')
+    expect(params(1).has('timeCategory')).toBe(false)
+    expect(params(1).has('analyzed')).toBe(false)
+  })
+
+  it('오프닝 머리판은 고른 오프닝만 보낸다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ family: 'Italian Game', wins: 0, draws: 0, losses: 0, analyzedCount: 0 }), { status: 200 }))
+
+    await fetchOpeningSummary({ openingFamily: 'Italian Game', openingVariation: 'Two Knights Defense' })
+    await fetchOpeningSummary({ openingFamily: 'Sicilian Defense', openingBase: true })
+
+    const url = (i: number) => new URL((fetch as ReturnType<typeof vi.fn>).mock.calls[i][0] as string, 'http://localhost')
+    expect(url(0).pathname).toBe('/api/games/openings/summary')
+    expect(url(0).searchParams.get('openingVariation')).toBe('Two Knights Defense')
+    expect(url(0).searchParams.has('openingBase')).toBe(false)
+    expect(url(1).searchParams.get('openingBase')).toBe('true')
   })
 
   it('오프닝 패밀리·바리에이션·기본형을 쿼리스트링으로 변환한다', async () => {

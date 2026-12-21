@@ -85,4 +85,34 @@ class OpeningGroupTest : DescribeSpec({
             shouldThrow<IllegalArgumentException> { OpeningFilter.of("Italian Game", "Two Knights Defense", base = true) }
         }
     }
+
+    describe("OpeningFilter.lineName — 오프닝 표에서 대표 라인을 찾을 이름") {
+        it("패밀리 전체와 기본형은 패밀리 이름") {
+            OpeningFilter.Family("Italian Game").lineName shouldBe "Italian Game"
+            OpeningFilter.Base("Italian Game").lineName shouldBe "Italian Game"
+        }
+
+        it("변화는 \"패밀리: 변화\"") {
+            OpeningFilter.Variation("Italian Game", "Two Knights Defense").lineName shouldBe "Italian Game: Two Knights Defense"
+        }
+    }
+
+    describe("OpeningSummary.of") {
+        val filter = OpeningFilter.Family("Italian Game")
+        val record = OutcomeCounts(wins = 1, draws = 0, losses = 1)
+
+        it("cp loss 평균은 게임별 값의 평균을 반올림한 것이고, 분석 수는 평균에 든 게임 수") {
+            val summary = OpeningSummary.of(filter, line = null, record = record, ownerAcpls = listOf(20, 31))
+
+            summary.analyzedCount shouldBe 2
+            summary.avgAcpl shouldBe 26 // 25.5 → 26
+        }
+
+        it("분석한 게임이 없으면 평균은 null") {
+            val summary = OpeningSummary.of(filter, line = null, record = record, ownerAcpls = emptyList())
+
+            summary.analyzedCount shouldBe 0
+            summary.avgAcpl.shouldBeNull()
+        }
+    }
 })

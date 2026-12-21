@@ -36,10 +36,10 @@ function NameDialogContent({
   initialName = '',
   fieldLabel = '폴더 이름',
   maxLength = 30,
-  hint = `최대 ${maxLength}자 · 같은 이름의 폴더는 만들 수 없어요`,
+  hint = `최대 ${maxLength}자 · 같은 이름의 폴더는 만들 수 없습니다`,
   placeholder,
   allowEmpty = false,
-  conflictMessage = '같은 이름의 폴더가 이미 있어요.',
+  conflictMessage = '같은 이름의 폴더가 이미 있습니다.',
   selectedGameCount = 0,
   isPending,
   onSubmit,
@@ -65,7 +65,7 @@ function NameDialogContent({
       await onSubmit(trimmed, includeSelected)
       onClose()
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 409 ? conflictMessage : '저장하지 못했어요. 잠시 후 다시 시도해 주세요.')
+      setError(err instanceof ApiError && err.status === 409 ? conflictMessage : '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.')
     }
   }
 
@@ -77,13 +77,13 @@ function NameDialogContent({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
-      className="fixed inset-0 z-50 m-auto w-full max-w-sm rounded-xl border border-amber-900/20 bg-amber-50 p-0 shadow-2xl backdrop:bg-black/50 dark:border-amber-200/10 dark:bg-gray-800"
+      className="fixed inset-0 z-50 m-auto w-full max-w-sm rounded-xl border border-stone-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-stone-700 dark:bg-surface-dark"
     >
       <form onSubmit={handleSubmit} className="space-y-4 p-6">
-        <h2 id={titleId} className="text-lg font-semibold text-gray-900 dark:text-gray-100">{title}</h2>
+        <h2 id={titleId} className="text-lg font-semibold text-stone-900 dark:text-stone-100">{title}</h2>
 
         <div className="space-y-1.5">
-          <label htmlFor={inputId} className="block text-xs font-medium text-amber-700 dark:text-amber-400">
+          <label htmlFor={inputId} className="block text-xs font-medium text-stone-500 dark:text-stone-400">
             {fieldLabel}
           </label>
           <input
@@ -96,22 +96,22 @@ function NameDialogContent({
               setName(e.target.value)
               setError(null)
             }}
-            className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+            className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-board-dark focus:outline-none focus:ring-1 focus:ring-board-dark dark:border-stone-600 dark:bg-page-dark dark:text-stone-100"
           />
           {error ? (
             <p role="alert" className="text-xs text-red-600 dark:text-red-400">{error}</p>
           ) : (
-            <p className="text-[11px] text-gray-400 dark:text-gray-500">{hint}</p>
+            <p className="text-[11px] text-stone-400 dark:text-stone-500">{hint}</p>
           )}
         </div>
 
         {selectedGameCount > 0 && (
-          <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+          <label className="flex items-center gap-2 text-sm text-stone-700 dark:text-stone-300">
             <input
               type="checkbox"
               checked={includeSelected}
               onChange={(e) => setIncludeSelected(e.target.checked)}
-              className="h-4 w-4 rounded border-amber-300 accent-amber-700"
+              className="h-4 w-4 rounded border-stone-300 accent-brand"
             />
             선택한 게임 {selectedGameCount}개를 이 폴더에 넣기
           </label>
@@ -121,14 +121,14 @@ function NameDialogContent({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+            className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 dark:border-stone-600 dark:text-stone-300 dark:hover:bg-white/[0.06]"
           >
             취소
           </button>
           <button
             type="submit"
             disabled={(!trimmed && !allowEmpty) || isPending}
-            className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-medium text-white hover:bg-amber-800 disabled:opacity-40"
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-40 dark:bg-brand-dark dark:text-page-dark dark:hover:bg-brand-dark-hover"
           >
             {isPending ? '저장 중...' : confirmLabel}
           </button>
