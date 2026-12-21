@@ -2,8 +2,7 @@
 
 > UI 컴포넌트와 디자인 토큰의 통일성을 위한 가이드
 >
-> 2026-12 개편(`feat/ui-redesign`) 기준이다. 시안은 `docs/mockups/home-ui.html`(② 빈티지 플랫)과 `docs/mockups/redesign-pages-ui.html`(퍼즐 C안·가져오기·패치 노트).
-> 복기 화면(`/games/:id` — `GameDetailPage`·`GameViewer`·`MoveList` 등)은 아직 옛 amber·gray 클래스다. 그 화면을 고칠 때 이 문서의 토큰으로 옮긴다.
+> 2026-12 개편(`feat/ui-redesign`) 기준이다. 시안은 `docs/mockups/home-ui.html`(② 빈티지 플랫), `docs/mockups/redesign-pages-ui.html`(퍼즐 C안·가져오기·패치 노트), `docs/mockups/review-ui.html`(복기 화면 A안).
 
 ---
 
@@ -50,6 +49,8 @@
 | 분석·내가 둔 변형선 (퍼즐 분석의 "내 수" 포함) | indigo |
 | 저장된 변형선 | emerald |
 | 수 분류 Brilliant / Only / Inaccuracy / Interesting | cyan / sky / yellow / fuchsia (`features/game/utils/moveSymbols.ts`) |
+| 보드 위 수 피드백 배지·현재 수 분류 칩 | 분류 색의 600 채움 + 흰 글자 (`MOVE_SYMBOLS[…].badgeClassName`) |
+| 방금 둔 수의 출발·도착 칸 | amber 35% 겹침 (`GameBoard.tsx` `LAST_MOVE_STYLE`) |
 
 ---
 
@@ -84,6 +85,7 @@
 - 본문 폭 `max-w-[1240px]`, 좌우 `px-6`(좁은 화면 `px-4`)
 - **왼쪽 메뉴 + 본문**: `md:grid-cols-[236px_minmax(0,1fr)] gap-7`. 메뉴는 카드 없이 놓고 `md:sticky md:top-6`. 좁은 화면에서는 본문 위로 내려가거나(게임 목록·패치 노트) 버튼으로 펼친다(퍼즐 「테마」)
 - **보드 + 패널**: `xl:grid-cols-[minmax(0,1fr)_340px]`. 넓은 화면에서 패널은 `xl:absolute xl:inset-0`으로 보드 높이에 맞추고 안에서 스크롤한다
+- **복기 화면** (`/games/:id`): 보드 열 + 패널 한 장. 보드 한 변은 `index.css`의 `.review-layout`이 정하는 `--board` = min(남는 높이, 남는 폭)이고 패널 높이도 `--board`다. 패널 안은 위에서부터 머리(목록 링크·이름·탭) → 대국자 두 줄 → 평가 그래프 → 도구 줄 → 기보(남는 높이, 안에서 스크롤) → 현재 수(분류·메모) → 수 이동 버튼. 900px 미만은 한 열로 쌓는다. 상단 메뉴 높이나 본문 여백을 바꾸면 `.review-layout`의 105px도 함께 고친다
 - 패널: `rounded-lg bg-white ring-1 ring-stone-200 dark:bg-surface-dark dark:ring-stone-800`
 - 스크롤 상자: `[scrollbar-width:thin]`
 
@@ -93,7 +95,7 @@
 
 | 컴포넌트 | 용도 |
 |---|---|
-| `<Icon name="…">` | 선 아이콘 24×24, 색은 `currentColor`. path는 Lucide(ISC, 고지 `public/THIRD_PARTY_NOTICES.txt`). 이름: `chevronRight` `chevronLeft` `list` `folder` `folderPlus` `pencil` `more` `sliders` `note` `trash` `check` `x` `reset` `download` `arrowRight` `clock` `calendar` `stop` `alert`. 새 아이콘은 Lucide에서 path를 가져와 `ICON_PATHS`에 더한다 |
+| `<Icon name="…">` | 선 아이콘 24×24, 색은 `currentColor`. path는 Lucide(ISC, 고지 `public/THIRD_PARTY_NOTICES.txt`). 이름: `chevronRight` `chevronLeft` `chevronsLeft` `chevronsRight` `help` `list` `folder` `folderPlus` `pencil` `more` `sliders` `note` `trash` `check` `x` `reset` `download` `arrowRight` `clock` `calendar` `stop` `alert`. 새 아이콘은 Lucide에서 path를 가져와 `ICON_PATHS`에 더한다 |
 | `<Switch checked onChange label>` | `role="switch"` 켜고 끄기. 켜면 `brand`. 「분석한 게임만」·「푼 퍼즐 포함」 |
 | `<Dropdown>` | 네이티브 `<select>` 대신 |
 | `<ConfirmDialog>` + `useConfirm()` | `confirm()`·`alert()` 대신. `variant: 'default'`면 확인 버튼이 `brand`, `'danger'`면 빨강. `confirmLabel`만 주면 버튼 하나 |
