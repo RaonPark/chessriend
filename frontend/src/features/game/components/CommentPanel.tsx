@@ -4,7 +4,9 @@ import { TrashIcon } from '@/shared/components/TrashIcon'
 import { useConfirm } from '@/shared/hooks/useConfirm'
 import { useBoardStore, selectHasUnsavedVariationMoves, selectCanMarkInteresting, selectIsCurrentInteresting } from '../stores/boardStore'
 import { formatNumberedMove, variationMovePly } from '../utils/moveNumber'
-import { INTERESTING_MARK } from '../utils/moveSymbols'
+import { INTERESTING_MARK, MOVE_SYMBOLS } from '../utils/moveSymbols'
+import { formatEvalScore } from '../utils/evalGraph'
+import { BTN_PRIMARY } from '@/shared/styles/buttonStyles'
 
 interface CommentPanelProps {
   onPersist?: () => void
@@ -30,6 +32,7 @@ export function CommentPanel({ onPersist, isPersisting }: CommentPanelProps = {}
   const canMarkInteresting = useBoardStore(selectCanMarkInteresting)
   const isInteresting = useBoardStore(selectIsCurrentInteresting)
   const toggleInterestingMove = useBoardStore((s) => s.toggleInterestingMove)
+  const classificationByMove = useBoardStore((s) => s.classificationByMove)
   const { confirm, dialogProps } = useConfirm()
 
   // 편집 상태는 편집을 시작한 포지션 키와 묶어서 보관 → 수가 바뀌면 자동으로 편집 종료
@@ -70,8 +73,8 @@ export function CommentPanel({ onPersist, isPersisting }: CommentPanelProps = {}
 
   if (!analysis) {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 dark:border-gray-700 dark:bg-gray-800/50">
-        <p className="text-xs text-amber-400 dark:text-gray-500">게임 분석 이후 메모를 작성할 수 있습니다.</p>
+      <div className="shrink-0 border-t border-stone-200 px-3.5 py-3 dark:border-stone-800">
+        <p className="text-[12px] text-stone-500 dark:text-stone-400">게임 분석 이후 메모를 작성할 수 있습니다.</p>
       </div>
     )
   }
@@ -139,39 +142,54 @@ export function CommentPanel({ onPersist, isPersisting }: CommentPanelProps = {}
     }
   }
 
-  // 저장된 변형선 = emerald, 저장 전 변형선 = indigo, 메인라인 = amber (ui.md 시맨틱 색)
+  // 이 수의 엔진 분류와 평가 변화 (메인라인의 분류된 수만)
+  const classification = !isInVariation && currentIndex >= 0 ? classificationByMove[currentIndex] : undefined
+  const evaluation = classification ? analysis.evaluations.find((ev) => ev.moveIndex === currentIndex) : undefined
+
+  // 저장된 변형선 = emerald, 저장 전 변형선 = indigo, 메인라인 = stone (ui.md 시맨틱 색)
   const theme = isInSavedVariation
     ? {
-        border: 'border-emerald-200 dark:border-emerald-900',
-        bg: 'bg-emerald-50/50 dark:bg-emerald-950/20',
-        label: 'text-emerald-700 dark:text-emerald-400',
-        accent: 'text-emerald-500 dark:text-gray-500',
+        bg: 'bg-emerald-50/60 dark:bg-emerald-950/20',
+        label: 'text-emerald-700 dark:text-emerald-300',
+        accent: 'text-emerald-600 dark:text-emerald-400',
       }
     : isInDraftVariation
       ? {
-          border: 'border-indigo-200 dark:border-indigo-800',
-          bg: 'bg-indigo-50/50 dark:bg-indigo-950/20',
+          bg: 'bg-indigo-50/60 dark:bg-indigo-950/20',
           label: 'text-indigo-700 dark:text-indigo-300',
           accent: 'text-indigo-500 dark:text-indigo-400',
         }
       : {
-          border: 'border-amber-200 dark:border-gray-700',
-          bg: 'bg-amber-50/50 dark:bg-gray-800/50',
-          label: 'text-amber-700 dark:text-amber-400',
-          accent: 'text-amber-500 dark:text-gray-500',
+          bg: '',
+          label: 'text-stone-900 dark:text-stone-50',
+          accent: 'text-stone-500 dark:text-stone-400',
         }
 
   return (
-    <div className={`rounded-xl border ${theme.border} ${theme.bg} p-3`}>
-      <div className="mb-1.5 flex items-center gap-2">
-        <span className={`text-xs font-medium ${theme.label}`}>
+    <div className={`shrink-0 border-t border-stone-200 p-3 dark:border-stone-800 ${theme.bg}`}>
+      <div className="mb-2 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className={`text-[13px] font-bold ${theme.label}`}>
           {moveLabel}
         </span>
+        {classification && (
+          <span
+            data-testid="move-feedback-label"
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-bold text-white ${MOVE_SYMBOLS[classification].badgeClassName}`}
+          >
+            <i className="font-extrabold">{MOVE_SYMBOLS[classification].symbol}</i>
+            {MOVE_SYMBOLS[classification].koLabel}
+          </span>
+        )}
+        {evaluation && (
+          <span className="text-[12px] tabular-nums text-stone-500 dark:text-stone-400" title="이 수를 두기 전 → 둔 뒤 평가 (백 기준)">
+            평가 {formatEvalScore(evaluation.evalBefore)} → {formatEvalScore(evaluation.evalAfter)}
+          </span>
+        )}
         {savedComment && !isEditing && (
-          <span className={`text-[10px] ${theme.accent}`}>메모 있음</span>
+          <span className={`text-[11px] ${theme.accent}`}>메모 있음</span>
         )}
         {hasUnsavedVariationMoves && (
-          <span className={`text-[10px] ${theme.accent}`}>메모를 저장하면 변형선도 함께 저장됩니다</span>
+          <span className={`text-[11px] ${theme.accent}`}>메모를 저장하면 변형선도 함께 저장됩니다</span>
         )}
         {canMarkInteresting && (
           <button
@@ -180,7 +198,7 @@ export function CommentPanel({ onPersist, isPersisting }: CommentPanelProps = {}
             disabled={isPersisting}
             aria-pressed={isInteresting}
             title={isInteresting ? `${INTERESTING_MARK.label} 표시 해제` : `${INTERESTING_MARK.label}(!?)로 표시`}
-            className={`ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition disabled:opacity-50 ${
+            className={`ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition disabled:opacity-50 ${
               isInteresting
                 ? 'border-fuchsia-600 bg-fuchsia-600 text-white hover:bg-fuchsia-700 dark:border-fuchsia-500 dark:bg-fuchsia-600 dark:hover:bg-fuchsia-500'
                 : 'border-dashed border-fuchsia-300 text-fuchsia-600 hover:bg-fuchsia-50 dark:border-fuchsia-800 dark:text-fuchsia-400 dark:hover:bg-fuchsia-950/40'
@@ -202,23 +220,23 @@ export function CommentPanel({ onPersist, isPersisting }: CommentPanelProps = {}
             aria-label={`${moveLabel} 메모`}
             rows={3}
             autoFocus
-            className="w-full resize-none rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-gray-800 placeholder:text-amber-300 focus:border-amber-400 focus:outline-none dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200 dark:placeholder:text-gray-600 dark:focus:border-amber-600"
+            className="block w-full resize-none rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-[13px] text-stone-900 placeholder:text-stone-400 focus:border-brand focus:outline-none dark:border-stone-700 dark:bg-page-dark dark:text-stone-100 dark:placeholder:text-stone-500 dark:focus:border-brand-dark"
           />
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-amber-400 dark:text-gray-600">
+            <span className="text-[11px] text-stone-400 dark:text-stone-500">
               Ctrl+Enter 저장 · Esc 취소
             </span>
             <div className="flex gap-1.5">
               <button
                 onClick={handleCancel}
-                className="rounded px-2.5 py-1 text-xs text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"
+                className="h-7 rounded-md px-2.5 text-[12px] font-semibold text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-white/[0.06]"
               >
                 취소
               </button>
               <button
                 onClick={handleSave}
                 disabled={isPersisting}
-                className="rounded bg-amber-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50 dark:bg-amber-700 dark:hover:bg-amber-600"
+                className={`${BTN_PRIMARY} h-7 !px-3 !py-0 !text-[12px]`}
               >
                 {isPersisting ? '저장 중...' : '저장'}
               </button>
@@ -229,9 +247,11 @@ export function CommentPanel({ onPersist, isPersisting }: CommentPanelProps = {}
         <div className="flex items-start gap-1.5">
           <button
             onClick={() => setEditingKey(positionKey)}
-            className={`min-w-0 flex-1 whitespace-pre-wrap rounded-lg border border-dashed border-amber-300 px-3 py-2 text-left text-sm transition hover:border-amber-400 hover:bg-white dark:border-gray-600 dark:hover:border-gray-500 dark:hover:bg-gray-900 ${
+            className={`max-h-24 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded-md border px-2.5 py-1.5 text-left text-[13px] transition hover:border-stone-400 dark:hover:border-stone-500 [scrollbar-width:thin] ${
               // 저장된 메모는 선명하게, 빈 상태 안내 문구만 흐리게
-              savedComment ? 'text-gray-900 dark:text-white' : 'text-amber-400 dark:text-gray-500'
+              savedComment
+                ? 'border-stone-200 bg-white text-stone-900 dark:border-stone-700 dark:bg-transparent dark:text-white'
+                : 'border-dashed border-stone-300 text-stone-400 dark:border-stone-700 dark:text-stone-500'
             }`}
           >
             {savedComment || '메모 추가...'}
@@ -243,7 +263,7 @@ export function CommentPanel({ onPersist, isPersisting }: CommentPanelProps = {}
               disabled={isPersisting}
               aria-label="메모 삭제"
               title="메모 삭제"
-              className="shrink-0 rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:text-gray-500 dark:hover:bg-red-950/30 dark:hover:text-red-400"
+              className="shrink-0 rounded-md p-1.5 text-stone-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:text-stone-500 dark:hover:bg-red-950/30 dark:hover:text-red-400"
             >
               <TrashIcon />
             </button>

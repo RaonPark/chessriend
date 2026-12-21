@@ -10,7 +10,8 @@ import { GameDetailPage } from '../GameDetailPage'
 import { useBoardStore } from '../../stores/boardStore'
 
 // jsdom 에선 칸 크기를 못 재 react-chessboard 가 포지션 전환에서 throw → 포지션만 노출하는 대역
-vi.mock('react-chessboard', () => ({
+vi.mock('react-chessboard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-chessboard')>()), // 이름표의 잡은 기물 그림(defaultPieces)은 진짜를 쓴다
   Chessboard: ({ options }: { options: { position: string } }) => (
     <div data-testid="chessboard" data-position={options.position} />
   ),

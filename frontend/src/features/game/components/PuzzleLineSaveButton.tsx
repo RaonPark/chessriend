@@ -13,7 +13,7 @@ export function PuzzleLineSaveButton({ onSave, isSaving }: PuzzleLineSaveButtonP
       type="button"
       onClick={onSave}
       disabled={isSaving}
-      className="mb-2 flex h-9 w-full items-center justify-center rounded-lg bg-emerald-600 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50 dark:bg-emerald-700 dark:hover:bg-emerald-600"
+      className="flex h-9 w-full items-center justify-center rounded-md bg-emerald-600 text-[13px] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50 dark:bg-emerald-700 dark:hover:bg-emerald-600"
     >
       {isSaving ? '저장 중...' : '변형선 저장'}
     </button>

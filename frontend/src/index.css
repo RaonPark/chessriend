@@ -45,3 +45,37 @@
 body {
   margin: 0;
 }
+
+/*
+ * 복기 화면(/games/:id) 배치 — 시안 docs/mockups/review-ui.html A안.
+ * 보드 한 변(--board)을 "남는 높이"와 "남는 폭" 중 작은 쪽에 맞춰, 낮은 화면(맥북 13~14인치)에서도
+ * 보드·패널이 스크롤 없이 한 화면에 들어온다.
+ *   남는 높이 = 화면 높이 − 상단 메뉴 57 − 본문 위아래 여백 48
+ *   남는 폭   = 본문 폭 − 평가 막대 24 − 간격 8 + 20 − 패널 최소 380
+ * 상단 메뉴 높이나 본문 여백(app/Layout.tsx)을 바꾸면 105px도 함께 고친다.
+ */
+.review-shell {
+  container-type: inline-size;
+}
+.review-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  --board: min(calc(100cqw - 32px), calc(100dvh - 120px));
+}
+.review-moves {
+  max-height: 20rem;
+}
+@media (min-width: 900px) {
+  .review-layout {
+    grid-template-columns: auto minmax(0, 520px);
+    justify-content: center;
+    --board: clamp(320px, min(calc(100dvh - 105px), calc(100cqw - 432px)), 880px);
+  }
+  .review-panel {
+    height: var(--board);
+  }
+  .review-moves {
+    max-height: none;
+  }
+}

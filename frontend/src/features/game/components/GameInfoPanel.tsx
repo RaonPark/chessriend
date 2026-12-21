@@ -40,11 +40,11 @@ export function GameInfoPanel({ game, analysis, onDelete, isDeleting }: GameInfo
     <div className="space-y-3">
       <GameMemoSection gameId={game.id} nickname={game.nickname} memo={game.memo} />
 
-      <dl className="divide-y divide-amber-100 rounded-xl border border-amber-200 bg-white px-4 text-sm dark:divide-gray-700 dark:border-gray-700 dark:bg-gray-800">
+      <dl className="divide-y divide-stone-100 rounded-lg px-3 text-[13px] ring-1 ring-stone-200 dark:divide-stone-800 dark:ring-stone-800">
         {rows.map(([label, value]) => (
           <div key={label} className="flex items-start justify-between gap-4 py-2.5">
-            <dt className="shrink-0 text-amber-600 dark:text-amber-500">{label}</dt>
-            <dd className="text-right font-medium text-gray-900 dark:text-gray-100">{value}</dd>
+            <dt className="shrink-0 text-stone-500 dark:text-stone-400">{label}</dt>
+            <dd className="text-right font-semibold text-stone-900 dark:text-stone-100">{value}</dd>
           </div>
         ))}
       </dl>
@@ -62,7 +62,7 @@ export function GameInfoPanel({ game, analysis, onDelete, isDeleting }: GameInfo
         <button
           onClick={onDelete}
           disabled={isDeleting}
-          className="rounded-lg border border-red-300 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 disabled:opacity-40 dark:border-red-700 dark:text-red-400 dark:hover:bg-red-950"
+          className="rounded-md border border-red-300 px-3 py-1.5 text-[13px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/40"
         >
           {isDeleting ? '삭제 중...' : '게임 삭제'}
         </button>

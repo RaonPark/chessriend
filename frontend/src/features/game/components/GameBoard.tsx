@@ -1,22 +1,48 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { useBoardStore, selectCurrentArrows } from '../stores/boardStore'
 import { buildMoveHintStyles, getLegalTargets } from '../utils/moveHints'
-import { ARROW_COLORS, BEST_MOVE_ARROW_COLOR, arrowColorFor, bestMoveArrow, dedupeArrows } from '../utils/arrows'
-import type { BoardArrow } from '../types/game'
+import { arrowColorFor, bestMoveArrow, dedupeArrows } from '../utils/arrows'
+import { lastMoveSquares } from '../utils/lastMove'
+import { MOVE_SYMBOLS } from '../utils/moveSymbols'
+import type { BoardArrow, MoveClassification } from '../types/game'
 
 interface GameBoardProps {
   orientation?: 'white' | 'black'
   /** 엔진 최선수 (UCI). 있으면 파란 화살표로 표시 */
   bestMove?: string | null
+  /** 방금 둔 메인라인 수의 도착 칸에 분류 기호 배지를 붙일지 (설정의 수 피드백) */
+  showMoveFeedback?: boolean
 }
 
-export function GameBoard({ orientation = 'white', bestMove = null }: GameBoardProps) {
+// 방금 둔 수의 출발·도착 칸 — backgroundImage 레이어라 칸 색 위에 겹친다 (moveHints.ts 주석 참고)
+const LAST_MOVE_TINT = 'rgba(245, 158, 11, 0.35)'
+const LAST_MOVE_STYLE: CSSProperties = { backgroundImage: `linear-gradient(${LAST_MOVE_TINT}, ${LAST_MOVE_TINT})` }
+
+export function GameBoard({ orientation = 'white', bestMove = null, showMoveFeedback = false }: GameBoardProps) {
   const currentFen = useBoardStore((s) => s.currentFen)
   const makeMove = useBoardStore((s) => s.makeMove)
   const savedArrows = useBoardStore(selectCurrentArrows)
   const toggleArrow = useBoardStore((s) => s.toggleArrow)
   const canDrawArrows = useBoardStore((s) => s.analysis !== null)
+  const isInVariation = useBoardStore((s) => s.isInVariation)
+  const currentIndex = useBoardStore((s) => s.currentIndex)
+  const variationIndex = useBoardStore((s) => s.variationIndex)
+  const mainlineFens = useBoardStore((s) => s.mainlineFens)
+  const mainlineMoves = useBoardStore((s) => s.mainlineMoves)
+  const variationFens = useBoardStore((s) => s.variationFens)
+  const variationMoves = useBoardStore((s) => s.variationMoves)
+  // 수 피드백은 엔진이 분류한 메인라인 수에만 (변형선 수는 분류가 없다)
+  const feedback = useBoardStore((s) => (s.isInVariation ? undefined : s.classificationByMove[s.currentIndex]))
+
+  // 방금 둔 수: 변형선 안이면 변형선의 수, 갈라진 자리(variationIndex -1)나 메인라인이면 메인라인의 수
+  const lastMove = useMemo(
+    () =>
+      isInVariation && variationIndex >= 0
+        ? lastMoveSquares(variationFens[variationIndex], variationMoves[variationIndex])
+        : lastMoveSquares(mainlineFens[currentIndex], mainlineMoves[currentIndex]?.san),
+    [isInVariation, variationIndex, variationFens, variationMoves, mainlineFens, mainlineMoves, currentIndex],
+  )
 
   // 선택은 선택 당시 FEN과 묶어서 보관 → 포지션이 바뀌면(수 이동/네비게이션) 자동 해제
   const [selection, setSelection] = useState<{ fen: string; square: string } | null>(null)
@@ -31,8 +57,11 @@ export function GameBoard({ orientation = 'white', bestMove = null }: GameBoardP
     [currentFen, selectedSquare],
   )
   const squareStyles = useMemo(
-    () => buildMoveHintStyles(selectedSquare, targets),
-    [selectedSquare, targets],
+    () => ({
+      ...(lastMove ? { [lastMove.from]: LAST_MOVE_STYLE, [lastMove.to]: LAST_MOVE_STYLE } : {}),
+      ...buildMoveHintStyles(selectedSquare, targets),
+    }),
+    [lastMove, selectedSquare, targets],
   )
 
   const arrows = useMemo(() => {
@@ -101,8 +130,7 @@ export function GameBoard({ orientation = 'white', bestMove = null }: GameBoardP
   )
 
   return (
-    <div className="space-y-1.5">
-      <div className="aspect-square w-full" onMouseLeave={() => setDrawing(null)}>
+    <div className="relative aspect-square w-full [container-type:inline-size]" onMouseLeave={() => setDrawing(null)}>
         <Chessboard
           options={{
             position: currentFen,
@@ -111,8 +139,8 @@ export function GameBoard({ orientation = 'white', bestMove = null }: GameBoardP
             allowDrawingArrows: false,
             arrows,
             boardStyle: {
-              borderRadius: '8px',
-              boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
+              borderRadius: '6px',
+              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.08)',
             },
             darkSquareStyle: { backgroundColor: '#b58863' },
             lightSquareStyle: { backgroundColor: '#f0d9b5' },
@@ -133,25 +161,35 @@ export function GameBoard({ orientation = 'white', bestMove = null }: GameBoardP
             },
           }}
         />
-      </div>
-      {canDrawArrows && (
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-amber-700 dark:text-gray-400">
-          <span>우클릭 드래그로 화살표</span>
-          <ArrowLegend color={ARROW_COLORS.primary} label="기본" />
-          <ArrowLegend color={ARROW_COLORS.secondary} label="Shift" />
-          <ArrowLegend color={ARROW_COLORS.tertiary} label="Ctrl" />
-          {bestMove && <ArrowLegend color={BEST_MOVE_ARROW_COLOR} label="엔진 최선수" />}
-        </p>
+      {showMoveFeedback && feedback && lastMove && (
+        <MoveFeedbackBadge square={lastMove.to} classification={feedback} orientation={orientation} />
       )}
     </div>
   )
 }
 
-function ArrowLegend({ color, label }: { color: string; label: string }) {
+/** 수 피드백 배지 — 도착 칸의 오른쪽 위 모서리에 걸친다. 보드 조작을 막지 않게 pointer-events 없음 */
+function MoveFeedbackBadge({ square, classification, orientation }: {
+  square: string
+  classification: MoveClassification
+  orientation: 'white' | 'black'
+}) {
+  const file = square.charCodeAt(0) - 97 // a = 0
+  const rank = Number(square[1]) // 1~8
+  const col = orientation === 'white' ? file : 7 - file
+  const row = orientation === 'white' ? 8 - rank : rank - 1
+  const { symbol, koLabel, badgeClassName } = MOVE_SYMBOLS[classification]
   return (
-    <span className="inline-flex items-center gap-1">
-      <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
-      {label}
+    <span
+      data-testid="move-feedback"
+      data-square={square}
+      role="img"
+      aria-label={`${koLabel} (${symbol})`}
+      title={koLabel}
+      className={`pointer-events-none absolute z-10 flex aspect-square w-[5%] -translate-x-[62%] -translate-y-[38%] items-center justify-center rounded-full text-[clamp(10px,2.7cqw,19px)] font-extrabold italic leading-none tracking-tighter text-white shadow-md ${badgeClassName}`}
+      style={{ left: `${(col + 1) * 12.5}%`, top: `${row * 12.5}%` }}
+    >
+      {symbol}
     </span>
   )
 }

@@ -40,6 +40,14 @@ const ICON_PATHS = {
   ),
   download: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />,
   chevronLeft: <path d="m15 18-6-6 6-6" />,
+  chevronsLeft: <path d="m11 17-5-5 5-5M18 17l-5-5 5-5" />,
+  chevronsRight: <path d="m6 17 5-5-5-5M13 17l5-5-5-5" />,
+  help: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01" />
+    </>
+  ),
   arrowRight: <path d="M5 12h14M12 5l7 7-7 7" />,
   clock: (
     <>

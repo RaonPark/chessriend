@@ -78,15 +78,9 @@ export function MoveList() {
   })
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-xl border border-amber-200 bg-white dark:border-gray-700 dark:bg-gray-800">
-      <div className="max-h-96 overflow-y-auto">
-        <div className="text-sm">
-          {/* 헤더 */}
-          <div className="sticky top-0 z-10 grid grid-cols-[2.5rem_1fr_1fr] border-b border-amber-100 bg-amber-50 dark:border-gray-700 dark:bg-gray-800">
-            <div className="px-2 py-1.5 text-center text-xs font-medium text-amber-600 dark:text-amber-400">#</div>
-            <div className="px-2 py-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">백</div>
-            <div className="px-2 py-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">흑</div>
-          </div>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="review-moves min-h-0 flex-1 overflow-y-auto px-2 py-1.5 [scrollbar-width:thin]" aria-label="기보">
+        <div className="text-[13px]">
 
           {pairs.map((pair, pairIdx) => {
             // 이 pair에 속하는 저장된 변형선
@@ -97,9 +91,9 @@ export function MoveList() {
             return (
               <div key={pair.number}>
                 {/* Mainline row */}
-                <div className="grid grid-cols-[2.5rem_1fr_1fr]">
-                  <div className="px-2 py-1 text-center text-xs text-amber-500 dark:text-gray-500">
-                    {pair.number}.
+                <div className="grid grid-cols-[30px_1fr_1fr] items-center gap-x-1">
+                  <div className="pr-1 text-right text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
+                    {pair.number}
                   </div>
                   <MoveCell
                     move={pair.white}
@@ -129,7 +123,7 @@ export function MoveList() {
 
                 {/* 저장된 변형선 (분기 지점 아래) — 분석 완료 후에만 표시 */}
                 {analysis && !isInVariation && pairSavedVariations.length > 0 && (
-                  <div className="border-y border-emerald-200 bg-emerald-50/50 px-2 py-1.5 dark:border-emerald-900 dark:bg-emerald-950/20">
+                  <div className="my-1 ml-[34px] rounded-md bg-emerald-50 px-2 py-1 dark:bg-emerald-950/30">
                     {pairSavedVariations.map(({ variation, globalIndex }) => (
                       <SavedVariationLine
                         key={globalIndex}
@@ -155,15 +149,15 @@ export function MoveList() {
                     onContextMenu={(e) =>
                       openMenu(e, [{ label: '변형선 삭제', onSelect: deleteCurrentVariation, danger: true }])
                     }
-                    className="border-y border-indigo-200 bg-indigo-50 px-2 py-2 dark:border-indigo-800 dark:bg-indigo-950/30"
+                    className="my-1 ml-[34px] rounded-md bg-indigo-50 px-2 py-1.5 dark:bg-indigo-950/40"
                   >
                     <div className="mb-1.5 flex items-center justify-between">
-                      <span className="text-[10px] font-medium text-indigo-500 dark:text-indigo-400">변형선</span>
+                      <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-300">변형선</span>
                       <div className="flex gap-1">
                         {hasUnsavedVariationMoves && (
                           <button
                             onClick={() => saveCurrentVariation()}
-                            className="rounded px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 hover:bg-emerald-100 dark:text-emerald-400 dark:hover:bg-emerald-900/30"
+                            className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-emerald-600 hover:bg-emerald-100 dark:text-emerald-400 dark:hover:bg-emerald-900/30"
                             title="변형선 저장"
                           >
                             저장
@@ -171,7 +165,7 @@ export function MoveList() {
                         )}
                         <button
                           onClick={exitVariation}
-                          className="rounded px-1.5 py-0.5 text-[10px] font-medium text-indigo-600 hover:bg-indigo-100 dark:text-indigo-400 dark:hover:bg-indigo-900/30"
+                          className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-100 dark:text-indigo-400 dark:hover:bg-indigo-900/30"
                         >
                           복귀
                         </button>
@@ -216,11 +210,11 @@ export function MoveList() {
 }
 
 const CLASSIFICATION_BG: Record<MoveClassification, string> = {
-  brilliant: 'bg-cyan-100 dark:bg-cyan-900/30',
-  only: 'bg-sky-100 dark:bg-sky-900/30',
-  blunder: 'bg-red-100 dark:bg-red-900/30',
-  mistake: 'bg-orange-100 dark:bg-orange-900/30',
-  inaccuracy: 'bg-yellow-100 dark:bg-yellow-900/30',
+  brilliant: 'bg-cyan-50 dark:bg-cyan-900/25',
+  only: 'bg-sky-50 dark:bg-sky-900/25',
+  blunder: 'bg-red-50 dark:bg-red-900/25',
+  mistake: 'bg-orange-50 dark:bg-orange-900/25',
+  inaccuracy: 'bg-yellow-50 dark:bg-yellow-900/25',
 }
 
 /** 흥미로운 수(!?) 기호 — 엔진 분류 기호 뒤에 붙는다 */
@@ -256,20 +250,20 @@ function MoveCell({ move, isActive, isBranchPoint, isAtBranchPoint, hasComment, 
     <button
       ref={isActive || (isBranchPoint && isAtBranchPoint) ? activeRef : undefined}
       onClick={() => goToMove(move.index)}
-      className={`flex items-center gap-1 px-2 py-1 text-left text-sm transition ${classificationBg} ${
+      className={`flex h-7 items-center gap-1 rounded-[5px] px-2 text-left text-[13px] transition ${classificationBg} ${
         isActive
-          ? 'bg-amber-200 font-semibold text-amber-900 dark:bg-amber-800 dark:text-amber-100'
+          ? 'bg-board-light/60 font-bold text-board-ink dark:bg-board-dark/25 dark:text-board-light'
           : isBranchPoint
-            ? 'bg-indigo-100 font-medium text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300'
+            ? 'bg-indigo-100 font-semibold text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300'
             : markBg
-              ? 'text-gray-700 dark:text-gray-300'
-              : 'text-gray-700 hover:bg-amber-50 dark:text-gray-300 dark:hover:bg-gray-700'
+              ? 'text-stone-800 dark:text-stone-200'
+              : 'text-stone-800 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-white/[0.05]'
       }`}
     >
       <span>{move.san}</span>
       {classification && (
         <span
-          className={`text-[11px] font-bold ${MOVE_SYMBOLS[classification].className}`}
+          className={`text-[12px] font-extrabold italic ${MOVE_SYMBOLS[classification].className}`}
           title={MOVE_SYMBOLS[classification].label}
         >
           {MOVE_SYMBOLS[classification].symbol}
@@ -277,10 +271,10 @@ function MoveCell({ move, isActive, isBranchPoint, isAtBranchPoint, hasComment, 
       )}
       {isInteresting && <InterestingSymbol />}
       {hasComment && (
-        <span className="text-[10px] text-amber-500 dark:text-amber-600" title="메모 있음">&#9998;</span>
+        <span className="text-[10px] text-brand dark:text-brand-dark" title="메모 있음">&#9998;</span>
       )}
       {timeSpentMs != null && (
-        <span className="ml-auto pl-1 text-[10px] font-normal tabular-nums text-gray-400 dark:text-gray-500" title="이 수에 쓴 시간">
+        <span className="ml-auto pl-1 text-[10.5px] font-normal tabular-nums text-stone-400 dark:text-stone-500" title="이 수에 쓴 시간">
           {formatSpent(timeSpentMs)}
         </span>
       )}

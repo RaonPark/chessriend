@@ -1,5 +1,10 @@
 import { useEffect } from 'react'
+import { Icon } from '@/shared/components/Icon'
+import { BTN_SECONDARY } from '@/shared/styles/buttonStyles'
 import { useBoardStore } from '../stores/boardStore'
+
+// 한 줄에 같은 크기 버튼 4개
+const BTN = `${BTN_SECONDARY} h-9 flex-1 !px-0`
 
 export function BoardControls() {
   const currentIndex = useBoardStore((s) => s.currentIndex)
@@ -34,45 +39,31 @@ export function BoardControls() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [goPrev, goNext, goToStart, goToEnd, isInVariation, exitVariation])
 
-  // 현재 수 텍스트
-  let currentMoveText = '시작'
-  if (isInVariation && variationIndex >= 0) {
-    currentMoveText = variationMoves[variationIndex]
-  } else if (currentIndex >= 0) {
-    currentMoveText = `${mainlineMoves[currentIndex].number}. ${mainlineMoves[currentIndex].san}`
-  }
-
-  const btnClass = 'rounded-lg border border-amber-200 px-3 py-2 text-sm font-medium transition hover:bg-amber-100 disabled:opacity-30 disabled:hover:bg-transparent dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700'
-
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-center gap-2">
-        <button onClick={goToStart} disabled={isStart} className={btnClass} title="처음으로 (↑)">
-          &#9198;
+    <div className="shrink-0 border-t border-stone-200 p-2.5 dark:border-stone-800">
+      <div className="flex gap-1.5">
+        <button type="button" onClick={goToStart} disabled={isStart} className={BTN} aria-label="처음으로" title="처음으로 (↑)">
+          <Icon name="chevronsLeft" className="h-[18px] w-[18px]" />
         </button>
-        <button onClick={goPrev} disabled={isStart} className={btnClass} title="이전 수 (←)">
-          &#9194;
+        <button type="button" onClick={goPrev} disabled={isStart} className={BTN} aria-label="이전 수" title="이전 수 (←)">
+          <Icon name="chevronLeft" className="h-[18px] w-[18px]" />
         </button>
-        <span className="min-w-[5rem] text-center text-sm text-amber-700 dark:text-amber-400">
-          {currentMoveText}
-        </span>
-        <button onClick={goNext} disabled={isEnd} className={btnClass} title="다음 수 (→)">
-          &#9193;
+        <button type="button" onClick={goNext} disabled={isEnd} className={BTN} aria-label="다음 수" title="다음 수 (→)">
+          <Icon name="chevronRight" className="h-[18px] w-[18px]" />
         </button>
-        <button onClick={goToEnd} disabled={isEnd} className={btnClass} title="마지막으로 (↓)">
-          &#9197;
+        <button type="button" onClick={goToEnd} disabled={isEnd} className={BTN} aria-label="마지막으로" title="마지막으로 (↓)">
+          <Icon name="chevronsRight" className="h-[18px] w-[18px]" />
         </button>
       </div>
 
       {isInVariation && (
-        <div className="flex justify-center">
-          <button
-            onClick={exitVariation}
-            className="rounded-lg border border-indigo-300 px-3 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:border-indigo-700 dark:text-indigo-400 dark:hover:bg-indigo-950"
-          >
-            원래 기보로 복귀 (Esc)
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={exitVariation}
+          className="mt-1.5 flex h-8 w-full items-center justify-center rounded-md border border-indigo-300 text-[12px] font-semibold text-indigo-600 transition hover:bg-indigo-50 dark:border-indigo-700 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
+        >
+          원래 기보로 복귀 (Esc)
+        </button>
       )}
     </div>
   )

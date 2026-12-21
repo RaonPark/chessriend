@@ -13,11 +13,12 @@ describe('PlayerBar', () => {
     expect(within(bar).getByText('승리 (1-0)')).toBeInTheDocument()
   })
 
-  it('분석 요약이 있으면 네 분류를 기보 기호로, cp loss와 함께 표시한다', () => {
+  it('분석 요약이 있으면 분류 개수를 기보 기호로, cp loss와 함께 표시한다 — 0개인 분류는 적지 않는다', () => {
     render(<PlayerBar color="black" name="bob" rating={null} badge={null} stats={STATS} />)
     const bar = screen.getByTestId('player-bar-black')
-    // STATS: brilliant 0, blunder 2, mistake 1, inaccuracy 3
-    expect(within(bar).getByLabelText('Brilliant 0')).toHaveTextContent('!!0')
+    // STATS: brilliant 0, only 0, blunder 2, mistake 1, inaccuracy 3
+    expect(within(bar).queryByLabelText(/Brilliant/)).not.toBeInTheDocument()
+    expect(within(bar).queryByLabelText(/Only move/)).not.toBeInTheDocument()
     expect(within(bar).getByLabelText('Blunder 2')).toHaveTextContent('??2')
     expect(within(bar).getByLabelText('Mistake 1')).toHaveTextContent('?1')
     expect(within(bar).getByLabelText('Inaccuracy 3')).toHaveTextContent('?!3')
@@ -43,5 +44,21 @@ describe('PlayerBar — 시계', () => {
   it('시계 정보가 없으면 표시하지 않는다', () => {
     render(<PlayerBar color="black" name="bob" rating={null} badge={null} stats={null} />)
     expect(screen.queryByTestId('player-clock-black')).not.toBeInTheDocument()
+  })
+})
+
+describe('PlayerBar — 잡은 기물', () => {
+  it('잡은 기물과 기물 점수 우세를 표시한다', () => {
+    render(
+      <PlayerBar color="black" name="bob" rating={null} badge={null} stats={null} material={{ captured: ['q', 'p', 'p'], lead: 1 }} />,
+    )
+    const captured = screen.getByTestId('player-captured-black')
+    expect(captured).toHaveAttribute('aria-label', '잡은 기물 3개, 기물 점수 +1')
+    expect(captured).toHaveTextContent('+1')
+  })
+
+  it('잡은 기물이 없으면 표시하지 않는다', () => {
+    render(<PlayerBar color="white" name="alice" rating={null} badge={null} stats={null} material={{ captured: [], lead: 0 }} />)
+    expect(screen.queryByTestId('player-captured-white')).not.toBeInTheDocument()
   })
 })

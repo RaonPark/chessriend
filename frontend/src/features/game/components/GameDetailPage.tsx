@@ -60,15 +60,9 @@ export function GameDetailPage() {
   const hasMoves = game.moves && game.moves.length > 0
 
   return (
-    <div className="space-y-3">
-      <Link to="/games" className="inline-block text-sm text-amber-700 hover:underline dark:text-amber-400">
-        &larr; 게임 목록
-      </Link>
-
-      <GameNicknameHeader nickname={game.nickname} />
-
+    <>
       {hasMoves ? (
-        // 대국자 바·보드·탭(기보·메모 / 경기 정보) — 경기 정보와 삭제는 "경기 정보" 탭에 있음
+        // 보드 + 패널(목록 링크·이름·탭·대국자·기보·메모·경기 정보). 삭제는 "경기 정보" 탭에 있음
         <GameViewer
           game={game}
           initialMoveIndex={initialMoveIndex}
@@ -81,22 +75,28 @@ export function GameDetailPage() {
       ) : (
         // 수가 없는 게임: 보드 없이 대국자와 경기 정보만
         <div className="max-w-xl space-y-3">
-          {(['white', 'black'] as const).map((color) => (
-            <PlayerBar
-              key={color}
-              color={color}
-              name={game[color].name}
-              rating={game[color].rating}
-              badge={getPlayerBadge(game, color)}
-              stats={null}
-            />
-          ))}
+          <Link to="/games" className="inline-block text-[13px] font-semibold text-brand hover:underline dark:text-brand-dark">
+            &larr; 게임 목록
+          </Link>
+          <GameNicknameHeader nickname={game.nickname} />
+          <div className="divide-y divide-stone-100 rounded-lg bg-white ring-1 ring-stone-200 dark:divide-stone-800/70 dark:bg-surface-dark dark:ring-stone-800">
+            {(['white', 'black'] as const).map((color) => (
+              <PlayerBar
+                key={color}
+                color={color}
+                name={game[color].name}
+                rating={game[color].rating}
+                badge={getPlayerBadge(game, color)}
+                stats={null}
+              />
+            ))}
+          </div>
           <GameInfoPanel game={game} analysis={null} onDelete={handleDelete} isDeleting={deleteMutation.isPending} />
         </div>
       )}
 
       <ConfirmDialog {...dialogProps} />
-    </div>
+    </>
   )
 }
 

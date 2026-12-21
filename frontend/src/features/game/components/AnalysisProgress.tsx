@@ -8,25 +8,25 @@ export function AnalysisProgress({ current, total, onCancel }: AnalysisProgressP
   const percent = total > 0 ? Math.round((current / total) * 100) : 0
 
   return (
-    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-gray-700 dark:bg-gray-800">
+    <div role="status" className="px-3.5 py-3">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
+        <span className="text-[13px] font-bold text-stone-800 dark:text-stone-100">
           게임 분석 중: {current}/{total} 포지션
         </span>
         <button
           onClick={onCancel}
-          className="rounded px-2 py-0.5 text-xs font-medium text-red-500 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
+          className="inline-flex h-7 items-center rounded-md border border-loss/50 px-2.5 text-[12px] font-bold text-loss transition hover:bg-loss/5 dark:border-loss-dark/50 dark:text-loss-dark"
         >
           취소
         </button>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-amber-200 dark:bg-gray-700">
+      <div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-white/10">
         <div
-          className="h-full rounded-full bg-amber-600 transition-all duration-300 dark:bg-amber-500"
+          className="h-full rounded-full bg-win transition-all duration-300 dark:bg-win-dark"
           style={{ width: `${percent}%` }}
         />
       </div>
-      <div className="mt-1 text-right text-[10px] text-amber-500 dark:text-gray-500">
+      <div className="mt-1 text-right text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
         {percent}%
       </div>
     </div>

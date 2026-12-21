@@ -54,7 +54,7 @@ See `frontend/DESIGN_SYSTEM.md` for full specification:
 | Classification: Inaccuracy | yellow |
 | Interesting (!?) — 사용자 수동 표시 | fuchsia |
 
-> 분류 기호·색의 단일 출처: `features/game/utils/moveSymbols.ts`(글자색, `MOVE_SYMBOLS`·`INTERESTING_MARK`), 배경색은 `MoveList.tsx`의 `CLASSIFICATION_BG`. 색을 바꿀 때 두 곳과 이 표를 함께 맞춘다.
+> 분류 기호·색의 단일 출처: `features/game/utils/moveSymbols.ts`(글자색 `className`, 보드 배지·칩 채움색 `badgeClassName` — `MOVE_SYMBOLS`·`INTERESTING_MARK`), 기보 칸 배경색은 `MoveList.tsx`의 `CLASSIFICATION_BG`. 색을 바꿀 때 두 곳과 이 표를 함께 맞춘다.
 
 ## Class Order
 
