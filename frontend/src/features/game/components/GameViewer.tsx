@@ -110,11 +110,14 @@ export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotati
   const { startAnalysis } = batch
   const handleStartAnalysis = useCallback(() => {
     startAnalysis(gameId, {
-      // 백엔드 분석 완료(SSE complete) 시 스토어 반영 + 상세 캐시 무효화.
+      // 백엔드 분석 완료(SSE complete) 시 스토어 반영 + 캐시 무효화.
       // 저장은 백엔드가 분석 도중 수행하므로 프론트는 결과만 반영한다.
+      // 목록(분석 요약)·오프닝 머리판(cp loss 평균)도 이 분석을 담으므로 함께 무효화한다 — 안 하면 staleTime 동안 미분석으로 보인다.
       onComplete: (result) => {
         setAnalysis(result)
         queryClient.invalidateQueries({ queryKey: gameKeys.detail(gameId) })
+        queryClient.invalidateQueries({ queryKey: gameKeys.lists() })
+        queryClient.invalidateQueries({ queryKey: gameKeys.openings() })
         setAnalysisSaveMessage({ kind: 'success', text: '분석이 저장되었습니다.' })
       },
       onError: (message) => setAnalysisSaveMessage({ kind: 'error', text: message }),
