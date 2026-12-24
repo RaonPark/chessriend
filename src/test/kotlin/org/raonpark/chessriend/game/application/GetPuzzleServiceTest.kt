@@ -16,9 +16,12 @@ import org.raonpark.chessriend.game.domain.Players
 import org.raonpark.chessriend.game.domain.TimeCategory
 import org.raonpark.chessriend.game.domain.TimeControl
 import org.raonpark.chessriend.game.domain.VisitorId
+import org.raonpark.chessriend.game.domain.analysis.GamePhase
+import org.raonpark.chessriend.game.domain.puzzle.MistakePuzzleCounts
 import org.raonpark.chessriend.game.domain.puzzle.Puzzle
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleCount
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleFilter
+import org.raonpark.chessriend.game.domain.puzzle.PuzzleScope
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleTheme
 import org.raonpark.chessriend.game.port.out.GameRepository
 import org.raonpark.chessriend.game.port.out.PuzzleRepository
@@ -87,7 +90,7 @@ class GetPuzzleServiceTest : DescribeSpec({
         }
 
         it("직전 퍼즐뿐이라 다시 고를 때도 테마·안 푼 퍼즐 조건은 유지한다") {
-            val filter = PuzzleFilter(theme = PuzzleTheme.FORK, excludeId = 5L, unsolvedBy = visitor)
+            val filter = PuzzleFilter(scope = PuzzleScope(theme = PuzzleTheme.FORK), excludeId = 5L, unsolvedBy = visitor)
             coEvery { puzzleRepository.findRandom(filter) } returns null
             coEvery { puzzleRepository.findRandom(filter.copy(excludeId = null)) } returns puzzle(5L)
 
@@ -115,6 +118,29 @@ class GetPuzzleServiceTest : DescribeSpec({
             counts[PuzzleTheme.CHECKMATE] shouldBe PuzzleCount(total = 3, remaining = 3)
             counts[PuzzleTheme.SKEWER] shouldBe PuzzleCount(total = 2, remaining = 1)
             counts[PuzzleTheme.FORK] shouldBe PuzzleCount(total = 0, remaining = 0)
+        }
+    }
+
+    describe("countMistakes") {
+        it("분류는 블런더·실수 순, 단계는 오프닝·미들게임·엔드게임 순으로, 없는 칸은 0") {
+            coEvery { puzzleRepository.countMistakes(visitor) } returns MistakePuzzleCounts(
+                total = PuzzleCount(total = 3, remaining = 2),
+                byClassification = mapOf("mistake" to PuzzleCount(total = 3, remaining = 2)),
+                byPhase = mapOf(GamePhase.ENDGAME to PuzzleCount(total = 1, remaining = 1), GamePhase.OPENING to PuzzleCount(2, 1)),
+            )
+
+            val counts = service.countMistakes(visitor)
+
+            counts.total shouldBe PuzzleCount(total = 3, remaining = 2)
+            counts.byClassification.toList() shouldBe listOf(
+                "blunder" to PuzzleCount(0, 0),
+                "mistake" to PuzzleCount(3, 2),
+            )
+            counts.byPhase.toList() shouldBe listOf(
+                GamePhase.OPENING to PuzzleCount(2, 1),
+                GamePhase.MIDDLEGAME to PuzzleCount(0, 0),
+                GamePhase.ENDGAME to PuzzleCount(1, 1),
+            )
         }
     }
 })

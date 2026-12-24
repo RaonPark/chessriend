@@ -13,10 +13,12 @@ export interface TimelinePly {
   to: string | null
   /**
    * - game: 퍼즐 전의 게임 수
-   * - mistake: 상대의 실수 (퍼즐 시작 직전 수)
-   * - puzzle: 퍼즐에서 둔 수 (내 수·상대 응수)
+   * - mistake: 퍼즐 시작 직전 상대 수 (전술: 상대의 실수)
+   * - puzzle: 퍼즐에서 둔 수 (내 수·상대 응수, 내 실수 퍼즐의 좋은 수)
+   * - played: 내 실수 퍼즐에서 실전과 같은 수를 다시 둔 것 (잠깐 보인다)
+   * - tried: 내 실수 퍼즐에서 둔 틀린 수 (잠깐 보인다)
    */
-  kind: 'game' | 'mistake' | 'puzzle'
+  kind: 'game' | 'mistake' | 'puzzle' | 'played' | 'tried'
 }
 
 interface TimelineInput {
@@ -70,6 +72,24 @@ export function buildTimeline({ history, fen, lastMove, played }: TimelineInput)
     }
   }
   return timeline
+}
+
+/**
+ * 내 실수 퍼즐이 끝난 뒤 기보에 붙일 수순 (UCI) — 최선수로 끝났으면(정답 보기 포함) 엔진 수순 전체,
+ * 다른 메이트 수로 끝났으면 실제로 둔 수 그대로.
+ */
+export function mistakeAnswerLine(bestLine: string[], played: string[]): string[] {
+  return bestLine.length > 0 && played[0] === bestLine[0] ? bestLine : played
+}
+
+/** 기보 끝에 잠깐 붙이는 수 (내 실수 퍼즐에서 되돌리기 전의 좋은 수·틀린 수) */
+export function appendAttempt(
+  timeline: TimelinePly[],
+  ply: number,
+  attempt: { san: string; from: string; to: string; fen: string },
+  kind: TimelinePly['kind'],
+): TimelinePly[] {
+  return [...timeline, { ply, san: attempt.san, fen: attempt.fen, from: attempt.from, to: attempt.to, kind }]
 }
 
 /** 현재 칸에서 이전/다음으로 이동할 수 있는 ply (포지션이 있는 칸만). 없으면 null */

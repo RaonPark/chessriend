@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { renderWithProviders } from '@/test/test-utils'
 import { server } from '@/test/mocks/server'
-import { createPuzzle, createPuzzleThemeCounts } from '@/test/mocks/fixtures'
+import { createMistakeCounts, createMistakePuzzle, createPuzzle, createPuzzleThemeCounts } from '@/test/mocks/fixtures'
 import { PuzzlePage } from '../PuzzlePage'
 import type { RandomPuzzleResponse } from '../../types/puzzle'
 
@@ -52,10 +52,15 @@ function boardMarker() {
 type RandomBody = Omit<RandomPuzzleResponse, 'remainingCount'> & { remainingCount?: number }
 
 /** random 요청의 쿼리스트링·방문자 헤더와 결과 기록 요청을 남기며 응답 */
-function mockPuzzles(respond: (params: URLSearchParams) => RandomBody, themes = createPuzzleThemeCounts(2, { FORK: 1, SKEWER: 1 })) {
+function mockPuzzles(
+  respond: (params: URLSearchParams) => RandomBody,
+  themes = createPuzzleThemeCounts(2, { FORK: 1, SKEWER: 1 }),
+  mistakeCounts = createMistakeCounts({ blunder: [1, 1], mistake: [2, 2] }, { MIDDLEGAME: [1, 1], ENDGAME: [2, 2] }),
+) {
   const requests: URLSearchParams[] = []
   const visitorIds: (string | null)[] = []
   const attempts: { puzzleId: string; visitorId: string | null; body: unknown }[] = []
+  const mistakeCountRequests: (string | null)[] = []
   server.use(
     http.get('/api/puzzles/random', ({ request }) => {
       const params = new URL(request.url).searchParams
@@ -65,6 +70,10 @@ function mockPuzzles(respond: (params: URLSearchParams) => RandomBody, themes = 
       return HttpResponse.json({ remainingCount: body.totalCount, ...body })
     }),
     http.get('/api/puzzles/themes', () => HttpResponse.json(themes)),
+    http.get('/api/puzzles/mistake-counts', ({ request }) => {
+      mistakeCountRequests.push(request.headers.get('X-Visitor-Id'))
+      return HttpResponse.json(mistakeCounts)
+    }),
     http.post('/api/puzzles/:id/attempts', async ({ request, params }) => {
       attempts.push({
         puzzleId: String(params.id),
@@ -74,7 +83,7 @@ function mockPuzzles(respond: (params: URLSearchParams) => RandomBody, themes = 
       return new HttpResponse(null, { status: 204 })
     }),
   )
-  return Object.assign(requests, { visitorIds, attempts })
+  return Object.assign(requests, { visitorIds, attempts, mistakeCountRequests })
 }
 
 describe('PuzzlePage', () => {
@@ -385,7 +394,7 @@ describe('PuzzlePage', () => {
     expect(screen.getByRole('link', { name: '내 게임 보러 가기' })).toHaveAttribute('href', '/games')
   })
 
-  it('다 풀었으면 안내하고, "푼 퍼즐 다시 풀기"로 푼 퍼즐도 받는다', async () => {
+  it('다 풀었으면 안내하고, "푼 퍼즐 다시 풀기"로 푼 퍼즐도 받는다 — 보드 위 안내 문구는 없다', async () => {
     const requests = mockPuzzles((params) =>
       params.get('includeSolved') === 'true'
         ? { puzzle: createPuzzle(), totalCount: 2, remainingCount: 0 }
@@ -399,12 +408,14 @@ describe('PuzzlePage', () => {
 
     expect(await screen.findByRole('complementary', { name: '퍼즐 패널' })).toBeInTheDocument()
     expect(requests.at(-1)?.get('includeSolved')).toBe('true')
-    expect(screen.getByText('푼 퍼즐도 함께 나옵니다.')).toBeInTheDocument()
-    // 왼쪽 메뉴의 스위치도 켜져 있다
-    expect(screen.getByRole('switch', { name: '푼 퍼즐 포함' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByText('푼 퍼즐도 함께 나옵니다.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '안 푼 퍼즐만 풀기' })).not.toBeInTheDocument()
+    // 왼쪽 메뉴의 스위치가 켜져 있다
+    const toggle = screen.getByRole('switch', { name: '푼 퍼즐 포함' })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
 
-    // 안 푼 퍼즐만 풀기로 돌아가면 다시 완료 안내
-    await user.click(screen.getByRole('button', { name: '안 푼 퍼즐만 풀기' }))
+    // 스위치를 끄면 다시 완료 안내
+    await user.click(toggle)
     expect(await screen.findByText('모든 퍼즐을 풀었습니다.')).toBeInTheDocument()
   })
 
@@ -415,5 +426,290 @@ describe('PuzzlePage', () => {
 
     expect(await screen.findByText('퍼즐을 불러오지 못했습니다.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument()
+  })
+})
+
+const MISTAKE_FEN = '8/1p3p2/p3k3/3pB3/1b1P2p1/6P1/PP3P2/5K2 b - - 2 28'
+
+/** 「전술 | 내 실수」 — 넓은 화면(왼쪽 메뉴 위)·좁은 화면(본문 위) 세그먼트가 함께 그려져 있어 첫 번째를 누른다 */
+async function chooseMode(user: ReturnType<typeof userEvent.setup>, label: '전술' | '내 실수') {
+  await user.click(screen.getAllByRole('button', { name: label })[0])
+}
+
+/** 내 실수 탭으로 가서 그 퍼즐 장면이 보일 때까지 */
+async function openMistakePuzzle(user: ReturnType<typeof userEvent.setup>) {
+  renderWithProviders(<PuzzlePage />)
+  await screen.findByRole('complementary', { name: '퍼즐 패널' })
+  await chooseMode(user, '내 실수')
+  await waitFor(() => expect(screen.getByTestId('chessboard')).toHaveAttribute('data-position', MISTAKE_FEN))
+  return screen.getByRole('complementary', { name: '퍼즐 패널' })
+}
+
+/** 전술은 기본 포크 퍼즐, 내 실수(mode=MISTAKE)는 시안 장면 */
+function byMode(mistake = createMistakePuzzle()) {
+  return (params: URLSearchParams): RandomBody =>
+    params.get('mode') === 'MISTAKE' ? { puzzle: mistake, totalCount: 3 } : { puzzle: createPuzzle(), totalCount: 2 }
+}
+
+describe('PuzzlePage — 내 실수', () => {
+  it('「내 실수」를 고르면 내 실수 퍼즐을 받고, 보드 위 제목·진행 바 없이 왼쪽 메뉴가 종류별·장면별로 바뀐다', async () => {
+    const requests = mockPuzzles(byMode())
+    const user = userEvent.setup()
+    renderWithProviders(<PuzzlePage />)
+    await screen.findByRole('complementary', { name: '퍼즐 패널' })
+
+    // 처음은 전술 — 내 실수 수는 아직 받지 않는다
+    expect(screen.getAllByRole('button', { name: '전술' })[0]).toHaveAttribute('aria-pressed', 'true')
+    expect(requests[0].get('mode')).toBeNull()
+    expect(requests.mistakeCountRequests).toHaveLength(0)
+
+    await chooseMode(user, '내 실수')
+
+    await waitFor(() => expect(screen.getByTestId('chessboard')).toHaveAttribute('data-position', MISTAKE_FEN))
+    expect(requests.at(-1)?.get('mode')).toBe('MISTAKE')
+    expect(screen.getAllByRole('button', { name: '내 실수' })[0]).toHaveAttribute('aria-pressed', 'true')
+    expect(requests.mistakeCountRequests[0]).toBe(requests.visitorIds[0])
+    // 흑 장면이라 흑이 아래
+    expect(screen.getByTestId('chessboard')).toHaveAttribute('data-orientation', 'black')
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+
+    const nav = screen.getByRole('navigation', { name: '퍼즐 분류' })
+    expect(await within(nav).findByRole('button', { name: /^모든 실수/ })).toHaveTextContent('모든 실수3')
+    expect(within(nav).getByRole('button', { name: /^모든 실수/ })).toHaveAttribute('aria-current', 'true')
+    expect(within(nav).getByRole('button', { name: /^블런더/ })).toHaveTextContent('블런더??1')
+    expect(within(nav).getByRole('button', { name: /^실수/ })).toHaveTextContent('실수?2')
+    expect(within(nav).getByRole('button', { name: /^미들게임/ })).toHaveTextContent('미들게임1')
+    expect(within(nav).getByRole('button', { name: /^엔드게임/ })).toHaveTextContent('엔드게임2')
+    // 퍼즐이 없는 장면은 숨기고, 테마는 없다
+    expect(within(nav).queryByRole('button', { name: /^오프닝/ })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('button', { name: /^포크/ })).not.toBeInTheDocument()
+    expect(within(nav).getByRole('switch', { name: '푼 퍼즐 포함' })).toBeInTheDocument()
+
+    // 풀 때는 기보와 버튼만 — 시작 직전 상대 수에 기보 기호가 없다
+    const panel = screen.getByRole('complementary', { name: '퍼즐 패널' })
+    expect(within(panel).queryByRole('status')).not.toBeInTheDocument()
+    expect(within(panel).getByLabelText('기보')).toHaveTextContent(/28\.Be5…$/)
+    expect(within(panel).getByLabelText('기보')).not.toHaveTextContent('?')
+    expect(within(panel).getByRole('button', { name: '힌트' })).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: '정답 보기' })).toBeInTheDocument()
+
+    // 건너뛰기는 같은 종류에서 방금 퍼즐을 빼고
+    await user.click(within(panel).getByRole('button', { name: '건너뛰기' }))
+    await waitFor(() => expect(requests.at(-1)?.get('exclude')).toBe('21'))
+    expect(requests.at(-1)?.get('mode')).toBe('MISTAKE')
+  })
+
+  it('종류·장면은 한 번에 하나만 골라 보내고, 전술로 돌아가면 테마 메뉴와 제목이 돌아온다', async () => {
+    const requests = mockPuzzles(byMode())
+    const user = userEvent.setup()
+    await openMistakePuzzle(user)
+    const nav = screen.getByRole('navigation', { name: '퍼즐 분류' })
+
+    await user.click(await within(nav).findByRole('button', { name: /^블런더/ }))
+    await waitFor(() => expect(requests.at(-1)?.get('classification')).toBe('blunder'))
+    expect(requests.at(-1)?.get('phase')).toBeNull()
+    expect(requests.at(-1)?.get('mode')).toBe('MISTAKE')
+    expect(within(nav).getByRole('button', { name: /^블런더/ })).toHaveAttribute('aria-current', 'true')
+
+    await user.click(within(nav).getByRole('button', { name: /^엔드게임/ }))
+    await waitFor(() => expect(requests.at(-1)?.get('phase')).toBe('ENDGAME'))
+    expect(requests.at(-1)?.get('classification')).toBeNull()
+    expect(within(nav).getByRole('button', { name: /^블런더/ })).not.toHaveAttribute('aria-current')
+    expect(within(nav).getByRole('button', { name: /^엔드게임/ })).toHaveAttribute('aria-current', 'true')
+
+    await user.click(within(nav).getByRole('button', { name: /^모든 실수/ }))
+    await waitFor(() => expect(requests.at(-1)?.get('phase')).toBeNull())
+    expect(requests.at(-1)?.get('classification')).toBeNull()
+
+    await chooseMode(user, '전술')
+    expect(screen.getByRole('heading', { level: 1, name: '모든 퍼즐' })).toBeInTheDocument()
+    await waitFor(() => expect(requests.at(-1)?.get('mode')).toBeNull())
+    expect(within(screen.getByRole('navigation', { name: '퍼즐 분류' })).getByRole('button', { name: /^포크/ })).toBeInTheDocument()
+  })
+
+  it('최선수를 두면 정답 — 결과에는 정답 한 줄(수 + 평가)·경기 보러 가기·최선 수순·버튼 3개만 두고 SOLVED 로 기록한다', async () => {
+    const requests = mockPuzzles(byMode())
+    const user = userEvent.setup()
+    const panel = await openMistakePuzzle(user)
+
+    await user.click(within(panel).getByRole('button', { name: '힌트' }))
+    drop('e6', 'f5')
+
+    const result = await screen.findByLabelText('퍼즐 결과')
+    // 머리는 정답만 (힌트 사용·테마·설명 없음)
+    expect(within(result).getByRole('status')).toHaveTextContent(/^정답$/)
+    expect(boardMarker()).toBe('good:f5')
+    const answer = within(result).getByRole('region', { name: '정답' })
+    expect(answer).toHaveTextContent(/^정답28\.\.\.Kf5−6\.3경기 보러 가기$/)
+    expect(within(answer).getByRole('link', { name: '경기 보러 가기' })).toHaveAttribute(
+      'href',
+      '/games/351049825678000200?move=54&line=e6f5,f1e2,f5e4,e5c7,b4e7',
+    )
+    // 기보: 게임 수순 + 최선수부터 엔진 수순, 지금 칸은 최선수
+    const moves = within(result).getByLabelText('기보')
+    expect(moves).toHaveTextContent(/28\.Be5Kf529\.Ke2Ke430\.Bc7Be7$/)
+    expect(within(moves).getByRole('button', { name: 'Kf5' })).toHaveAttribute('data-current', 'true')
+    expect(within(result).queryByRole('region', { name: '내 실전과 비교' })).not.toBeInTheDocument()
+    expect(result).not.toHaveTextContent(/전술 테마|정답 수순|실전에서|힌트 사용/)
+    expect(within(panel).getByRole('button', { name: /다시 풀기/ })).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: '분석' })).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: /다음 퍼즐/ })).toBeInTheDocument()
+
+    await waitFor(() => expect(requests.attempts).toHaveLength(1))
+    expect(requests.attempts[0]).toMatchObject({ puzzleId: '21', body: { outcome: 'SOLVED', hintUsed: true } })
+
+    // 기보의 다음 수를 눌러 엔진 수순을 본다
+    await user.click(within(moves).getByRole('button', { name: 'Ke2' }))
+    expect(screen.getByTestId('chessboard').getAttribute('data-position')).toMatch(/^8\/1p3p2\/p7\/3pBk2\/1b1P2p1\/6P1\/PP2KP2\/8 b/)
+  })
+
+  it('최선은 아니지만 괜찮은 수는 실패가 아니다 — 「더 좋은 수가 있습니다」와 흰 ✓ 뒤 되돌리고, 그 뒤 최선수를 찾으면 SOLVED', async () => {
+    const requests = mockPuzzles(byMode())
+    const user = userEvent.setup()
+    const panel = await openMistakePuzzle(user)
+
+    drop('f7', 'f6')
+
+    expect(boardMarker()).toBe('decent:f6')
+    expect(within(panel).getByRole('status')).toHaveTextContent(/^더 좋은 수가 있습니다$/)
+    expect(within(panel).getByLabelText('기보')).toHaveTextContent(/28\.Be5f6$/)
+
+    // 시작 장면으로 되돌린다. 한 줄은 다음 수를 둘 때까지 남는다
+    await waitFor(() => expect(screen.getByTestId('chessboard')).toHaveAttribute('data-position', MISTAKE_FEN), { timeout: 2000 })
+    expect(boardMarker()).toBeNull()
+    expect(within(panel).getByLabelText('기보')).toHaveTextContent(/28\.Be5…$/)
+    expect(within(panel).getByRole('status')).toHaveTextContent(/^더 좋은 수가 있습니다$/)
+    expect(requests.attempts).toHaveLength(0)
+
+    drop('e6', 'f5')
+
+    const result = await screen.findByLabelText('퍼즐 결과')
+    expect(within(result).getByRole('status')).toHaveTextContent(/^정답$/)
+    await waitFor(() => expect(requests.attempts).toHaveLength(1))
+    expect(requests.attempts[0].body).toEqual({ outcome: 'SOLVED', hintUsed: false })
+  })
+
+  it('실전에서 둔 그 수를 두면 실패 — 칸 위와 기보에 그 수의 기호(?)만 보이고 FAILED 로 기록한다', async () => {
+    const requests = mockPuzzles(byMode())
+    const user = userEvent.setup()
+    const panel = await openMistakePuzzle(user)
+
+    drop('b4', 'd6')
+
+    expect(boardMarker()).toBe('mistake:d6')
+    expect(within(panel).getByRole('status')).toHaveTextContent(/^실패$/)
+    expect(within(panel).getByLabelText('기보')).toHaveTextContent(/28\.Be5Bd6\?$/)
+    await waitFor(() => expect(requests.attempts).toHaveLength(1))
+    expect(requests.attempts[0].body).toEqual({ outcome: 'FAILED', hintUsed: false })
+  })
+
+  it('실전 수가 블런더였으면 칸 위에 ??', async () => {
+    mockPuzzles(byMode(createMistakePuzzle({ playedClassification: 'blunder' })))
+    const user = userEvent.setup()
+    const panel = await openMistakePuzzle(user)
+
+    drop('b4', 'd6')
+
+    expect(boardMarker()).toBe('blunder:d6')
+    expect(within(panel).getByLabelText('기보')).toHaveTextContent(/28\.Be5Bd6\?\?$/)
+  })
+
+  it('그 밖의 수는 실패 — 칸 위에 ✗, 되돌린 뒤 최선수를 찾아도 결과는 실패이고 기록은 한 번', async () => {
+    const requests = mockPuzzles(byMode())
+    const user = userEvent.setup()
+    const panel = await openMistakePuzzle(user)
+
+    drop('e6', 'd7')
+
+    expect(boardMarker()).toBe('bad:d7')
+    expect(within(panel).getByRole('status')).toHaveTextContent(/^실패$/)
+    expect(within(panel).getByLabelText('기보')).toHaveTextContent(/28\.Be5Kd7$/)
+
+    await waitFor(() => expect(screen.getByTestId('chessboard')).toHaveAttribute('data-position', MISTAKE_FEN))
+    expect(within(panel).getByRole('status')).toHaveTextContent(/^실패$/)
+
+    drop('e6', 'f5')
+
+    const result = await screen.findByLabelText('퍼즐 결과')
+    expect(within(result).getByRole('status')).toHaveTextContent(/^실패$/)
+    expect(within(result).getByRole('region', { name: '정답' })).toHaveTextContent('28...Kf5')
+    await waitFor(() => expect(requests.attempts).toHaveLength(1))
+    expect(requests.attempts[0].body).toEqual({ outcome: 'FAILED', hintUsed: false })
+  })
+
+  it('정답 보기는 최선수를 보여주고 REVEALED — 분석은 퍼즐 시작 장면부터 최선 수순으로', async () => {
+    const requests = mockPuzzles(byMode())
+    const user = userEvent.setup()
+    const panel = await openMistakePuzzle(user)
+
+    await user.click(within(panel).getByRole('button', { name: '정답 보기' }))
+
+    const result = await screen.findByLabelText('퍼즐 결과', {}, { timeout: 4000 })
+    expect(within(result).getByRole('status')).toHaveTextContent(/^실패$/)
+    expect(within(result).getByRole('region', { name: '정답' })).toHaveTextContent('28...Kf5−6.3')
+    expect(boardMarker()).toBeNull()
+    await waitFor(() => expect(requests.attempts).toHaveLength(1))
+    expect(requests.attempts[0].body).toEqual({ outcome: 'REVEALED', hintUsed: false })
+
+    await user.click(screen.getByRole('button', { name: '분석' }))
+
+    const analysis = screen.getByRole('complementary', { name: '퍼즐 분석 패널' })
+    const moves = within(analysis).getByLabelText('분석 기보')
+    expect(moves).toHaveTextContent(/Be5.*Kf5.*Ke2.*Ke4.*Bc7.*Be7/)
+    expect(moves).not.toHaveTextContent('?')
+    expect(within(analysis).getByRole('link', { name: '경기 보러 가기' })).toHaveAttribute(
+      'href',
+      '/games/351049825678000200?move=54&line=e6f5,f1e2,f5e4,e5c7,b4e7',
+    )
+  })
+
+  it('내 실수 퍼즐이 하나도 없으면 게임 분석을 안내하고, 메뉴에는 「모든 실수」만 둔다', async () => {
+    mockPuzzles(
+      (params) => (params.get('mode') === 'MISTAKE' ? { puzzle: null, totalCount: 0 } : { puzzle: createPuzzle(), totalCount: 2 }),
+      undefined,
+      createMistakeCounts(),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<PuzzlePage />)
+    await screen.findByRole('complementary', { name: '퍼즐 패널' })
+
+    await chooseMode(user, '내 실수')
+
+    expect(await screen.findByText('아직 내 실수 퍼즐이 없습니다.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '내 게임 보러 가기' })).toHaveAttribute('href', '/games')
+    const nav = screen.getByRole('navigation', { name: '퍼즐 분류' })
+    await waitFor(() => expect(within(nav).getByRole('button', { name: /^모든 실수/ })).toHaveTextContent('모든 실수0'))
+    expect(within(nav).getAllByRole('button')).toHaveLength(1)
+    expect(within(nav).queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  it('내 실수를 다 풀었으면 안내하고, 「푼 퍼즐 다시 풀기」로 푼 내 실수도 받는다', async () => {
+    const requests = mockPuzzles(
+      (params) =>
+        params.get('mode') !== 'MISTAKE'
+          ? { puzzle: createPuzzle(), totalCount: 2 }
+          : params.get('includeSolved') === 'true'
+            ? { puzzle: createMistakePuzzle(), totalCount: 3, remainingCount: 0 }
+            : { puzzle: null, totalCount: 3, remainingCount: 0 },
+      undefined,
+      createMistakeCounts({ blunder: [1, 0], mistake: [2, 0] }, { ENDGAME: [3, 0] }),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<PuzzlePage />)
+    await screen.findByRole('complementary', { name: '퍼즐 패널' })
+
+    await chooseMode(user, '내 실수')
+
+    expect(await screen.findByText('내 실수를 모두 풀었습니다.')).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: '퍼즐 분류' })
+    await waitFor(() => expect(within(nav).getByRole('button', { name: /^블런더/ })).toHaveTextContent('모두 풀었습니다'))
+
+    await user.click(screen.getByRole('button', { name: '푼 퍼즐 다시 풀기' }))
+
+    await waitFor(() => expect(screen.getByTestId('chessboard')).toHaveAttribute('data-position', MISTAKE_FEN))
+    expect(requests.at(-1)?.get('mode')).toBe('MISTAKE')
+    expect(requests.at(-1)?.get('includeSolved')).toBe('true')
+    expect(screen.queryByText('푼 퍼즐도 함께 나옵니다.')).not.toBeInTheDocument()
   })
 })

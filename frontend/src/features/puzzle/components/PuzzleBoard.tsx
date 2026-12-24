@@ -5,10 +5,15 @@ import type { BoardArrow } from '@/features/game'
 import type { SquarePair } from '../utils/puzzleSession'
 import { CheckIcon, CrossIcon } from './PuzzleIcons'
 
-/** 칸 위 정답(✓)/오답(✗) 표시 */
+/**
+ * 칸 위 표시
+ * - good: 정답 ✓ / bad: 틀린 수 ✗
+ * - decent: 최선은 아니지만 괜찮은 수 (흰 바탕 ✓, 내 실수 퍼즐)
+ * - mistake·blunder: 실전에서 둔 그 실수를 다시 둠 (? / ??, 내 실수 퍼즐)
+ */
 export interface SquareMarker {
   square: string
-  type: 'good' | 'bad'
+  type: 'good' | 'bad' | 'decent' | 'mistake' | 'blunder'
 }
 
 interface PuzzleBoardProps {
@@ -129,15 +134,48 @@ export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove
   )
 }
 
+const MARKER_STYLE: Record<SquareMarker['type'], string> = {
+  good: 'border-[1.5px] border-white bg-win text-white',
+  bad: 'border-[1.5px] border-white bg-loss text-white',
+  decent: 'border-2 border-win bg-white text-win',
+  mistake: 'border-[1.5px] border-white bg-mistake text-white',
+  blunder: 'border-[1.5px] border-white bg-blunder text-white',
+}
+
 function MarkerBadge({ type }: { type: SquareMarker['type'] }) {
   return (
     <span
       aria-hidden="true"
-      className={`pointer-events-none absolute right-[4%] top-[4%] z-10 flex h-[34%] w-[34%] items-center justify-center rounded-full border-[1.5px] border-white text-white shadow-md ${
-        type === 'good' ? 'bg-win' : 'bg-loss'
-      }`}
+      className={`pointer-events-none absolute right-[4%] top-[4%] z-10 flex h-[34%] w-[34%] items-center justify-center rounded-full shadow-md ${MARKER_STYLE[type]}`}
     >
-      {type === 'good' ? <CheckIcon className="h-[70%] w-[70%]" strokeWidth={3.5} /> : <CrossIcon className="h-[70%] w-[70%]" strokeWidth={3.5} />}
+      {type === 'bad' ? (
+        <CrossIcon className="h-[70%] w-[70%]" strokeWidth={3.5} />
+      ) : type === 'mistake' || type === 'blunder' ? (
+        <SymbolGlyph symbol={type === 'blunder' ? '??' : '?'} />
+      ) : (
+        <CheckIcon className="h-[70%] w-[70%]" strokeWidth={3.5} />
+      )}
     </span>
+  )
+}
+
+/** 기보 기호(? / ??) — 배지 크기에 맞춰 커지도록 SVG 글자로 */
+function SymbolGlyph({ symbol }: { symbol: string }) {
+  const double = symbol.length > 1
+  return (
+    <svg viewBox="0 0 24 24" className="h-full w-full">
+      <text
+        x="12"
+        y={double ? 16.8 : 17.4}
+        textAnchor="middle"
+        fontSize={double ? 13 : 15}
+        fontWeight={850}
+        fontStyle="italic"
+        letterSpacing={double ? -1 : 0}
+        fill="currentColor"
+      >
+        {symbol}
+      </text>
+    </svg>
   )
 }

@@ -26,6 +26,7 @@ import org.raonpark.chessriend.game.domain.analysis.MoveContext
 import org.raonpark.chessriend.game.domain.analysis.PieceKind
 import org.raonpark.chessriend.game.domain.analysis.PositionEval
 import org.raonpark.chessriend.game.domain.puzzle.Puzzle
+import org.raonpark.chessriend.game.domain.puzzle.PuzzleMode
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleTheme
 import org.raonpark.chessriend.game.port.out.ChessEngine
 import org.raonpark.chessriend.game.port.out.ChessRules
@@ -132,7 +133,7 @@ class GeneratePuzzlesServiceTest : DescribeSpec({
         every { chessRules.isGameOver(any()) } returns false
         every { chessRules.hasMaximumCastlingRights(any()) } returns true
         every { chessRules.materialDiff(any(), any()) } returns 0
-        coEvery { puzzleRepository.replaceForGame(1L, capture(saved)) } returns Unit
+        coEvery { puzzleRepository.replaceForGame(1L, PuzzleMode.TACTIC, capture(saved)) } returns Unit
         every { themeTagger.tag(any(), any(), any()) } returns emptySet()
         every { themeTagger.zugzwangProbes(any(), any()) } returns emptyList()
     }
@@ -145,7 +146,7 @@ class GeneratePuzzlesServiceTest : DescribeSpec({
             coEvery { analysisRepository.findByGameId(1L) } returns null
             service.generateForGame(1L) shouldBe 0
 
-            coVerify(exactly = 0) { puzzleRepository.replaceForGame(any(), any()) }
+            coVerify(exactly = 0) { puzzleRepository.replaceForGame(any(), any(), any()) }
         }
 
         it("소유자를 알 수 없으면 퍼즐 0개로 교체(완료 표시)하고 엔진은 부르지 않는다") {

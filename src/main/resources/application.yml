@@ -62,6 +62,16 @@ chess:
     acquire-timeout-ms: ${CHESS_ENGINE_ACQUIRE_TIMEOUT_MS:30000}
     stop-grace-timeout-ms: ${CHESS_ENGINE_STOP_GRACE_MS:1500}
 
+  # 내 실수 퍼즐 생성 — 위 분석 풀과 따로 도는 전용 Stockfish 프로세스 1개.
+  # 장면마다 후보 multi-pv 개를 depth 까지 평가하고, max-time-ms 를 넘으면 그때까지 끝난 깊이를 쓴다.
+  puzzle:
+    mistake:
+      depth: ${CHESS_PUZZLE_MISTAKE_DEPTH:30}
+      multi-pv: ${CHESS_PUZZLE_MISTAKE_MULTI_PV:5}
+      max-time-ms: ${CHESS_PUZZLE_MISTAKE_MAX_TIME_MS:300000}
+      threads: ${CHESS_PUZZLE_MISTAKE_THREADS:1}
+      hash-mb: ${CHESS_PUZZLE_MISTAKE_HASH_MB:256}
+
   external-api:
     connect-timeout-ms: ${CHESS_API_CONNECT_TIMEOUT_MS:5000}
     response-timeout-ms: ${CHESS_API_RESPONSE_TIMEOUT_MS:30000}

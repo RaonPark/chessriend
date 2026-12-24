@@ -1,8 +1,12 @@
 package org.raonpark.chessriend.game.application
 
 import org.raonpark.chessriend.game.domain.VisitorId
+import org.raonpark.chessriend.game.domain.analysis.GamePhase
+import org.raonpark.chessriend.game.domain.puzzle.MistakePuzzleCounts
+import org.raonpark.chessriend.game.domain.puzzle.MistakePuzzleRules
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleCount
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleFilter
+import org.raonpark.chessriend.game.domain.puzzle.PuzzleScope
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleTheme
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleWithGame
 import org.raonpark.chessriend.game.port.`in`.GetPuzzleUseCase
@@ -17,7 +21,7 @@ class GetPuzzleService(
 ) : GetPuzzleUseCase {
 
     override suspend fun getRandom(filter: PuzzleFilter): PuzzleWithGame? {
-        // 직전 퍼즐을 빼고 고르되, 남은 게 그것 하나뿐이면 그대로 낸다 (테마·안 푼 퍼즐 조건은 유지)
+        // 직전 퍼즐을 빼고 고르되, 남은 게 그것 하나뿐이면 그대로 낸다 (종류·필터·안 푼 퍼즐 조건은 유지)
         val puzzle = filter.excludeId?.let { puzzleRepository.findRandom(filter) }
             ?: puzzleRepository.findRandom(filter.copy(excludeId = null))
             ?: return null
@@ -26,11 +30,23 @@ class GetPuzzleService(
         return PuzzleWithGame(puzzle = puzzle, game = game)
     }
 
-    override suspend fun count(theme: PuzzleTheme?, visitorId: VisitorId?): PuzzleCount =
-        puzzleRepository.count(theme, visitorId)
+    override suspend fun count(scope: PuzzleScope, visitorId: VisitorId?): PuzzleCount =
+        puzzleRepository.count(scope, visitorId)
 
     override suspend fun countByTheme(visitorId: VisitorId?): Map<PuzzleTheme, PuzzleCount> {
         val counts = puzzleRepository.countByTheme(visitorId)
-        return PuzzleTheme.entries.associateWith { counts[it] ?: PuzzleCount(total = 0, remaining = 0) }
+        return PuzzleTheme.entries.associateWith { counts[it] ?: ZERO }
+    }
+
+    override suspend fun countMistakes(visitorId: VisitorId?): MistakePuzzleCounts {
+        val counts = puzzleRepository.countMistakes(visitorId)
+        return counts.copy(
+            byClassification = MistakePuzzleRules.CLASSIFICATIONS.associateWith { counts.byClassification[it] ?: ZERO },
+            byPhase = GamePhase.entries.associateWith { counts.byPhase[it] ?: ZERO },
+        )
+    }
+
+    private companion object {
+        val ZERO = PuzzleCount(total = 0, remaining = 0)
     }
 }

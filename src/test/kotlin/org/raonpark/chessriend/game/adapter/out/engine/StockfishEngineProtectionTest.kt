@@ -12,6 +12,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import org.raonpark.chessriend.game.domain.EvalScore
+import org.raonpark.chessriend.game.domain.analysis.CandidateAnalysis
 import org.raonpark.chessriend.game.domain.analysis.PositionEval
 import org.raonpark.chessriend.game.domain.analysis.PositionEvalKey
 import org.raonpark.chessriend.game.port.out.PositionEvalCache
@@ -39,6 +40,9 @@ class StockfishEngineProtectionTest : DescribeSpec({
             eval = PositionEval(EvalScore(20, null), EvalScore(10, null), "e2e4"),
             completed = completed,
         )
+
+        override suspend fun analyzeLines(fen: String, depth: Int, timeoutMs: Long): CandidateAnalysis =
+            error("not used by the analysis pool")
 
         override suspend fun ensureReady(timeoutMs: Long): Boolean {
             ensureReadyCalls++

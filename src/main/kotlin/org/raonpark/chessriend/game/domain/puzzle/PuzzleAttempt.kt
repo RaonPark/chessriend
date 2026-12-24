@@ -1,6 +1,7 @@
 package org.raonpark.chessriend.game.domain.puzzle
 
 import org.raonpark.chessriend.game.domain.VisitorId
+import org.raonpark.chessriend.game.domain.analysis.GamePhase
 import java.time.Instant
 
 /**
@@ -37,12 +38,41 @@ data class PuzzleCount(val total: Long, val remaining: Long) {
 }
 
 /**
+ * 퍼즐을 고르고 세는 범위 — 종류와 그 종류의 필터.
+ * @property theme 전술 퍼즐 테마
+ * @property classification 내 실수 퍼즐: 실전에서 둔 내 수의 분류("mistake" | "blunder")
+ * @property phase 내 실수 퍼즐: 장면 단계
+ */
+data class PuzzleScope(
+    val mode: PuzzleMode = PuzzleMode.TACTIC,
+    val theme: PuzzleTheme? = null,
+    val classification: String? = null,
+    val phase: GamePhase? = null,
+) {
+    init {
+        require(theme == null || mode == PuzzleMode.TACTIC) { "theme is only for tactic puzzles" }
+        require(classification == null || mode == PuzzleMode.MISTAKE) { "classification is only for mistake puzzles" }
+        require(phase == null || mode == PuzzleMode.MISTAKE) { "phase is only for mistake puzzles" }
+        require(classification == null || MistakePuzzleRules.isTarget(classification)) {
+            "Unexpected classification: $classification"
+        }
+    }
+}
+
+/**
  * 퍼즐 출제 조건.
  * @property excludeId 고르지 않을 퍼즐(보통 직전 퍼즐)
  * @property unsolvedBy 이 방문자가 끝낸 퍼즐은 뺀다. null 이면 빼지 않는다("푼 퍼즐 다시 풀기"·방문자 모름)
  */
 data class PuzzleFilter(
-    val theme: PuzzleTheme? = null,
+    val scope: PuzzleScope = PuzzleScope(),
     val excludeId: Long? = null,
     val unsolvedBy: VisitorId? = null,
+)
+
+/** 내 실수 퍼즐 수 — 전체, 내 수 분류별("mistake" | "blunder"), 장면 단계별. 퍼즐이 없는 칸은 0 */
+data class MistakePuzzleCounts(
+    val total: PuzzleCount,
+    val byClassification: Map<String, PuzzleCount>,
+    val byPhase: Map<GamePhase, PuzzleCount>,
 )
