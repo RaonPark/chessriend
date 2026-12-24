@@ -64,33 +64,43 @@ GET /api/games/import?source=LICHESS&username=magnus
 
 화면은 `EventSource`라 429를 읽지 못한다. 그래서 `GET /api/games/import/status`(마지막 게임 시각·남은 쿨다운)를 먼저 조회해 버튼을 끈다.
 
-### 흐름 예시: "분석 후 전술 퍼즐 생성" (백그라운드)
+### 흐름 예시: "분석 후 퍼즐 생성" (백그라운드 — 전술·내 실수)
 
 ```
 분석 저장 (RunGameAnalysisService / SaveGameAnalysisService)
   → SchedulePuzzleGenerationUseCase.schedule(gameId)     ← 즉시 반환 (분석 응답은 기다리지 않음)
 
-[PuzzleGenerationWorker]   Channel 큐 → 단일 코루틴이 게임을 하나씩 처리
-  └ 서버 시작 시(ApplicationReadyEvent) 생성 표시 없는 분석 게임 백필
+[PuzzleGenerationWorker]   종류마다 Channel 큐 하나 → 큐마다 단일 코루틴이 게임을 하나씩 처리
+  └ 서버 시작 시(ApplicationReadyEvent) 종류별로 생성 표시 없는 분석 게임 백필
 [GeneratePuzzlesService]
   1. 상대 mistake/blunder 직후 내 차례 포지션 (반복 장면·캐슬링 권한 어긋난 장면 제외)
   2. PuzzleRules.startKind (리체스 퍼즐 생성기 규칙) → 메이트 / 우세 / 제외
   3. ChessEngine.evaluate (MultiPV 2)로 정답 수순 — 메이트는 메이트까지, 우세는 유일수(>35%p)가 이어지는 동안
   4. PuzzleThemeTagger.tag (보드 기하로 테마 판정) + 추크츠방(널 무브를 엔진으로 비교)
-  5. PuzzleRepository.replaceForGame (게임 퍼즐 교체 + 생성 완료 표시, 같은 수의 퍼즐은 ID 유지)
+  5. PuzzleRepository.replaceForGame(TACTIC) (게임 퍼즐 교체 + 생성 완료 표시, 같은 수의 퍼즐은 ID 유지)
+[GenerateMistakePuzzlesService]   ← 전술 큐와 따로 돈다 (장면마다 몇 분)
+  1. 내 mistake/blunder 직전 내 차례 포지션
+  2. CandidateEngine.analyze (전용 Stockfish 1개, 깊이 30 · 후보 5개)
+  3. MistakePuzzleRules.grade → 정답(1순위) · 괜찮은 수(최선보다 20%p 미만 손해) · 실패, 1·2순위 3%p 미만이면 제외
+  4. GamePhaseDivider (리체스 Divider 이식)로 오프닝·미들게임·엔드게임
+  5. PuzzleRepository.replaceForGame(MISTAKE)
 
 (헤더 X-Visitor-Id: 브라우저 익명 방문자 UUID)
 GET  /api/puzzles/random?theme=FORK&exclude=12   → 이 방문자가 안 푼 무작위 퍼즐 (테마 필터·직전 퍼즐 회피)
 GET  /api/puzzles/random?includeSolved=true      → 푼 퍼즐도 포함 (다 풀고 "다시 풀기")
-GET  /api/puzzles/themes                          → 테마별 전체/안 푼 퍼즐 수
+GET  /api/puzzles/random?mode=MISTAKE&phase=ENDGAME → 내 실수 퍼즐 (classification=blunder|mistake, phase 필터)
+GET  /api/puzzles/themes                          → 전술 퍼즐 테마별 전체/안 푼 퍼즐 수
+GET  /api/puzzles/mistake-counts                  → 내 실수 퍼즐 분류별·단계별 전체/안 푼 수
 POST /api/puzzles/{id}/attempts                   → 결과 기록 (SOLVED/FAILED/REVEALED, 첫 결과만)
 ```
 
 - 퍼즐은 게임에 종속된다(`puzzles.game_id` FK `ON DELETE CASCADE`). 별도 애그리게이트가 아니라 `game/domain/puzzle/` 하위 패키지로 둔다.
+- 같은 장면이 전술 퍼즐과 내 실수 퍼즐 둘 다 될 수 있어 유일 키는 `(game_id, mode, move_index)`, 생성 표시(`puzzle_generations`)도 `(game_id, mode)`다.
+- 내 실수 퍼즐은 정답 판정을 생성 때 굳혀 둔다(후보 5개와 각 판정을 `candidates` JSONB로 저장). 풀 때는 엔진을 기다리지 않고, 후보에 없는 수는 실패다.
 - 전술 테마는 엔진이 알려주지 않으므로 체스 규칙 어댑터(`ChesslibPuzzleThemeTagger`, 리체스 lichess-puzzler 규칙 이식)가 판정한다. 도메인은 테마 enum(`PuzzleTheme`)만 안다.
 - **풀이 기록(`puzzle_attempts`)은 방문자 단위**다. 아직 로그인이 없어서 프론트가 localStorage 에 만든 UUID(`VisitorId`)를 헤더로 보낸다. 인증이 아니라 "이 브라우저가 푼 퍼즐"을 구분하는 표식일 뿐이라, 브라우저 데이터를 지우면 처음부터 다시 나온다. 로그인이 생기면 이 ID 를 사용자에 묶으면 된다.
   - 결과는 정해지는 순간(첫 오답 = FAILED) 한 번만 기록한다(PK `visitor_id, puzzle_id` + `ON CONFLICT DO NOTHING`). 그래서 틀린 뒤 건너뛰어도 다시 나오지 않는다.
-  - 재분석으로 퍼즐을 다시 만들어도 같은 수(`game_id, move_index`)의 퍼즐은 UPSERT 로 ID 를 유지해 기록이 사라지지 않는다. 퍼즐이 지워지면 기록도 CASCADE 로 지워진다.
+  - 재분석으로 퍼즐을 다시 만들어도 같은 종류·같은 수(`game_id, mode, move_index`)의 퍼즐은 UPSERT 로 ID 를 유지해 기록이 사라지지 않는다. 퍼즐이 지워지면 기록도 CASCADE 로 지워진다.
 
 ### 두 번째 컨텍스트: `patchnote/` (DB 없는 읽기 전용)
 

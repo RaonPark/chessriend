@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chessriend — 내 실수 퍼즐 시안 1차</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+  @custom-variant dark (&:where(.dark, .dark *));
+  @theme {
+    --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", sans-serif;
+  }
+</style>
+<style>
+  /* 보드 (react-chessboard 기본 칸 색과 같음) */
+  .mb { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); aspect-ratio: 1; user-select: none; }
+  .mb > i { position: relative; display: block; }
+  .mb > i.l { background: #f0d9b5; }
+  .mb > i.d { background: #b58863; }
+  .mb > i > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hl { position: absolute; inset: 0; }
+  .hl.last { background: rgba(245, 158, 11, .35); }
+  .hl.bad { background: rgba(174, 81, 66, .55); }
+  .hl.hint { box-shadow: inset 0 0 0 3px rgba(72, 114, 97, .95); }
+  .mk { position: absolute; top: -6%; right: -6%; width: 36%; height: 36%; z-index: 2; }
+  .mk svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+  .co { position: absolute; z-index: 1; font: 700 11px/1 var(--font-sans); pointer-events: none; }
+  .co.r { top: 3px; left: 4px; }
+  .co.f { bottom: 3px; right: 4px; }
+  .mb > i.l .co { color: #b58863; }
+  .mb > i.d .co { color: #f0d9b5; }
+  .tnum { font-variant-numeric: tabular-nums; }
+  .balance { text-wrap: balance; }
+  .skel { display: block; border-radius: 4px; background: linear-gradient(90deg, rgba(127,127,127,.12) 25%, rgba(127,127,127,.24) 37%, rgba(127,127,127,.12) 63%); background-size: 400% 100%; animation: sk 1.4s ease infinite; }
+  @keyframes sk { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+  .spin { animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .skel, .spin { animation: none; } }
+  .scroll-thin::-webkit-scrollbar { width: 6px; }
+  .scroll-thin::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.35); border-radius: 9999px; }
+  /* 메인 화면 ② 빈티지 플랫과 같은 톤: 시간 아이콘은 나무색 한 가지 */
+  .mode-vector { color: #8b6440; --detail: #f0d9b5; }
+  .dark .mode-vector { color: #c9a27a; --detail: #30261f; }
+  /* 블런더·실수 기호 */
+  .ann { font: italic 850 14px/1 var(--font-sans); letter-spacing: -.04em; }
+  .seg-narrow { display:none }
+  .narrow-row { display:none !important }
+  .practice { display:grid; grid-template-columns:236px minmax(0,1fr); gap:28px }
+  .practice .fold { display:inline-flex; transition:transform .15s }
+  .practice summary::-webkit-details-marker { display:none }
+  .practice-grid { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:24px }
+  .practice-grid button { padding-inline:6px; white-space:nowrap }
+  .practice nav .tnum { color:#78716c }
+  .dark .practice nav .tnum { color:#a8a29e }
+  .practice button, .practice summary { cursor:pointer }
+  .practice details[open] > summary .fold { transform:rotate(90deg) }
+  @media(max-width:1099px) {
+    .practice { display:block; max-width:996px }
+    .practice > aside { display:none }
+    .practice > aside.open { display:block; margin-bottom:16px }
+    .practice nav { max-height:260px; overflow:auto }
+    .practice .theme-trigger { display:flex }
+    .seg-narrow { display:block !important; max-width:260px }
+    .narrow-row { display:flex !important }
+  }
+  @media(max-width:800px) {
+    body:has(.practice) > .sticky { position:static }
+    #stage:has(.practice) header > div { padding:0 12px; gap:14px; overflow:auto; white-space:nowrap }
+    #stage:has(.practice) header nav { gap:14px }
+    .practice { max-width:600px }
+    .practice-grid { grid-template-columns:100%; gap:14px }
+    .practice-grid .relative > .absolute { position:static; min-height:280px }
+    .practice-grid [aria-label="기보"] { font-size:13px }
+    .practice-grid button { font-size:12px; gap:3px; padding-inline:2px }
+  }
+</style>
+</head>
+<body class="min-h-screen font-sans">
+
+<!-- 검토용 컨트롤 (실제 화면 아님) -->
+<div class="sticky top-0 z-50 border-b-2 border-dashed border-indigo-300 bg-indigo-50/95 backdrop-blur dark:border-indigo-700 dark:bg-indigo-950/95">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-6 py-3">
+    <span class="rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white">시안 검토용 · 내 실수 퍼즐 1차</span>
+    <div id="screenTabs" class="flex flex-wrap gap-1"></div>
+    <div id="variantTabs" class="flex flex-wrap gap-1"></div>
+    <button id="darkToggle" type="button" class="ml-auto rounded-md border border-indigo-300 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900">다크 모드</button>
+    <div id="stateTabs" class="order-last flex w-full flex-wrap gap-1"></div>
+  </div>
+  <div class="mx-auto max-w-6xl px-6 pb-3">
+    <p id="desc" class="text-sm text-indigo-900 dark:text-indigo-100"></p>
+    <p id="common" class="mt-1 text-xs text-indigo-600/80 dark:text-indigo-300/70"></p>
+  </div>
+</div>
+
+<div id="stage"></div>
+
+<script>
+const PIECES = {"wP":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><path d=\"m 22.5,9 c -2.21,0 -4,1.79 -4,4 0,0.89 0.29,1.71 0.78,2.38 C 17.33,16.5 16,18.59 16,21 c 0,2.03 0.94,3.84 2.41,5.03 C 15.41,27.09 11,31.58 11,39.5 H 34 C 34,31.58 29.59,27.09 26.59,26.03 28.06,24.84 29,23.03 29,21 29,18.59 27.67,16.5 25.72,15.38 26.21,14.71 26.5,13.89 26.5,13 c 0,-2.21 -1.79,-4 -4,-4 z\" style=\"opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path></svg>","wR":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,36 L 12,32 L 33,32 L 33,36 L 12,36 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 11,14 L 11,9 L 15,9 L 15,11 L 20,11 L 20,9 L 25,9 L 25,11 L 30,11 L 30,9 L 34,9 L 34,14\" style=\"stroke-linecap:butt\"></path><path d=\"M 34,14 L 31,17 L 14,17 L 11,14\"></path><path d=\"M 31,17 L 31,29.5 L 14,29.5 L 14,17\" style=\"stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 31,29.5 L 32.5,32 L 12.5,32 L 14,29.5\"></path><path d=\"M 11,14 L 34,14\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path></g></svg>","wN":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 9.5 25.5 A 0.5 0.5 0 1 1 8.5,25.5 A 0.5 0.5 0 1 1 9.5 25.5 z\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 15 15.5 A 0.5 1.5 0 1 1  14,15.5 A 0.5 1.5 0 1 1  15 15.5 z\" transform=\"matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)\" style=\"fill:#000000;stroke:#000000\"></path></g></svg>","wB":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-rule:evenodd;fill-opacity:1;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><g style=\"fill:#ffffff;stroke:#000000;stroke-linecap:butt\"><path d=\"M 9,36 C 12.39,35.03 19.11,36.43 22.5,34 C 25.89,36.43 32.61,35.03 36,36 C 36,36 37.65,36.54 39,38 C 38.32,38.97 37.35,38.99 36,38.5 C 32.61,37.53 25.89,38.96 22.5,37.5 C 19.11,38.96 12.39,37.53 9,38.5 C 7.65,38.99 6.68,38.97 6,38 C 7.35,36.54 9,36 9,36 z\"></path><path d=\"M 15,32 C 17.5,34.5 27.5,34.5 30,32 C 30.5,30.5 30,30 30,30 C 30,27.5 27.5,26 27.5,26 C 33,24.5 33.5,14.5 22.5,10.5 C 11.5,14.5 12,24.5 17.5,26 C 17.5,26 15,27.5 15,30 C 15,30 14.5,30.5 15,32 z\"></path><path d=\"M 25 8 A 2.5 2.5 0 1 1  20,8 A 2.5 2.5 0 1 1  25 8 z\"></path></g><path d=\"M 17.5,26 L 27.5,26 M 15,30 L 30,30 M 22.5,15.5 L 22.5,20.5 M 20,18 L 25,18\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path></g></svg>","wQ":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:#ffffff;stroke:#000000;stroke-width:1.5;stroke-linejoin:round\"><path d=\"M 9,26 C 17.5,24.5 30,24.5 36,26 L 38.5,13.5 L 31,25 L 30.7,10.9 L 25.5,24.5 L 22.5,10 L 19.5,24.5 L 14.3,10.9 L 14,25 L 6.5,13.5 L 9,26 z\"></path><path d=\"M 9,26 C 9,28 10.5,28 11.5,30 C 12.5,31.5 12.5,31 12,33.5 C 10.5,34.5 11,36 11,36 C 9.5,37.5 11,38.5 11,38.5 C 17.5,39.5 27.5,39.5 34,38.5 C 34,38.5 35.5,37.5 34,36 C 34,36 34.5,34.5 33,33.5 C 32.5,31 32.5,31.5 33.5,30 C 34.5,28 36,28 36,26 C 27.5,24.5 17.5,24.5 9,26 z\"></path><path d=\"M 11.5,30 C 15,29 30,29 33.5,30\" style=\"fill:none\"></path><path d=\"M 12,33.5 C 18,32.5 27,32.5 33,33.5\" style=\"fill:none\"></path><circle cx=\"6\" cy=\"12\" r=\"2\"></circle><circle cx=\"14\" cy=\"9\" r=\"2\"></circle><circle cx=\"22.5\" cy=\"8\" r=\"2\"></circle><circle cx=\"31\" cy=\"9\" r=\"2\"></circle><circle cx=\"39\" cy=\"12\" r=\"2\"></circle></g></svg>","wK":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22.5,11.63 L 22.5,6\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 20,8 L 25,8\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 22.5,25 C 22.5,25 27,17.5 25.5,14.5 C 25.5,14.5 24.5,12 22.5,12 C 20.5,12 19.5,14.5 19.5,14.5 C 18,17.5 22.5,25 22.5,25\" style=\"fill:#ffffff;stroke:#000000;stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 12.5,37 C 18,40.5 27,40.5 32.5,37 L 32.5,30 C 32.5,30 41.5,25.5 38.5,19.5 C 34.5,13 25,16 22.5,23.5 L 22.5,27 L 22.5,23.5 C 20,16 10.5,13 6.5,19.5 C 3.5,25.5 12.5,30 12.5,30 L 12.5,37\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 12.5,30 C 18,27 27,27 32.5,30\" style=\"fill:none;stroke:#000000\"></path><path d=\"M 12.5,33.5 C 18,30.5 27,30.5 32.5,33.5\" style=\"fill:none;stroke:#000000\"></path><path d=\"M 12.5,37 C 18,34 27,34 32.5,37\" style=\"fill:none;stroke:#000000\"></path></g></svg>","bP":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><path d=\"m 22.5,9 c -2.21,0 -4,1.79 -4,4 0,0.89 0.29,1.71 0.78,2.38 C 17.33,16.5 16,18.59 16,21 c 0,2.03 0.94,3.84 2.41,5.03 C 15.41,27.09 11,31.58 11,39.5 H 34 C 34,31.58 29.59,27.09 26.59,26.03 28.06,24.84 29,23.03 29,21 29,18.59 27.67,16.5 25.72,15.38 26.21,14.71 26.5,13.89 26.5,13 c 0,-2.21 -1.79,-4 -4,-4 z\" style=\"opacity:1;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path></svg>","bR":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:#000000;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12.5,32 L 14,29.5 L 31,29.5 L 32.5,32 L 12.5,32 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,36 L 12,32 L 33,32 L 33,36 L 12,36 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 14,29.5 L 14,16.5 L 31,16.5 L 31,29.5 L 14,29.5 z \" style=\"stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 14,16.5 L 11,14 L 34,14 L 31,16.5 L 14,16.5 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 11,14 L 11,9 L 15,9 L 15,11 L 20,11 L 20,9 L 25,9 L 25,11 L 30,11 L 30,9 L 34,9 L 34,14 L 11,14 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,35.5 L 33,35.5 L 33,35.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 13,31.5 L 32,31.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 14,29.5 L 31,29.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 14,16.5 L 31,16.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 11,14 L 34,14\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path></g></svg>","bN":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 9.5 25.5 A 0.5 0.5 0 1 1 8.5,25.5 A 0.5 0.5 0 1 1 9.5 25.5 z\" style=\"fill:#ffffff;stroke:#ffffff\"></path><path d=\"M 15 15.5 A 0.5 1.5 0 1 1  14,15.5 A 0.5 1.5 0 1 1  15 15.5 z\" transform=\"matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)\" style=\"fill:#ffffff;stroke:#ffffff\"></path><path d=\"M 24.55,10.4 L 24.1,11.85 L 24.6,12 C 27.75,13 30.25,14.49 32.5,18.75 C 34.75,23.01 35.75,29.06 35.25,39 L 35.2,39.5 L 37.45,39.5 L 37.5,39 C 38,28.94 36.62,22.15 34.25,17.66 C 31.88,13.17 28.46,11.02 25.06,10.5 L 24.55,10.4 z \" style=\"fill:#ffffff;stroke:none\"></path></g></svg>","bB":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-rule:evenodd;fill-opacity:1;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><g style=\"fill:#000000;stroke:#000000;stroke-linecap:butt\"><path d=\"M 9,36 C 12.39,35.03 19.11,36.43 22.5,34 C 25.89,36.43 32.61,35.03 36,36 C 36,36 37.65,36.54 39,38 C 38.32,38.97 37.35,38.99 36,38.5 C 32.61,37.53 25.89,38.96 22.5,37.5 C 19.11,38.96 12.39,37.53 9,38.5 C 7.65,38.99 6.68,38.97 6,38 C 7.35,36.54 9,36 9,36 z\"></path><path d=\"M 15,32 C 17.5,34.5 27.5,34.5 30,32 C 30.5,30.5 30,30 30,30 C 30,27.5 27.5,26 27.5,26 C 33,24.5 33.5,14.5 22.5,10.5 C 11.5,14.5 12,24.5 17.5,26 C 17.5,26 15,27.5 15,30 C 15,30 14.5,30.5 15,32 z\"></path><path d=\"M 25 8 A 2.5 2.5 0 1 1  20,8 A 2.5 2.5 0 1 1  25 8 z\"></path></g><path d=\"M 17.5,26 L 27.5,26 M 15,30 L 30,30 M 22.5,15.5 L 22.5,20.5 M 20,18 L 25,18\" style=\"fill:none;stroke:#ffffff;stroke-linejoin:miter\"></path></g></svg>","bQ":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:#000000;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round\"><path d=\"M 9,26 C 17.5,24.5 30,24.5 36,26 L 38.5,13.5 L 31,25 L 30.7,10.9 L 25.5,24.5 L 22.5,10 L 19.5,24.5 L 14.3,10.9 L 14,25 L 6.5,13.5 L 9,26 z\" style=\"stroke-linecap:butt;fill:#000000\"></path><path d=\"m 9,26 c 0,2 1.5,2 2.5,4 1,1.5 1,1 0.5,3.5 -1.5,1 -1,2.5 -1,2.5 -1.5,1.5 0,2.5 0,2.5 6.5,1 16.5,1 23,0 0,0 1.5,-1 0,-2.5 0,0 0.5,-1.5 -1,-2.5 -0.5,-2.5 -0.5,-2 0.5,-3.5 1,-2 2.5,-2 2.5,-4 -8.5,-1.5 -18.5,-1.5 -27,0 z\"></path><path d=\"M 11.5,30 C 15,29 30,29 33.5,30\"></path><path d=\"m 12,33.5 c 6,-1 15,-1 21,0\"></path><circle cx=\"6\" cy=\"12\" r=\"2\"></circle><circle cx=\"14\" cy=\"9\" r=\"2\"></circle><circle cx=\"22.5\" cy=\"8\" r=\"2\"></circle><circle cx=\"31\" cy=\"9\" r=\"2\"></circle><circle cx=\"39\" cy=\"12\" r=\"2\"></circle><path d=\"M 11,38.5 A 35,35 1 0 0 34,38.5\" style=\"fill:none;stroke:#000000;stroke-linecap:butt\"></path><g style=\"fill:none;stroke:#ffffff\"><path d=\"M 11,29 A 35,35 1 0 1 34,29\"></path><path d=\"M 12.5,31.5 L 32.5,31.5\"></path><path d=\"M 11.5,34.5 A 35,35 1 0 0 33.5,34.5\"></path><path d=\"M 10.5,37.5 A 35,35 1 0 0 34.5,37.5\"></path></g></g></svg>","bK":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22.5,11.63 L 22.5,6\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\" id=\"path6570\"></path><path d=\"M 22.5,25 C 22.5,25 27,17.5 25.5,14.5 C 25.5,14.5 24.5,12 22.5,12 C 20.5,12 19.5,14.5 19.5,14.5 C 18,17.5 22.5,25 22.5,25\" style=\"fill:#000000;fill-opacity:1;stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 12.5,37 C 18,40.5 27,40.5 32.5,37 L 32.5,30 C 32.5,30 41.5,25.5 38.5,19.5 C 34.5,13 25,16 22.5,23.5 L 22.5,27 L 22.5,23.5 C 20,16 10.5,13 6.5,19.5 C 3.5,25.5 12.5,30 12.5,30 L 12.5,37\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 20,8 L 25,8\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 32,29.5 C 32,29.5 40.5,25.5 38.03,19.85 C 34.15,14 25,18 22.5,24.5 L 22.5,26.6 L 22.5,24.5 C 20,18 10.85,14 6.97,19.85 C 4.5,25.5 13,29.5 13,29.5\" style=\"fill:none;stroke:#ffffff\"></path><path d=\"M 12.5,30 C 18,27 27,27 32.5,30 M 12.5,33.5 C 18,30.5 27,30.5 32.5,33.5 M 12.5,37 C 18,34 27,34 32.5,37\" style=\"fill:none;stroke:#ffffff\"></path></g></svg>"};
+const MODE_ART = {
+  bullet: ['#ad5540', '<g transform="rotate(45 12 12)"><path d="M8 8V6a4 5 0 0 1 8 0v2Z"/><path d="M7.5 9.2h9V20h-9zM7 21h10v2H7z"/><path fill="var(--detail)" opacity=".48" d="M9 10h1.5v9H9z"/></g>'],
+  blitz: ['#c38b22', '<path d="M11 1h9l-6 8h7L6 23l4-10H3Z"/><path fill="#482200" opacity=".16" d="M10 13h5L6 23Z"/>'],
+  rapid: ['#527968', '<path d="M9 1h6v3H9zm8 4 2-2 3 3-2 2Z"/><circle cx="12" cy="13.5" r="9.5"/><circle cx="12" cy="13.5" r="6.6" fill="var(--detail)"/><path d="M12 9v5l4-3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'],
+  classical: ['#865a3c','<path d="M4 2h16v3H4zm0 17h16v3H4zM6 6h12q0 3-4 6 4 3 4 6H6q0-3 4-6-4-3-4-6"/><path fill="var(--detail)" d="M9 8h6l-3 3zm0 9 3-3 3 3z"/>'],
+  daily: ['#bd6844', '<circle cx="12" cy="12" r="6"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.3 4.3l2.1 2.1m11.2 11.2 2.1 2.1M4.3 19.7l2.1-2.1M17.6 6.4l2.1-2.1" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'],
+};
+const TC = {
+  BULLET: ['불릿', 'bullet'],
+  BLITZ: ['블리츠', 'blitz'],
+  RAPID: ['래피드', 'rapid'],
+  CLASSICAL: ['클래시컬', 'classical'],
+  CORRESPONDENCE: ['일일 체스', 'daily'],
+};
+function modeImage(key, size = 18) {
+  const [label, file] = TC[key];
+  return `<svg role="img" aria-label="${label}" class="mode-vector shrink-0" width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor">${MODE_ART[file][1]}</svg>`;
+}
+
+/* ---------- 토큰 (메인 화면 시안과 같음) ---------- */
+const BRAND = 'text-[#7a4a24] dark:text-[#d9a877]';
+const ACT = 'bg-[#f0d9b5]/60 font-semibold text-[#5b3517] dark:bg-[#b58863]/25 dark:text-[#f0d9b5]';
+const IDLE = 'text-stone-700 hover:bg-stone-200/60 dark:text-stone-300 dark:hover:bg-white/[0.06]';
+const BTN = 'inline-flex items-center justify-center gap-1.5 rounded-md bg-[#7a4a24] px-4 py-2 text-[13px] font-bold text-white hover:bg-[#643b1b] disabled:opacity-40 dark:bg-[#d9a877] dark:text-[#1b1917] dark:hover:bg-[#e6bb8f]';
+const BTN2 = 'inline-flex items-center justify-center gap-1.5 rounded-md border border-stone-300 bg-white px-3.5 py-2 text-[13px] font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-40 dark:border-stone-700 dark:bg-transparent dark:text-stone-200 dark:hover:bg-white/[0.06]';
+const BTN_STOP = 'inline-flex items-center justify-center gap-1.5 rounded-md border border-[#ae5142]/50 bg-white px-4 py-2 text-[13px] font-bold text-[#ae5142] hover:bg-[#ae5142]/5 dark:border-[#e38d7b]/50 dark:bg-transparent dark:text-[#e38d7b]';
+const PANEL = 'overflow-hidden rounded-lg bg-white ring-1 ring-stone-200 dark:bg-[#232120] dark:ring-stone-800';
+const LABEL = 'text-[13px] font-bold text-stone-800 dark:text-stone-100';
+const HELP = 'text-[12px] leading-5 text-stone-500 dark:text-stone-400';
+const TONE = {
+  win: 'text-[#487261] dark:text-[#86b39d]',
+  loss: 'text-[#ae5142] dark:text-[#e38d7b]',
+  draw: 'text-[#77716a] dark:text-[#a8a29e]',
+  bl: 'text-[#af4536] dark:text-[#ed9881]',
+  mi: 'text-[#a56b1c] dark:text-[#dbb272]',
+};
+const STRIPE = { win: 'bg-[#487261] dark:bg-[#86b39d]', loss: 'bg-[#ae5142] dark:bg-[#e38d7b]', draw: 'bg-[#77716a] dark:bg-[#a8a29e]' };
+
+/* ---------- 아이콘 (lucide 계열 선 아이콘) ---------- */
+const ICON = {
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  hint: '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2Z"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  skip: '<path d="m5 4 10 8-10 8V4Z"/><path d="M19 5v14"/>',
+  retry: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  back: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
+  chart: '<path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/>',
+  grid: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  first: '<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>',
+  prev: '<path d="m15 18-6-6 6-6"/>',
+  fwd: '<path d="m9 18 6-6-6-6"/>',
+  last: '<path d="m13 17 5-5-5-5M6 17l5-5-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  chevronR: '<path d="m9 18 6-6-6-6"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z"/>',
+  calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+};
+const ic = (name, cls = 'h-4 w-4') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 ${cls}" aria-hidden="true">${ICON[name]}</svg>`;
+const spinner = (cls = 'h-4 w-4') => `<span aria-hidden="true" class="spin inline-block shrink-0 rounded-full border-2 border-[#f0d9b5] border-t-[#7a4a24] dark:border-stone-700 dark:border-t-[#d9a877] ${cls}"></span>`;
+// 정답·실패 표시 (칸 위 표시와 결과 줄에 같이 쓴다)
+const MARK = {
+  ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#487261" stroke="#fff" stroke-width="1.5"/><path d="m7 12.5 3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  bad: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#ae5142" stroke="#fff" stroke-width="1.5"/><path d="M8.3 8.3l7.4 7.4M15.7 8.3l-7.4 7.4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>',
+};
+const mark = (k, cls = 'h-5 w-5') => `<span class="inline-block shrink-0 ${cls}">${MARK[k]}</span>`;
+
+/* ---------- 보드 ---------- */
+const FILES = 'abcdefgh';
+function board(fen, { flip = false, hl = {}, marks = {}, coords = false, cls = '' } = {}) {
+  const cells = [];
+  fen.split(' ')[0].split('/').forEach((row, r) => {
+    let f = 0;
+    for (const ch of row) {
+      if (/\d/.test(ch)) { for (let k = 0; k < Number(ch); k++, f++) cells.push({ sq: FILES[f] + (8 - r), dark: (r + f) % 2 === 1, p: null }); }
+      else { cells.push({ sq: FILES[f] + (8 - r), dark: (r + f) % 2 === 1, p: (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toUpperCase() }); f++; }
+    }
+  });
+  if (flip) cells.reverse();
+  return `<div class="mb ${cls}">${cells.map((c, i) => {
+    const co = coords ? (i % 8 === 0 ? `<span class="co r">${c.sq[1]}</span>` : '') + (i >= 56 ? `<span class="co f">${c.sq[0]}</span>` : '') : '';
+    return `<i class="${c.dark ? 'd' : 'l'}">${hl[c.sq] ? `<span class="hl ${hl[c.sq]}"></span>` : ''}${co}${c.p ? PIECES[c.p] : ''}${marks[c.sq] ? `<span class="mk">${MARK[marks[c.sq]]}</span>` : ''}</i>`;
+  }).join('')}</div>`;
+}
+// 이름 옆 작은 킹 (메인 화면과 같음)
+const king = (c) => `<svg aria-hidden="true" class="h-[18px] w-[18px] shrink-0 ${c === 'w' ? 'text-stone-800' : 'text-stone-900 dark:text-stone-200'}" viewBox="0 0 20 20"><path d="M10 1v6M7 3.5h6" stroke="currentColor" stroke-width="2"/><path d="M5 14 2.5 9.5C1 6 5.5 4 10 7.5 14.5 4 19 6 17.5 9.5L15 14l1.5 3a.9.9 0 0 1-.8 1.25H4.3A.9.9 0 0 1 3.5 17Z" fill="${c === 'w' ? '#fffdf6' : '#211e1b'}" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M5 14h10" stroke="${c === 'w' ? '#292524' : '#fffdf6'}" stroke-width="1.5"/></svg>`;
+
+/* ---------- 화면 틀 ---------- */
+function header(active, unread = true) {
+  return `
+    <header class="border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-[#211f1d]">
+      <div class="mx-auto flex h-14 max-w-[1240px] items-center gap-9 px-6">
+        <span class="flex items-center gap-2 text-[20px] font-extrabold tracking-tight text-stone-900 dark:text-stone-50"><span class="text-[24px] leading-none ${BRAND}">&#9822;</span>Chessriend</span>
+        <nav class="flex h-full gap-6 text-[14px]">
+          ${['내 게임', '퍼즐', '가져오기', '패치 노트'].map((l) => `<span class="flex h-full cursor-pointer items-center gap-1.5 border-b-2 ${l === active ? 'border-[#7a4a24] font-semibold text-stone-900 dark:border-[#d9a877] dark:text-white' : 'border-transparent text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'}">${l}${l === '패치 노트' && unread ? '<span title="새 패치 노트" class="rounded-full bg-[#7a4a24] px-1.5 text-[10px] font-bold leading-4 text-white dark:bg-[#d9a877] dark:text-[#1b1917]">N<span class="sr-only"> 새 패치 노트</span></span>' : ''}</span>`).join('')}
+        </nav>
+        <button type="button" aria-label="설정" title="설정" class="ml-auto rounded p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-white/[0.06] dark:hover:text-white">${ic('sliders', 'h-5 w-5')}</button>
+      </div>
+    </header>`;
+}
+function page(active, body, unread = true) {
+  return `<div class="min-h-screen bg-stone-100 text-stone-900 dark:bg-[#1b1917] dark:text-stone-100">
+    ${header(active, unread)}
+    ${body}
+    <footer class="py-8 text-center text-[12px] text-stone-400">Chessriend <a href="#" class="font-semibold ${BRAND} hover:underline">v1.5.0</a> — 내 게임이니까 더 애정을 가질 수 있게</footer>
+  </div>`;
+}
+function message({ title, body = '', actions = '', fen = null, icon = null }) {
+  return `<div class="${PANEL} px-6 py-16 text-center">
+    ${fen ? `<div class="mx-auto mb-6 w-28 opacity-70">${board(fen, { cls: 'rounded-[3px] shadow-sm overflow-hidden' })}</div>` : ''}
+    ${icon ? `<div class="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-stone-100 text-stone-500 dark:bg-white/[0.06] dark:text-stone-300">${icon}</div>` : ''}
+    <p class="text-[18px] font-bold text-stone-900 dark:text-stone-50">${title}</p>
+    ${body ? `<p class="mx-auto mt-1.5 max-w-[460px] text-[14px] leading-6 text-stone-500 dark:text-stone-400">${body}</p>` : ''}
+    ${actions ? `<div class="mt-6 flex justify-center gap-2">${actions}</div>` : ''}
+  </div>`;
+}
+const errorBlock = (text) => message({ title: text, icon: ic('alert', 'h-5 w-5'), actions: `<button type="button" class="${BTN2}">${ic('retry')}다시 시도</button>` });
+
+/* =====================================================================
+   1. 퍼즐 — 내 게임에서 상대가 실수한 장면 (엘리펀트 트랩)
+   1.d4 d5 2.c4 e6 3.Nc3 Nf6 4.Bg5 Nbd7 5.cxd5 exd5 6.Nxd5?? → 흑: Nxd5 Bxd8 Bb4+ Qd2 Bxd2+ Kxd2 Kxd8
+   ===================================================================== */
+const PZ = {
+  start: 'r1bqkb1r/pppn1ppp/5n2/3N2B1/3P4/8/PP2PPPP/R2QKBNR b KQkq - 0 6',
+  wrong: 'r1bqkb1r/pppn1pp1/5n1p/3N2B1/3P4/8/PP2PPPP/R2QKBNR w KQkq - 0 7',
+  end: 'r1bk3r/pppn1ppp/8/3n4/3P4/8/PP1KPPPP/R4BNR w - - 0 10',
+  best: 'r1bqkb1r/pppn1ppp/8/3n2B1/3P4/8/PP2PPPP/R2QKBNR w KQkq - 0 7', // 6...Nxd5 뒤
+  history: ['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'Bg5', 'Nbd7', 'cxd5', 'exd5', 'Nxd5'],
+  solution: ['Nxd5', 'Bxd8', 'Bb4+', 'Qd2', 'Bxd2+', 'Kxd2', 'Kxd8'],
+  evals: ['-4.6', '-4.7', '-4.9', '-4.8', '-5.0', '-4.9', '-5.1', '-4.9'],
+  theme: ['사잇수', '바로 되잡지 않고 더 강한 수를 먼저 둡니다'],
+};
+// [키, 라벨, 설명, 전체, 남은 수] — 게임 많은 순. 0개 테마는 숨긴다
+const THEMES = [
+  ['HANGING_PIECE', '지켜지지 않은 기물', '아무도 지키지 않는 기물을 그냥 잡습니다', 31, 12],
+  ['FORK', '포크', '한 기물이 두 목표를 동시에 노립니다', 23, 9],
+  ['CHECKMATE', '체크메이트', '정답 라인이 체크메이트로 끝납니다', 14, 3],
+  ['ABSOLUTE_PIN', '절대 핀', '킹에 묶여 움직일 수 없는 기물을 노립니다', 11, 4],
+  ['DISCOVERED_ATTACK', '디스커버드 어택', '기물이 비키면서 뒤의 원거리 기물이 공격선을 엽니다', 9, 2],
+  ['INTERMEZZO', '사잇수', '바로 되잡지 않고 더 강한 수를 먼저 둡니다', 7, 3],
+  ['SKEWER', '스큐어', '비싼 기물을 비키게 한 뒤 그 뒤의 기물을 잡습니다', 6, 1],
+  ['RELATIVE_PIN', '상대 핀', '비키면 뒤의 더 비싼 기물을 잃는 기물을 노립니다', 5, 0],
+  ['DEFLECTION', '디플렉션', '수비 기물을 끌어내 지키던 칸을 노립니다', 5, 2],
+  ['ATTRACTION', '유인(디코이)', '희생으로 상대 기물을 나쁜 칸으로 끌어들입니다', 4, 1],
+  ['TRAPPED_PIECE', '기물 트래핑', '도망칠 칸이 없는 기물을 가둬 잡습니다', 4, 2],
+  ['DISCOVERED_CHECK', '디스커버드 체크', '기물이 비키면서 뒤에 있던 기물이 체크합니다', 3, 1],
+  ['QUIET_MOVE', '조용한 수', '체크도 잡기도 아닌 조용한 수가 결정적입니다', 3, 1],
+  ['DOUBLE_CHECK', '더블 체크', '두 기물이 동시에 체크해 킹이 피할 수밖에 없습니다', 2, 0],
+  ['CLEARANCE', '정리 희생', '칸이나 줄을 비워 다른 기물이 쓰게 합니다', 2, 0],
+  ['X_RAY', 'X-ray', '상대 기물을 꿰뚫어 그 너머 칸을 노립니다', 1, 0],
+  ['INTERFERENCE', '간섭', '수비 기물의 줄 사이에 끼어들어 수비를 끊습니다', 1, 0],
+];
+const PZ_TOTAL = 128;
+const PZ_LEFT = 41;
+
+function plies(k) {
+  const list = PZ.history.map((san, i) => ({ san, kind: i === PZ.history.length - 1 ? 'mistake' : 'game' }));
+  if (k === 'solved' || k === 'failed') PZ.solution.forEach((san) => list.push({ san, kind: 'puzzle' }));
+  return list;
+}
+function moveList(list, cur, start = 0) {
+  const cell = (p, i) => {
+    if (!p) return '<span class="px-2 py-1 text-stone-300 dark:text-stone-600">…</span>';
+    const tone = p.kind === 'puzzle' ? `font-bold ${BRAND}` : p.kind === 'mistake' ? 'font-bold text-stone-900 dark:text-stone-50' : 'text-stone-600 dark:text-stone-300';
+    return `<span class="flex items-center gap-1 rounded px-2 py-1 ${i === cur ? ACT : ''} ${tone}">${p.san}${p.kind === 'mistake' ? `<i class="ann ${TONE.bl}">??</i>` : ''}</span>`;
+  };
+  const rows = [];
+  for (let i = start; i < list.length; i += 2) rows.push(`<span class="py-1 text-right text-stone-400 tnum">${i / 2 + 1}.</span>${cell(list[i], i)}${cell(list[i + 1], i + 1)}`);
+  return `<div aria-label="기보" class="grid grid-cols-[28px_1fr_1fr] gap-x-1 text-[14px] tnum">${rows.join('')}</div>`;
+}
+const themeTag = ([label, desc]) => `<span title="${desc}" class="cursor-help rounded-full bg-[#f0d9b5]/70 px-2 py-0.5 text-[12px] font-semibold text-[#6b3f1d] dark:bg-[#b58863]/25 dark:text-[#f0d9b5]">${label}</span>`;
+const solutionLine = '6...Nxd5 7.Bxd8 Bb4+ 8.Qd2 Bxd2+ 9.Kxd2 Kxd8';
+/* =====================================================================
+   내 실수 퍼즐 — 실전에서 내가 실수한 장면 (같은 색 비숍 엔드게임, 28...Bd6? 대신 28...Kf5)
+   평가는 복기 화면처럼 백 기준(−가 흑 우세)
+   ===================================================================== */
+MARK.q = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#a56b1c" stroke="#fff" stroke-width="1.5"/><text x="12" y="17.4" text-anchor="middle" font-family="Pretendard Variable, sans-serif" font-size="15" font-weight="850" font-style="italic" fill="#fff">?</text></svg>';
+MARK.good = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#fff" stroke="#487261" stroke-width="2.2"/><path d="m7 12.5 3.2 3.2L17 9" fill="none" stroke="#487261" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const MZ = {
+  start: '8/1p3p2/p3k3/3pB3/1b1P2p1/6P1/PP3P2/5K2 b - - 2 28',
+  played: '8/1p3p2/p2bk3/3pB3/3P2p1/6P1/PP3P2/5K2 w - - 3 29',  // 28...Bd6?
+  good: '8/1p6/p3kp2/3pB3/1b1P2p1/6P1/PP3P2/5K2 w - - 0 29',    // 28...f6
+  wrong: '8/1p1k1p2/p7/3pB3/1b1P2p1/6P1/PP3P2/5K2 w - - 3 29',  // 28...Kd7
+  best: '8/1p3p2/p7/3pBk2/1b1P2p1/6P1/PP3P2/5K2 w - - 3 29',    // 28...Kf5
+  history: 'e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 Nxe5 Qd4 Nd3 Qxe4+ Qe2 Qxe2+ Kxe2 Bf5 Re1 O-O-O Kf1 Bxd3+ cxd3 Rxd3 Re8+ Rd8 Rxd8+ Kxd8 d4 Nf6 Bg5 Be7 Nc3 h6 Bh4 g5 Bg3 Re8 h3 Nd5 Re1 Bb4 Rxe8+ Kxe8 Nxd5 cxd5 Bxc7 Kd7 Be5 h5 Bf6 g4 hxg4 hxg4 g3 Ke6 Be5'.split(' '),
+  line: ['Kf5', 'Ke2', 'Ke4', 'Bc7', 'Be7'],
+  gameLine: ['Bd6', 'Bxd6', 'Kxd6', 'Ke2', 'Ke6'],
+};
+const FROM = 44; // 기보는 23수부터 보인다(실제 화면은 처음부터 + 스크롤)
+// [키, 라벨, 기호, 전체, 남은 수]
+const KINDS = [['BLUNDER', '블런더', '??', 38, 29], ['MISTAKE', '실수', '?', 57, 42]];
+const PHASES = [['OPENING', '오프닝', 12, 9], ['MIDDLEGAME', '미들게임', 49, 37], ['ENDGAME', '엔드게임', 34, 25]];
+const MZ_TOTAL = 95, MZ_LEFT = 71;
+
+function mzList(extra, curIdx, from = FROM) {
+  const list = MZ.history.map((san) => ({ san, kind: 'game' }));
+  extra.forEach((e) => list.push(e));
+  const cell = (p, i) => {
+    if (!p) return '<span class="px-2 py-1 text-stone-300 dark:text-stone-600">…</span>';
+    const tone = p.kind === 'puzzle' ? `font-bold ${BRAND}` : p.kind === 'played' ? 'font-bold text-stone-900 dark:text-stone-50' : 'text-stone-600 dark:text-stone-300';
+    return `<span class="flex items-center gap-1 rounded px-2 py-1 ${i === curIdx ? ACT : ''} ${tone}">${p.san}${p.mark ? `<i class="ann ${TONE.mi}">${p.mark}</i>` : ''}</span>`;
+  };
+  const rows = [];
+  for (let i = from; i < list.length; i += 2) rows.push(`<span class="py-1 text-right text-stone-400 tnum">${i / 2 + 1}.</span>${cell(list[i], i)}${cell(list[i + 1], i + 1)}`);
+  return `<div aria-label="기보" class="grid grid-cols-[28px_1fr_1fr] gap-x-1 text-[14px] tnum">${rows.join('')}</div>`;
+}
+const chip = (text) => `<span class="rounded-full bg-stone-200/70 px-2 py-0.5 text-[11px] font-bold text-stone-600 dark:bg-white/10 dark:text-stone-300">${text}</span>`;
+
+function mistakePanel(k) {
+  const solved = k === 'solved';
+  const finished = solved || k === 'failed';
+  const N = MZ.history.length; // 28...의 자리
+  let head = '';
+  if (k === 'solving') {
+    // 풀 때는 전술 퍼즐처럼 안내 문구 없이 기보와 버튼만
+    head = '';
+  } else if (k === 'good') {
+    head = `<div role="status" class="border-b border-[#487261]/20 bg-[#487261]/[0.07] px-4 py-3.5">
+      <div class="flex items-center gap-2 text-[16px] font-extrabold ${TONE.win}">${mark('good', 'h-6 w-6')}더 좋은 수가 있습니다</div>
+    </div>`;
+  } else if (k === 'same' || k === 'wrong') {
+    head = `<div role="status" class="border-b border-[#ae5142]/20 bg-[#ae5142]/[0.07] px-4 py-3.5">
+      <div class="flex items-center gap-2 text-[16px] font-extrabold ${TONE.loss}">${mark('bad', 'h-6 w-6')}실패</div>
+    </div>`;
+  } else if (finished) {
+    head = `<div role="status" class="flex items-center gap-2 border-b px-4 py-3.5 text-[16px] font-extrabold ${solved ? `border-[#487261]/20 bg-[#487261]/[0.07] ${TONE.win}` : `border-[#ae5142]/20 bg-[#ae5142]/[0.07] ${TONE.loss}`}">${mark(solved ? 'ok' : 'bad', 'h-6 w-6')}${solved ? '정답' : '실패'}</div>`;
+  }
+  // 정답 한 줄: 짧은 이름 + 수 + 평가만 (실전·좋은 수 줄, 제목·날짜·설명 문구 없음). 정답은 엔진 최선수 하나
+  const compare = finished ? `
+    <section aria-label="정답" class="px-3 py-3">
+      <div class="flex w-full items-center gap-3 px-3 py-2.5 text-[14px]">
+        <span class="w-12 text-left text-[13px] text-stone-500 dark:text-stone-400">정답</span><b class="tnum text-stone-900 dark:text-stone-50">28...Kf5</b><span class="ml-auto text-[14px] font-semibold tnum text-stone-700 dark:text-stone-200">−6.3</span>
+      </div>
+      <button type="button" class="${BTN2} mt-2 w-full">${ic('grid')}경기 보러 가기</button>
+    </section>` : '';
+  let list;
+  if (finished) {
+    const seq = MZ.line.map((san) => ({ san, kind: 'puzzle' }));
+    list = mzList(seq, N, N - 1); // 끝난 뒤에는 퍼즐 장면부터 보인다
+  } else if (k === 'same') list = mzList([{ san: 'Bd6', kind: 'played', mark: '?' }], N);
+  else if (k === 'wrong') list = mzList([{ san: 'Kd7', kind: 'game' }], N);
+  else if (k === 'good') list = mzList([{ san: 'f6', kind: 'puzzle' }], N);
+  else list = mzList([], N - 1);
+  const btn = (cls) => `${cls} h-10 whitespace-nowrap px-2`;
+  const actions = finished
+    ? [`<button type="button" data-go="solving" class="${btn(BTN2)}">${ic('retry')}다시 풀기</button>`, `<button type="button" class="${btn(BTN2)}">${ic('chart')}분석</button>`, `<button type="button" data-go="solving" class="${btn(BTN)}">다음 퍼즐${ic('next')}</button>`]
+    : [`<button type="button" class="${btn(BTN2)}">${ic('hint')}힌트</button>`, `<button type="button" data-go="failed" class="${btn(BTN2)}">${ic('eye')}정답 보기</button>`, `<button type="button" data-go="solving" class="${btn(BTN2)}">건너뛰기${ic('skip')}</button>`];
+  return `<aside aria-label="퍼즐 패널" class="${PANEL} absolute inset-0 flex flex-col">
+    ${head}
+    <div class="scroll-thin min-h-0 flex-1 overflow-y-auto">
+      ${compare}
+      <div class="px-3 py-3 ${finished ? 'border-t border-stone-200 dark:border-stone-800' : ''}">
+        ${list}
+      </div>
+    </div>
+    <div class="grid grid-cols-3 gap-2 border-t border-stone-200 p-3 dark:border-stone-800">${actions.join('')}</div>
+  </aside>`;
+}
+
+function mistakeBoard(k) {
+  const o = { flip: true, coords: true, cls: 'overflow-hidden rounded-md shadow-md' };
+  if (k === 'solving') return board(MZ.start, { ...o, hl: { f6: 'last', e5: 'last' } });
+  if (k === 'same') return board(MZ.played, { ...o, hl: { b4: 'bad', d6: 'bad' }, marks: { d6: 'q' } });
+  if (k === 'wrong') return board(MZ.wrong, { ...o, hl: { e6: 'bad', d7: 'bad' }, marks: { d7: 'bad' } });
+  if (k === 'good') return board(MZ.good, { ...o, hl: { f7: 'last', f6: 'last' }, marks: { f6: 'good' } });
+  return board(MZ.best, { ...o, hl: { e6: 'last', f5: 'last' }, marks: k === 'solved' ? { f5: 'ok' } : {} });
+}
+
+/* ---------- 전술 | 내 실수 전환 ---------- */
+const MODES = [['tactic', '전술', PZ_LEFT], ['mistake', '내 실수', MZ_LEFT]];
+// A: 왼쪽 메뉴 맨 위 세그먼트(DESIGN_SYSTEM 「세그먼트」 — 바탕이 stone-100 이라 한 단계 진한 면을 쓴다)
+const segment = () => `<div role="group" aria-label="퍼즐 종류" class="flex gap-1 rounded-md bg-stone-200/80 p-0.5 dark:bg-white/[0.06]">
+  ${MODES.map(([key, label]) => `<button type="button" data-mode="${key}" aria-pressed="${cur.mode === key}" class="h-8 flex-1 rounded-[5px] text-[13px] ${cur.mode === key ? 'bg-white font-bold text-stone-900 shadow-sm dark:bg-stone-700 dark:text-white' : 'text-stone-600 hover:text-stone-900 dark:text-stone-300 dark:hover:text-white'}">${label}</button>`).join('')}
+</div>`;
+// B: 본문 위 밑줄 탭(상단 메뉴와 같은 모양) + 남은 수
+const tabs = () => `<div role="tablist" aria-label="퍼즐 종류" class="mb-5 flex gap-6 border-b border-stone-200 text-[15px] dark:border-stone-800">
+  ${MODES.map(([key, label, left]) => `<button type="button" role="tab" data-mode="${key}" aria-selected="${cur.mode === key}" class="-mb-px flex items-center gap-1.5 border-b-2 pb-2.5 ${cur.mode === key ? 'border-[#7a4a24] font-bold text-stone-900 dark:border-[#d9a877] dark:text-white' : 'border-transparent text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'}">${label}<span class="text-[12px] font-normal text-stone-500 tnum dark:text-stone-400">${left}</span></button>`).join('')}
+</div>`;
+
+const navItem = (key, label, n, { icon = '', sym = '', big = false } = {}) => `
+  <button type="button" data-f="${key}" class="flex w-full items-center gap-2 rounded-md px-3 ${big ? 'py-2' : 'py-1.5'} text-left text-[14px] ${cur.filter === key ? ACT : IDLE}">
+    ${icon}<span class="min-w-0 flex-1 truncate">${label}${sym ? `<i class="ann ml-1 ${sym === '??' ? TONE.bl : TONE.mi}">${sym}</i>` : ''}</span>
+    ${n ? `<span class="text-[12px] tnum">${n}</span>` : `<span title="모두 풀었습니다" class="${TONE.win}">${ic('check', 'h-3.5 w-3.5')}</span>`}
+  </button>`;
+const groupTitle = (t) => `<p class="mb-1 flex items-baseline justify-between px-3 text-[12px] font-bold text-stone-400"><span>${t}</span><span class="font-normal">남은 퍼즐</span></p>`;
+const solvedSwitch = () => `<div class="border-t border-stone-200 pt-4 dark:border-stone-800">
+  <button type="button" role="switch" data-inc aria-checked="${cur.includeSolved}" class="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-[13px] font-semibold text-stone-700 hover:bg-stone-200/60 dark:text-stone-200 dark:hover:bg-white/[0.06]">
+    <span aria-hidden="true" class="flex h-[18px] w-8 items-center rounded-full p-0.5 ${cur.includeSolved ? 'justify-end bg-[#885329] dark:bg-[#bc8857]' : 'bg-stone-300 dark:bg-stone-600'}"><span class="h-3.5 w-3.5 rounded-full bg-white shadow"></span></span>
+    푼 퍼즐 포함
+  </button></div>`;
+
+function lnb(k) {
+  const none = k === 'empty';
+  if (cur.mode === 'tactic') {
+    const open = THEMES.filter((t) => t[4]).sort((a, b) => b[4] - a[4]);
+    return `<nav aria-label="퍼즐 분류" class="space-y-5">
+      ${navItem('all', '모든 퍼즐', PZ_LEFT, { icon: ic('list'), big: true })}
+      <div>${groupTitle('테마별')}${open.slice(0, 9).map(([key, label, , , n]) => navItem(key, label, n)).join('')}
+        <p class="mt-2 flex items-center gap-1.5 px-3 py-2 text-[13px] font-semibold text-stone-500">${ic('chevronR', 'h-3.5 w-3.5')}완료한 테마<span class="ml-auto text-[12px] font-normal tnum">5</span></p></div>
+      ${solvedSwitch()}
+    </nav>`;
+  }
+  const done = k === 'allsolved';
+  return `<nav aria-label="퍼즐 분류" class="space-y-5">
+    ${navItem('all', '모든 실수', none || done ? 0 : MZ_LEFT, { icon: ic('list'), big: true })}
+    ${none ? '' : `
+    <div>${groupTitle('종류별')}${KINDS.map(([key, label, sym, , n]) => navItem(key, label, done ? 0 : n, { sym })).join('')}</div>
+    <div>${groupTitle('장면별')}${PHASES.map(([key, label, , n]) => navItem(key, label, done ? 0 : n)).join('')}</div>
+    ${solvedSwitch()}`}
+  </nav>`;
+}
+
+function body(k) {
+  const mistake = cur.mode === 'mistake';
+  const B = cur.variant === 'B';
+  const special = mistake ? {
+    empty: message({ fen: '8/8/8/8/8/8/8/8 w - - 0 1', title: '아직 내 실수 퍼즐이 없습니다.', body: '게임을 분석하면 내가 실수한 장면이 퍼즐로 만들어집니다.<br>분석 직후에는 만들어지기까지 잠시 걸릴 수 있습니다.', actions: `<button type="button" class="${BTN}">내 게임 보러 가기</button>` }),
+    allsolved: message({ icon: mark('ok', 'h-7 w-7'), title: '내 실수를 모두 풀었습니다.', body: '게임을 더 분석하면 새 퍼즐이 생깁니다.', actions: `<button type="button" class="${BTN}">${ic('retry')}푼 퍼즐 다시 풀기</button><button type="button" class="${BTN2}">내 게임 보러 가기</button>` }),
+  }[k] : null;
+  let solver;
+  if (special) solver = special;
+  else if (mistake) solver = `<div class="practice-grid"><div>${mistakeBoard(k)}</div><div class="relative">${mistakePanel(k)}</div></div>`;
+  else {
+    // 전술: 지금 화면 그대로 (풀이 중만 보인다)
+    const panel = `<aside aria-label="퍼즐 패널" class="${PANEL} absolute inset-0 flex flex-col">
+      <div class="scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-3">${moveList(plies('solving'), PZ.history.length - 1)}</div>
+      <div class="grid grid-cols-3 gap-2 border-t border-stone-200 p-3 dark:border-stone-800">${[['hint', '힌트'], ['eye', '정답 보기']].map(([i, l]) => `<button type="button" class="${BTN2} h-10 whitespace-nowrap px-2">${ic(i)}${l}</button>`).join('')}<button type="button" class="${BTN2} h-10 whitespace-nowrap px-2">건너뛰기${ic('skip')}</button></div>
+    </aside>`;
+    solver = `<div class="practice-grid"><div>${board(PZ.start, { flip: true, coords: true, cls: 'overflow-hidden rounded-md shadow-md', hl: { c3: 'last', d5: 'last' } })}</div><div class="relative">${panel}</div></div>`;
+  }
+  const labels = Object.fromEntries([...KINDS.map((x) => [x[0], x]), ...PHASES.map((x) => [x[0], [x[0], x[1], '', x[2], x[3]]]), ...THEMES.map((x) => [x[0], [x[0], x[1], '', x[3], x[4]]])]);
+  const sel = labels[cur.filter];
+  const none = k === 'empty' && mistake, done = k === 'allsolved' && mistake;
+  const total = none ? 0 : sel ? sel[3] : mistake ? MZ_TOTAL : PZ_TOTAL;
+  const left = done ? 0 : sel ? sel[4] : mistake ? MZ_LEFT : PZ_LEFT;
+  const title = sel ? sel[1] : mistake ? '모든 실수' : '모든 퍼즐';
+  return `<div class="mx-auto max-w-[1240px] px-6 py-6">
+    ${B ? tabs() : ''}
+    <div class="practice">
+    <aside id="themes" class="${cur.menu ? 'open' : ''}">${B ? '' : `<div class="mb-5">${segment()}</div>`}${lnb(k)}</aside>
+    <main class="min-w-0">
+      ${B ? '' : `<div class="seg-narrow mb-4">${segment()}</div>`}
+      <!-- 내 실수: 제목·진행 바 없이 보드가 왼쪽 메뉴와 같은 높이에서 시작한다. 이 줄은 좁은 화면의 「분류」 버튼용으로만 남는다 -->
+      <div class="${mistake ? 'narrow-row ' : ''}mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button type="button" aria-expanded="${!!cur.menu}" aria-controls="themes" data-menu class="theme-trigger hidden items-center gap-1 rounded border border-stone-300 px-2 py-1.5 text-sm dark:border-stone-700">${ic('list')}${mistake ? '분류' : '테마'}</button>
+        ${mistake ? '' : `<h1 class="text-[24px] font-extrabold tracking-tight text-stone-900 dark:text-stone-50">${title}</h1>`}
+        ${total && !mistake ? `<div class="ml-auto w-full sm:w-48">
+          <div class="mb-1.5 flex justify-between text-[13px] tnum"><b class="${TONE.win}">${total - left} / ${total} 완료</b><span class="text-stone-500 dark:text-stone-400">남은 ${left}개</span></div>
+          <div role="progressbar" aria-label="풀이 진행률" class="h-1 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><div class="h-full rounded-full ${STRIPE.win}" style="width:${(100 * (total - left)) / total}%"></div></div>
+        </div>` : ''}
+      </div>
+      ${solver}
+    </main>
+    </div>
+  </div>`;
+}
+
+/* =====================================================================
+   검토용 전환 — 주소 해시: #A-mistake-solving
+   ===================================================================== */
+const VARIANTS = { A: 'A 왼쪽 메뉴 위 세그먼트', B: 'B 본문 위 탭' };
+const STATES = { solving: '풀이 중', same: '실전과 같은 수', wrong: '틀린 수', good: '좋은 수', solved: '정답', failed: '실패(정답 보기)', empty: '퍼즐 없음', allsolved: '모두 풂' };
+const DESC = {
+  A: 'A — 왼쪽 메뉴 맨 위에 「전술 | 내 실수」 세그먼트. 고르면 아래 메뉴가 통째로 바뀜(전술: 테마별 / 내 실수: 종류별·장면별). 좁은 화면에서는 제목 위로 올라옴. 화면 틀은 지금 퍼즐 화면 그대로.',
+  B: 'B — 본문 위에 밑줄 탭(상단 메뉴와 같은 모양)과 남은 수. 두 종류가 화면 폭 전체의 큰 갈래로 보이고, 왼쪽 메뉴는 그 아래에서 시작.',
+};
+const COMMON = '내 실수: 풀 때 안내 문구 없음 · 실전과 같은 수를 두면 「실패」와 칸 위 ? 표시만 · 최선수가 아닌 괜찮은 수(최선보다 승률 20%p 미만 손해, 예 f6)는 실패로 치지 않고 「더 좋은 수가 있습니다」 한 줄만 보이고 되돌려 다시 찾게 함 · 정답은 엔진 최선수 하나(1·2순위 차 3%p 미만 장면은 출제 안 함) · 끝난 뒤 카드에는 정답/실패, 정답 한 줄(수 + 평가, 백 기준), 기보, 버튼만 둠 — 제목·설명 문구·테마 태그 없음 · 내 실수 탭은 보드 위 제목·진행 바 없이 보드가 왼쪽 메뉴와 같은 높이에서 시작(남은 수는 왼쪽 메뉴 숫자로) · 「푼 퍼즐 포함」을 켜도 보드 위 안내 문구 없음(두 탭 모두) · 로딩·에러는 지금 화면과 같아 뺌 · 전술 탭은 지금 화면 그대로';
+let cur = { variant: 'A', mode: 'mistake', state: 'solving', filter: 'all', includeSolved: false, cmp: null, menu: false };
+
+const tab = (on) => `rounded-md px-2.5 py-1 text-xs font-medium transition ${on ? 'bg-indigo-600 text-white' : 'text-indigo-700 hover:bg-indigo-100 dark:text-indigo-200 dark:hover:bg-indigo-900'}`;
+function render() {
+  if (cur.mode === 'tactic') cur.state = 'solving';
+  document.getElementById('screenTabs').innerHTML = Object.entries(VARIANTS).map(([k, l]) => `<button type="button" data-variant="${k}" class="${tab(k === cur.variant)}">${l}</button>`).join('');
+  document.getElementById('variantTabs').innerHTML = '';
+  document.getElementById('stateTabs').innerHTML = cur.mode === 'mistake' ? Object.entries(STATES).map(([k, l]) => `<button type="button" data-state="${k}" class="${tab(k === cur.state)}">${l}</button>`).join('') : '<span class="text-xs text-indigo-700 dark:text-indigo-200">전술 탭은 지금 화면 그대로입니다. 「내 실수」를 눌러 돌아가세요.</span>';
+  document.getElementById('desc').textContent = DESC[cur.variant];
+  document.getElementById('common').textContent = COMMON;
+  document.getElementById('stage').innerHTML = page('퍼즐', body(cur.state), false);
+  history.replaceState(null, '', `#${cur.variant}-${cur.mode}-${cur.state}`);
+}
+function fromHash() {
+  const [variant, mode, state] = location.hash.slice(1).split('-');
+  if (VARIANTS[variant]) cur.variant = variant;
+  if (mode === 'tactic' || mode === 'mistake') cur.mode = mode;
+  if (STATES[state]) cur.state = state;
+}
+document.addEventListener('click', (e) => {
+  const t = (s) => e.target.closest(s);
+  let el;
+  if ((el = t('[data-variant]'))) cur.variant = el.dataset.variant;
+  else if ((el = t('[data-state]'))) { cur.state = el.dataset.state; cur.cmp = null; }
+  else if ((el = t('[data-mode]'))) { cur.mode = el.dataset.mode; cur.filter = 'all'; cur.state = 'solving'; cur.cmp = null; }
+  else if (t('[data-menu]')) cur.menu = !cur.menu;
+  else if ((el = t('[data-cmp]'))) cur.cmp = cur.cmp === el.dataset.cmp ? null : el.dataset.cmp;
+  else if ((el = t('[data-go]'))) { cur.state = el.dataset.go; cur.cmp = null; }
+  else if ((el = t('[data-f]'))) { cur.filter = el.dataset.f; if (!['solving'].includes(cur.state)) cur.state = 'solving'; cur.cmp = null; }
+  else if (t('[data-inc]')) cur.includeSolved = !cur.includeSolved;
+  else return;
+  e.preventDefault();
+  render();
+});
+document.getElementById('darkToggle').addEventListener('click', () => document.documentElement.classList.toggle('dark'));
+window.addEventListener('hashchange', () => { fromHash(); render(); });
+fromHash();
+render();
+</script>
+</body>
+</html>

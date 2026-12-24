@@ -36,10 +36,10 @@ src/
 │   ├── utils/              # 분석 요약·cp loss·기보 기호·화살표·필터·시간 분류
 │   ├── constants.ts        # ANALYSIS_DEPTH 등
 │   └── index.ts            # 배럴 export
-├── features/puzzle/        # 전술 퍼즐: 내 게임의 전술 장면 풀기
+├── features/puzzle/        # 퍼즐: 내 게임의 전술 장면·내 실수 장면 풀기
 │   ├── api/                # puzzleApi, React Query 훅·뮤테이션, queryKeys
-│   ├── components/         # PuzzlePage·LNB·Solver·Analysis·Board·MoveList·ThemeTag
-│   ├── types/puzzle.ts     # Puzzle, PuzzleTheme, PuzzleOutcome 등
+│   ├── components/         # PuzzlePage·ModeSegment·LNB(테마·내 실수)·Solver·Analysis·Board·MoveList·ThemeTag
+│   ├── types/puzzle.ts     # Puzzle(TacticPuzzle | MistakePuzzle), PuzzleMode, GamePhase, PuzzleTheme, PuzzleOutcome 등
 │   └── utils/              # 세션·기보 타임라인·실전 비교·테마·포맷
 ├── features/patchnote/     # 패치 노트: 버전별 글 보기, N 배지, 푸터 링크
 │   ├── api/                # patchNoteApi, React Query 훅(staleTime: Infinity)
@@ -71,7 +71,7 @@ src/
 | `/` | → `/games` 리다이렉트 | |
 | `/games` | `GameListPage` | LNB(폴더·오프닝별) + 필터 + 목록·페이지네이션·일괄 작업 |
 | `/games/:id` | `GameDetailPage` → `GameViewer` | 복기 화면 (`?move=N` 시작 수, `&line=uci,…` 저장 전 변형선) |
-| `/puzzles` | `PuzzlePage` | 전술 퍼즐 — 테마 메뉴 + 무작위 풀기 |
+| `/puzzles` | `PuzzlePage` | 퍼즐 — 「전술 \| 내 실수」 탭, 테마·종류·장면 메뉴 + 무작위 풀기 |
 | `/import` | `ImportPage` | 온라인 가져오기 / PGN 붙여넣기 + 가져온 게임 목록 |
 | `/patch-notes` | `PatchNotePage` | 버전 목록 + 마크다운 본문 (화면 상태로 버전 선택) |
 
@@ -158,13 +158,15 @@ src/
 
 ---
 
-## 전술 퍼즐 (`features/puzzle/`)
+## 퍼즐 (`features/puzzle/`)
 
 | 파일 | 역할 |
 |------|------|
-| `components/PuzzlePage` | 테마 LNB + 진행률 머리 + 무작위 퍼즐 출제·기록 관리 |
+| `components/PuzzlePage` | 종류 탭 + LNB + 진행률 머리(전술만) + 무작위 퍼즐 출제·기록 관리 |
+| `components/PuzzleModeSegment` | 「전술 \| 내 실수」 종류 세그먼트 |
+| `components/PuzzleMistakeLnb` | 내 실수 탭 메뉴 — 모든 실수 / 종류별(블런더·실수) / 장면별(오프닝·미들게임·엔드게임) / 푼 퍼즐 포함 |
 | `components/PuzzleThemeLnb` | 모든 퍼즐 / 남은 순 테마별 목록 / 완료한 테마 접이식 / 푼 퍼즐 포함 스위치 |
-| `components/PuzzleSolver` | 퍼즐 풀이 보드 + 패널(기보·버튼·결과·실전 비교). 분석 모드로 전환 |
+| `components/PuzzleSolver` | 퍼즐 풀이 보드 + 패널(기보·버튼·결과). 전술은 실전 비교, 내 실수는 정답 한 줄. 분석 모드로 전환 |
 | `components/PuzzleAnalysis` | 풀고 난 뒤 분석 보드 — 평가 막대·엔진 줄·자유 수 두기·분석 기보 |
 | `components/PuzzleAnalysisMoveList` | 상대 실수·정답 수순 2칸 줄과 수별 평가, 사용자 변형선 표시 |
 | `hooks/usePuzzleEngine` | 퍼즐 수순 장면을 차례로 평가해 FEN별로 캐싱(탐색 중첩 방지) |
@@ -172,13 +174,14 @@ src/
 | `components/ThemeTag` | 테마 태그 버튼 + 화면 경계를 피하는 설명 툴팁 |
 | `components/PuzzleBoard` | react-chessboard 래퍼 — 힌트·직전/틀린 수·✓/✗ 배지 표시 |
 | `components/PuzzleIcons` | 퍼즐 화면 공용 선 아이콘 모음 |
-| `utils/puzzleSession` | 풀이 상태 머신(`useReducer`) — 정답·오답·힌트·`outcomeOf` 판정 |
+| `utils/puzzleSession` | 풀이 상태 머신(`useReducer`) — 정답·오답·괜찮은 수 되돌리기·힌트·`outcomeOf` 판정 |
 | `utils/puzzleTimeline` | 게임 수순 SAN과 풀이 수를 재생해 기보 타임라인 생성 |
 | `utils/puzzleThemes` | 테마 18종 한글 이름·설명 (원고·기준: `docs/puzzle-themes.md`) |
 | `utils/puzzleFormat` | 정답 수순, 날짜, 평가 점수(`+0.3`·`-M2`·`1-0`) 포맷 |
 | `utils/analysisLine` | 분석 보드용 정답 메인라인 + 사용자 변형선 상태 모델 |
 | `utils/puzzleCompare` | 「내 실전과 비교」용 실전 수·정답 첫 수 장면 계산 |
-| `utils/gameLink` | 「경기 보러 가기」 URL 생성 (`?move=`, 놓친 퍼즐은 `&line=` 포함) |
+| `utils/gameLink` | 「경기 보러 가기」 URL 생성 (`?move=`, 놓친 퍼즐·내 실수 퍼즐은 `&line=` 포함) |
+| `utils/mistakeFilters` | 내 실수 종류·장면 라벨과 고른 메뉴 → 요청 파라미터 변환 |
 
 > **설계 원칙**: 풀기 전에는 테마·상대 정보·정답 길이를 숨기고 기보 클릭을 막는다(답 노출 방지).
 
