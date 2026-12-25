@@ -47,7 +47,7 @@ fun getGame(id: Long): ResponseEntity<GameDetailResponse>
 | `ExternalApiUserNotFoundException` | 404 |
 | `IllegalArgumentException` (`require()` 실패 포함 — 예: `VisitorId.parse`, `PatchVersion.parse`), `UnsupportedGameSourceException` | 400 |
 | `ConflictException` (↳ `DuplicateFolderNameException`, `ImportAlreadyInProgressException`) | 409 |
-| `TooManyRequestsException` (↳ `ImportCooldownException`) — 응답에 `Retry-After` 헤더 | 429 |
+| `TooManyRequestsException` (↳ `ImportCooldownException`, `AnalysisLimitExceededException`) — 응답에 `Retry-After` 헤더 | 429 |
 | `ExternalApiRateLimitException` | 429 |
 | `ExternalApiException` (↳ `ExternalApiCircuitOpenException`) | 502 |
 | `EngineException` (↳ `EngineUnavailableException`, `EngineBusyException`) | 503 |

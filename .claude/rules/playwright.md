@@ -62,7 +62,8 @@ paths:
 - **가져올 경기 수 옵션**: `/import` 페이지에는 **10 / 50 / 100 / 200** 4가지 버튼만 존재. 그 외 숫자(예: "5게임")가 시나리오에 적혀 있으면 **가장 가까운 옵션(보통 10)** 으로 진행하고 보고서에 명시.
 - **PGN 가져오기 API**: `GET /api/games/import?source={LICHESS|CHESS_COM}&username={name}&max={n}` (선택: `since`·`until`·`timeCategory`·`rated`·`color`·`vs`) — `POST`가 아니라 **GET + 쿼리스트링**이고 응답은 **SSE(`text/event-stream`)**. 브라우저는 EventSource로 받으므로 진행 중에는 응답이 끝나지 않는다. 네트워크 필터링 시 메서드·완료 시점 가정 주의.
 - **가져오기 상태·쿨다운**: `since`·`until` 없이 가져오면 그 플랫폼·닉네임의 **마지막 저장 게임 다음부터 오래된 순으로** 가져온다(이미 다 가져왔으면 0개가 정상, 진행 목록도 오래된 게임부터 쌓인다). 가져오기가 성공하면 같은 플랫폼·닉네임(대소문자 무시)은 **60초 동안 막힌다** — 화면은 **가져오기 시작**이 꺼지고 「N초 뒤에 다시 가져올 수 있습니다.」, API는 429 + `Retry-After`. 같은 닉네임으로 두 번 가져오는 시나리오는 60초를 기다리거나 다른 닉네임을 쓴다. 상태: `GET /api/games/import/status?source=&username=` → `{latestGameAt, cooldownRemainingSeconds}`
-- **엔진 일괄 분석 API**: `GET /api/games/{gameId}/analysis/run` — 이것도 SSE. 결과 저장은 `POST /api/games/{gameId}/analysis`.
+- **엔진 일괄 분석 API**: `GET /api/games/{gameId}/analysis/run?visitorId={UUID}` — 이것도 SSE이고 저장까지 서버가 한다(따로 저장하는 API 없음). 이미 분석한 게임은 바로 `complete`만 온다.
+- **분석 한도**: 방문자당 동시 1건, IP당 동시 2건(하루 횟수 제한은 없다). 막히면 **게임 분석**이 꺼지고 「다른 게임을 분석하고 있습니다.」, API는 429 + `Retry-After`. 상태: `GET /api/games/{gameId}/analysis/run/status`(헤더 `X-Visitor-Id`) → `{blockedBy}`
 - **화면 경로**: `/games`(목록) · `/games/:id`(복기, `?move=N`이면 그 수에서 열림, `&line=uci,uci`가 붙으면 그 장면에 저장 전 변형선 + 「변형선 저장」 버튼 — 퍼즐 → 경기 보러 가기) · `/puzzles`(퍼즐 — 「전술 | 내 실수」 탭. 좁은 화면에선 왼쪽 메뉴 안 세그먼트가 숨어 있어 `button:has-text("내 실수"):visible`로 누른다) · `/import` · `/patch-notes`(패치 노트 — 주소에 버전이 없고 화면 안에서 고른다)
 - **패치 노트 API**: `GET /api/patch-notes`(목록, 본문 없음) · `GET /api/patch-notes/{version}`(본문 `content` 포함, 없는 버전 404, `1.2`처럼 틀린 모양 400). 상단 메뉴 **N** 표시는 localStorage `chessriend-patch-notes`의 `lastSeenVersion`보다 새 글이 있을 때만 — 처음 온 브라우저에서는 안 보이는 게 정상
 - **보드에서 수 두기**(퍼즐·복기): react-chessboard는 `locator.dragTo`가 먹지 않는다. 출발 칸 → 도착 칸을 차례로 클릭한다(`[data-square="g5"]` → `[data-square="f7"]`)

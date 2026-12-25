@@ -14,10 +14,11 @@
 | `RunGameAnalysisService.kt` | `RunGameAnalysisUseCase` | **분석 오케스트레이션**(아래) |
 | `GetGameAnalysisService.kt` | `GetGameAnalysisUseCase` | 분석 단건 조회(strict/nullable) 및 목록 요약 일괄 조회 |
 | `FolderService.kt` | `ManageFolderUseCase` | 폴더 CRUD와 게임 넣기/빼기 (중복 409, 없음 404) |
-| `SaveGameAnalysisService.kt` | `SaveGameAnalysisUseCase` | 게임 존재 확인 후 분석 저장 → 퍼즐 생성 예약 |
+| `AnalysisLimiter.kt` | — (`@Component`) | 방문자·IP별 동시 분석 수 한도(`chess.analysis.limit`) |
+| `AnalysisActivity.kt` | — (`@Component`) | 진행 중인 게임 분석 수. 전술 퍼즐 생성이 엔진 자리를 양보하는 기준 |
 | `GeneratePuzzlesService.kt` | `GeneratePuzzlesUseCase` | **전술 퍼즐 생성**(아래) |
 | `GenerateMistakePuzzlesService.kt` | `GenerateMistakePuzzlesUseCase` | **내 실수 퍼즐 생성**(아래) |
-| `PuzzleGenerationWorker.kt` | `SchedulePuzzleGenerationUseCase` | 종류마다 따로인 `Channel` 큐로 퍼즐 생성과 서버 시작 시 백필 |
+| `PuzzleGenerationWorker.kt` | `SchedulePuzzleGenerationUseCase` | 종류마다 따로인 크기 제한 큐로 퍼즐 생성. 넘친 게임과 백필은 DB에서 묶음으로 보충 |
 | `OpeningSummaryService.kt` | `GetOpeningSummaryUseCase` | 오프닝 머리판 집계(수순·전적·분석한 게임 평균 cp loss) |
 | `OpeningClassifier.kt` | — (`@Component`) | 수순을 재생해 가장 깊은 오프닝 포지션 이름 판정(실패 시 기존 이름 유지) |
 | `OpeningReclassificationWorker.kt` | — (`@Component`) | 서버 시작 시 저장된 게임 오프닝을 일괄 재판정 |
@@ -28,12 +29,15 @@
 
 `flow { }` 빌더로 진행률을 스트리밍한다.
 
-1. 게임 조회 → `ChessRules.reconstructFens`로 SAN을 FEN 배열로 재구성.
-2. 각 포지션을 `ChessEngine.evaluate(fen, depth)`로 평가하며 `Progress` emit.
-3. `ChessRules.analyzeMove` + `GameAnalyzer`/`MoveClassifier`로 수별 분류.
-4. `GameAnalysisRepository.save` 후 `Completed` emit.
-5. 긴 루프에서 `ensureActive()`로 취소 신호를 확인한다.
-6. **Single-flight 합치기**: 같은 `gameId` 동시 분석 요청은 스트림을 공유하고, 마지막 구독자가 이탈할 때만 엔진 작업을 취소한다.
+1. **시작 절차**(게임마다 한 번에 하나씩): 진행 중인 분석에 합류 → 저장된 분석이면 바로 `Completed` → 게임 조회(404) → `AnalysisLimiter.acquire`(429) → 시작.
+2. `ChessRules.reconstructFens`로 SAN을 FEN 배열로 재구성.
+3. 각 포지션을 `ChessEngine.evaluate(fen, depth)`로 평가하며 `Progress` emit.
+4. `ChessRules.analyzeMove` + `GameAnalyzer`/`MoveClassifier`로 수별 분류.
+5. `GameAnalysisRepository.save` → 퍼즐 생성 예약 → 동시 자리 반납 → `Completed` emit.
+6. 긴 루프에서 `ensureActive()`로 취소 신호를 확인한다.
+7. **Single-flight 합치기**: 같은 `gameId` 동시 분석 요청은 스트림을 공유하고, 마지막 구독자가 이탈할 때만 엔진 작업을 취소한다.
+
+한도는 엔진을 새로 돌릴 때만 센다(합류·저장된 분석은 제외). 동시에 진행하는 수만 막고, 분석할 수 있는 게임 수는 제한하지 않는다.
 
 ## 주요 흐름 — `GeneratePuzzlesService` (전술 퍼즐)
 
@@ -69,5 +73,7 @@
 - **포트에만 의존**: 구현 어댑터를 직접 주입하지 않는다.
 - **취소 전파**: `CancellationException`을 삼키지 말고 rethrow, 장기 루프엔 `ensureActive()`.
 - **import `max` 시맨틱**: 제한은 **중복 제거 후 신규 저장 기준**으로 적용된다. 기간 미지정 시 `since`부터 오래된 순으로 이어 받으며, 성공 후에만 쿨다운이 시작된다.
+- **분석 자리 반납**: `RunGameAnalysisService`는 끝(완료·실패)을 알리기 **전에** `Permit.releaseSlot()`을 부른다. 순서가 바뀌면 알림을 받고 바로 누른 다음 게임이 `CONCURRENT_LIMIT`으로 막힌다.
+- **퍼즐 생성의 엔진 호출**: `GeneratePuzzlesService`에서 분석 풀을 쓸 때는 `chessEngine`을 직접 부르지 않고 `awaitSpareEngine()`을 거치는 같은 클래스의 `evaluate`·`evaluateAmong`을 쓴다.
 - **시작 워커**: `PuzzleGenerationWorker`(`chess.puzzle.backfill-on-startup`)와 `OpeningReclassificationWorker`(`chess.opening.reclassify-on-startup`)는 테스트 프로필에서 꺼 둔다.
 - 새 UseCase 추가 시 작업내역에 What/Why를 기록한다(`.claude/rules/docs.md`).

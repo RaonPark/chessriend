@@ -209,11 +209,36 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 | `CHESS_ENGINE_PATH` | `/opt/homebrew/bin/stockfish` | 백엔드 Stockfish 바이너리 경로 |
 | `CHESS_ENGINE_DEPTH` | `18` | 분석 깊이 (프론트 `constants.ts`의 `ANALYSIS_DEPTH`와 동기 유지) |
 | `CHESS_ENGINE_MULTI_PV` | `2` | 한 번에 계산하는 후보 수. 유일수 판정과 퍼즐 생성에 2개를 쓴다 |
-| `CHESS_ENGINE_POOL_SIZE` | `2` | 동시 분석 프로세스 수 |
+| `CHESS_ENGINE_POOL_SIZE` | `2` | 동시 분석 프로세스 수. 서버 vCPU에 맞춘다([아래](#엔진-풀-크기-정하기)) |
 | `CHESS_ENGINE_THREADS` / `CHESS_ENGINE_HASH_MB` / `CHESS_ENGINE_TIMEOUT_MS` | `1` / `128` / `15000` | 프로세스당 스레드·해시·포지션 타임아웃 |
+| `CHESS_ANALYSIS_VISITOR_CONCURRENT` / `CHESS_ANALYSIS_IP_CONCURRENT` | `1` / `2` | 방문자당 / 같은 IP당 동시 분석 수. 0이면 끔 |
+| `CHESS_PUZZLE_BACKFILL_ON_STARTUP` | `true` | 서버 시작 시 퍼즐이 없는 분석 게임의 퍼즐 생성 |
+| `CHESS_PUZZLE_QUEUE_CAPACITY` / `CHESS_PUZZLE_REFILL_BATCH_SIZE` | `100` / `20` | 퍼즐 종류마다 메모리에서 기다리는 게임 수 / DB에서 한 번에 가져오는 게임 수 |
+| `SERVER_FORWARD_HEADERS_STRATEGY` | `none` | 프록시 뒤에 배포하면 `framework`([아래](#프록시-뒤에-배포할-때)) |
 | `POSTGRES_*` | `chessriend` / `localhost:5432` | DB 접속(docker-compose 기본값과 동일) |
 
 > `.env`에는 시크릿이 들어갈 수 있으므로 커밋 금지(`.gitignore` 등록됨). 훅 `bash-guard.sh`가 `.env` 읽기를 차단한다.
+
+### 엔진 풀 크기 정하기
+
+`CHESS_ENGINE_POOL_SIZE = vCPU − 2` (최소 1). 하나는 내 실수 퍼즐 전용 엔진, 하나는 JVM·DB 몫이다. 기본값 2는 4 vCPU 기준이다.
+
+| vCPU | 풀 크기 | 엔진 해시 메모리 (풀 × 128MB + 256MB) |
+|------|--------|------|
+| 2 | 1 | 384MB |
+| 4 | 2 | 512MB |
+| 8 | 6 | 1,024MB |
+
+- 엔진 프로세스는 최대 `풀 크기 + 1`개이고 하나가 코어 하나를 쓴다. `CHESS_ENGINE_THREADS`를 올리면 분석 프로세스마다 그만큼 코어를 더 쓰므로 1로 둔다.
+- 해시 256MB는 내 실수 퍼즐 전용 엔진 몫이다. 메모리가 모자라면 `CHESS_ENGINE_HASH_MB`를 먼저 줄인다.
+
+### 프록시 뒤에 배포할 때
+
+nginx·로드밸런서 뒤에서는 모든 요청이 프록시 IP로 보여, 그대로 두면 방문자 전체를 합쳐 동시에 2건만 분석할 수 있다.
+
+1. `SERVER_FORWARD_HEADERS_STRATEGY=framework`로 바꾼다.
+2. 프록시가 클라이언트가 보낸 `X-Forwarded-For`를 **덮어쓰게** 한다(nginx: `proxy_set_header X-Forwarded-For $remote_addr;`). 이어 붙이면 IP를 속여 한도를 피할 수 있다.
+3. 백엔드 포트(8081)는 프록시에서만 닿게 막는다.
 
 ### 포트 / 서비스 요약
 
@@ -255,9 +280,12 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 
 | 메서드 | 경로 | 설명 |
 |--------|------|------|
-| `POST` | `/api/games/{gameId}/analysis` | 분석 결과 저장 |
 | `GET` | `/api/games/{gameId}/analysis` | 분석 결과 조회 |
-| `GET` | `/api/games/{gameId}/analysis/run` | 백엔드 Stockfish 분석 실행 — SSE(`progress` / `complete` 이벤트) |
+| `GET` | `/api/games/{gameId}/analysis/run` | 백엔드 Stockfish 분석 실행 — SSE(`progress` / `complete` 이벤트). 저장까지 서버가 한다 |
+| `GET` | `/api/games/{gameId}/analysis/run/status` | 지금 분석을 시작할 수 있는지 `{blockedBy}` |
+
+- **`GET …/run` 쿼리·제약**: `visitorId`(필수, `EventSource`가 헤더를 못 붙여 쿼리로 받는다). 방문자·IP의 동시 분석 수를 넘으면 `429` + `Retry-After`. 같은 게임이 분석 중이면 합류하고, 이미 분석한 게임이면 저장된 결과를 바로 준다(둘 다 한도에서 뺀다).
+- **`GET …/run/status`**: `X-Visitor-Id` 헤더 필수. 다른 게임을 분석하고 있으면 `blockedBy`가 `CONCURRENT_LIMIT`, 시작할 수 있으면 `null`.
 
 ### 폴더
 

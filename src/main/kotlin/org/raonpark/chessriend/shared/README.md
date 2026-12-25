@@ -31,7 +31,7 @@
 | `NotFoundException`(↳ `GameNotFoundException`, `GameAnalysisNotFoundException`, `FolderNotFoundException`, `PuzzleNotFoundException`, `PatchNoteNotFoundException`) | 404 | debug |
 | `IllegalArgumentException` | 400 | debug |
 | `ConflictException`(↳ `DuplicateFolderNameException`, `ImportAlreadyInProgressException`) | 409 | warn |
-| `TooManyRequestsException`(↳ `ImportCooldownException`) | 429 + `Retry-After` | info |
+| `TooManyRequestsException`(↳ `ImportCooldownException`, `AnalysisLimitExceededException`) | 429 + `Retry-After` | info |
 | `ExternalApiRateLimitException` | 429 | warn |
 | `ExternalApiUserNotFoundException` | 404 | — |
 | `ExternalApiException`(↳ `ExternalApiCircuitOpenException`) | 502 | error |

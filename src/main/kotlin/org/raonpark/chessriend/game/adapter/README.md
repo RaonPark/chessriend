@@ -20,7 +20,8 @@ adapter/
 | 파일 | 내용 |
 | --- | --- |
 | `GameController.kt` | `/api/games` — 목록·오프닝 집계/머리판·상세·PGN 생성·주석/메모·삭제·import SSE |
-| `GameAnalysisController.kt` | `/api/games/{gameId}/analysis` — 저장/조회와 `GET /run`(SSE) |
+| `GameAnalysisController.kt` | `/api/games/{gameId}/analysis` — 조회, `GET /run`(SSE), `GET /run/status`(한도 확인) |
+| `ClientNetworks.kt` | 요청 IP → `ClientNetwork` 변환 (IP별 분석 한도용, DNS 조회 없음) |
 | `FolderController.kt` | `/api/folders` — CRUD, 게임 넣기/빼기 (폴더 DTO 포함) |
 | `PuzzleController.kt` | `/api/puzzles` — `X-Visitor-Id` 기반 종류별 무작위 출제·테마 수·내 실수 수·풀이 결과 기록 |
 | `PuzzleResponse.kt` | 퍼즐 요청/응답 DTO 모음 |
