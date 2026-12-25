@@ -11,12 +11,14 @@ const engine = vi.hoisted(() => ({
   requested: [] as string[],
   finish: null as ((result: EvalResult) => void) | null,
   live: null as EvalResult | null,
+  maxDepth: null as number | null,
 }))
 
 vi.mock('@/features/game', async () => {
   const { useCallback, useState } = await import('react')
   return {
-    useStockfish: (_depth?: number, options: { onResult?: (fen: string, result: EvalResult) => void } = {}) => {
+    useStockfish: (options: { maxDepth: number; onResult?: (fen: string, result: EvalResult) => void }) => {
+      engine.maxDepth = options.maxDepth
       // 대역에서는 맡긴 장면이 곧 evaluation 의 장면
       const [evaluationFen, setEvaluationFen] = useState<string | null>(null)
       const [isEvaluating, setIsEvaluating] = useState(false)
@@ -63,6 +65,12 @@ describe('usePuzzleEngine', () => {
     expect(result.current.lineProgress).toEqual({ done: 2, total: 2 })
     expect(result.current.current).toMatchObject({ cp: 30 })
     expect(result.current.isEvaluatingCurrent).toBe(false)
+  })
+
+  it('장면마다 서버 분석과 같은 깊이 18에서 끝낸다', () => {
+    renderHook(() => usePuzzleEngine(['A'], 'B'))
+
+    expect(engine.maxDepth).toBe(18)
   })
 
   it('이미 평가한 장면으로 돌아오면 다시 평가하지 않고 모아 둔 값을 쓴다', () => {

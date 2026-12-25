@@ -8,7 +8,7 @@ import org.raonpark.chessriend.game.domain.analysis.PositionEval
 /**
  * UCI `info ... score cp|mate N` 라인 파서.
  *
- * UCI 점수는 **side-to-move 관점**이므로 백 관점으로 정규화한다(useStockfish.ts 와 동일):
+ * UCI 점수는 **side-to-move 관점**이므로 백 관점으로 정규화한다(프론트 engineSearch.ts 와 동일):
  * FEN 의 차례가 흑('b')이면 부호를 뒤집는다.
  *
  * 프로세스 spawn 없이 단위 테스트 가능하도록 순수 함수로 분리.

@@ -1,4 +1,4 @@
-import type { EvalResult } from '../hooks/useStockfish'
+import type { EvalResult } from '../utils/engineSearch'
 
 interface EvalBarProps {
   evaluation: EvalResult | null
@@ -56,10 +56,11 @@ export function EvalBar({ evaluation, isEvaluating, orientation = 'white' }: Eva
   // orientation='black': 상단=백, 하단=흑 → topPercent = 백 비율
   const topPercent = isFlipped ? whitePercent : (100 - whitePercent)
 
+  // 새 장면의 첫 값은 몇 ms 뒤에 온다. 그동안 50%로 움직이기 시작하면 수를 넘길 때마다 막대가 출렁여 잠깐 기다린다
+  const topTransition = `transition-all duration-300 ease-out ${evaluation ? '' : 'delay-150'}`
+
   // 상단/하단 색상도 orientation에 따라 뒤집기
-  const topColor = isFlipped
-    ? 'bg-white transition-all duration-300 ease-out dark:bg-stone-200'
-    : 'bg-stone-800 transition-all duration-300 ease-out dark:bg-stone-950'
+  const topColor = isFlipped ? 'bg-white dark:bg-stone-200' : 'bg-stone-800 dark:bg-stone-950'
   const bottomColor = isFlipped
     ? 'bg-stone-800 dark:bg-stone-950'
     : 'bg-white dark:bg-stone-200'
@@ -85,7 +86,7 @@ export function EvalBar({ evaluation, isEvaluating, orientation = 'white' }: Eva
     <div className="relative flex h-full w-6 flex-col overflow-hidden rounded-md ring-1 ring-stone-300 dark:ring-stone-700" title={evaluation ? `Depth ${evaluation.depth}` : ''}>
       {/* 상단 영역 */}
       <div
-        className={topColor}
+        className={`${topColor} ${topTransition}`}
         style={{ height: `${topPercent}%` }}
       />
       {/* 하단 영역 */}

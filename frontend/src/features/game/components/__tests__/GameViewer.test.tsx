@@ -11,17 +11,38 @@ import { GameDetailPage } from '../GameDetailPage'
 import { ANALYSIS_STATUS_POLL_MS } from '../../api/queries'
 import { gameKeys } from '../../api/queryKeys'
 import type { AnalysisBlockReason, GameAnalysis } from '../../types/game'
+import type { EvalResult } from '../../utils/engineSearch'
+import { useSettingsStore } from '@/features/settings'
 
 // jsdom 에선 칸 크기를 못 재 react-chessboard 가 포지션 전환에서 throw → 포지션만 노출하는 대역
 vi.mock('react-chessboard', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-chessboard')>()),
-  Chessboard: () => <div data-testid="chessboard" />,
+  Chessboard: ({ options }: { options: { arrows?: Array<{ startSquare: string; endSquare: string }> } }) => (
+    <div data-testid="chessboard" data-arrows={options.arrows?.map((a) => a.startSquare + a.endSquare).join(' ')} />
+  ),
 }))
 
-// WASM 엔진은 jsdom 에서 뜨지 않는다 — 준비된 것으로 두어 「게임 분석」 버튼을 켠다
-vi.mock('../../hooks/useStockfish', () => ({
-  useStockfish: () => ({ isReady: true, evaluation: null, isEvaluating: false, evaluate: vi.fn() }),
+// WASM 엔진은 jsdom 에서 뜨지 않는다 — 준비된 것으로 두고(「게임 분석」 버튼이 켜진다), 테스트가 실시간 평가를 직접 넣는다
+const engine = vi.hoisted(() => ({
+  evaluate: vi.fn(),
+  update: null as ((fen: string, result: EvalResult) => void) | null,
 }))
+vi.mock('../../hooks/useStockfish', async () => {
+  const { useState } = await import('react')
+  return {
+    useStockfish: () => {
+      const [live, setLive] = useState<{ fen: string; result: EvalResult } | null>(null)
+      engine.update = (fen, result) => setLive({ fen, result })
+      return {
+        isReady: true,
+        evaluation: live?.result ?? null,
+        evaluationFen: live?.fen ?? null,
+        isEvaluating: true,
+        evaluate: engine.evaluate,
+      }
+    },
+  }
+})
 
 /** 일괄 분석 SSE 대역 — 테스트가 'complete' 이벤트를 직접 보낸다 */
 class MockEventSource {
@@ -163,5 +184,84 @@ describe('GameViewer 게임 분석', () => {
     renderGame()
 
     expect(await screen.findByRole('button', { name: '게임 분석' })).toBeEnabled()
+  })
+})
+
+describe('GameViewer 실시간 평가', () => {
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+  const live = (depth: number, cp: number, bestMove = 'g1f3'): EvalResult => ({ cp, mate: null, mateWinner: null, depth, bestMove })
+  /** 엔진에 마지막으로 맡긴 장면 */
+  const requestedFen = () => engine.evaluate.mock.lastCall?.[0] as string
+  const update = (fen: string, result: EvalResult) => act(() => engine.update?.(fen, result))
+  const arrows = () => screen.getByTestId('chessboard').getAttribute('data-arrows')
+
+  beforeEach(() => {
+    engine.evaluate.mockClear()
+    useSettingsStore.setState({ showBestMoveArrow: false })
+  })
+
+  afterEach(() => useSettingsStore.setState({ showBestMoveArrow: false }))
+
+  async function renderAt(analyzed: boolean) {
+    server.use(
+      http.get('/api/games/42', () =>
+        HttpResponse.json(analyzed ? { ...game, annotations: { moveComments: {}, variations: [], analysis } } : game),
+      ),
+    )
+    renderGame()
+    await screen.findByText('Stockfish · depth -')
+    expect(requestedFen()).toBe(START)
+  }
+
+  it('탐색하는 동안에도 깊이와 평가가 오르는 대로 바뀐다', async () => {
+    await renderAt(false)
+
+    update(START, live(12, 30))
+    expect(screen.getByText('Stockfish · depth 12')).toBeInTheDocument()
+    expect(screen.getByText('0.3')).toBeInTheDocument()
+
+    update(START, live(24, 150))
+    expect(screen.getByText('Stockfish · depth 24')).toBeInTheDocument()
+    expect(screen.getByText('1.5')).toBeInTheDocument()
+  })
+
+  it('분석한 수는 저장된 평가로 시작해, 실시간 탐색이 더 깊어지면 넘어간다', async () => {
+    await renderAt(true)
+
+    await userEvent.click(screen.getByRole('button', { name: '다음 수' }))
+    const afterE4 = requestedFen()
+    expect(afterE4).toContain(' b ')
+    expect(screen.getByText('Stockfish · depth 18')).toBeInTheDocument()
+    expect(screen.getByText('0.3')).toBeInTheDocument()
+
+    update(afterE4, live(18, 90))
+    expect(screen.getByText('0.3')).toBeInTheDocument()
+
+    update(afterE4, live(19, 90))
+    expect(screen.getByText('Stockfish · depth 19')).toBeInTheDocument()
+    expect(screen.getByText('0.9')).toBeInTheDocument()
+  })
+
+  it('장면이 바뀌면 이전 장면의 평가와 최선수 화살표를 보이지 않는다', async () => {
+    useSettingsStore.setState({ showBestMoveArrow: true })
+    await renderAt(false)
+    update(START, live(24, 150, 'd2d4'))
+    expect(arrows()).toBe('d2d4')
+
+    await userEvent.click(screen.getByRole('button', { name: '다음 수' }))
+
+    expect(screen.getByText('Stockfish · depth -')).toBeInTheDocument()
+    expect(screen.queryByText('1.5')).not.toBeInTheDocument()
+    expect(arrows()).toBeFalsy()
+  })
+
+  it('최선수가 바뀌면 화살표도 바뀐다', async () => {
+    useSettingsStore.setState({ showBestMoveArrow: true })
+    await renderAt(false)
+
+    update(START, live(12, 30, 'g1f3'))
+    expect(arrows()).toBe('g1f3')
+    update(START, live(22, 35, 'e2e4'))
+    expect(arrows()).toBe('e2e4')
   })
 })

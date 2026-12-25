@@ -1,6 +1,7 @@
 export { useGames, useGame } from './api/queries'
 export { useGameImport } from './hooks/useGameImport'
-export { useStockfish, type EvalResult } from './hooks/useStockfish'
+export { useStockfish } from './hooks/useStockfish'
+export type { EvalResult } from './utils/engineSearch'
 export { GameListPage } from './components/GameListPage'
 export { GameDetailPage } from './components/GameDetailPage'
 export { ImportPage } from './components/ImportPage'
