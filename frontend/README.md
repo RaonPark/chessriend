@@ -102,12 +102,12 @@ src/
 ## API 호출 (`features/game/api/`, `shared/api/apiClient.ts`)
 
 - `apiClient.ts`: `apiFetch<T>()` 래퍼 — 비2xx 응답을 `ApiError`로 던지고 204를 처리.
-- `gameApi.ts`: REST 함수 + **EventSource(SSE)** 두 종(`/analysis/run`, `/import`) + `fetchImportStatus`(`/import/status`).
+- `gameApi.ts`: REST 함수 + **EventSource(SSE)** 두 종(`/analysis/run`, `/import`) + 누르기 전 확인용 `fetchImportStatus`(`/import/status`)·`fetchAnalysisRunStatus`(`/analysis/run/status`).
 - `folderApi.ts`: 폴더 CRUD와 게임 넣기/빼기.
-- `shared/api/visitorId.ts`: 로그인 전 익명 UUID를 `X-Visitor-Id` 헤더로 보낸다(인증 아님, 퍼즐 풀이 기록 구분용).
+- `shared/api/visitorId.ts`: 로그인 전 익명 UUID를 `X-Visitor-Id` 헤더로 보낸다(인증 아님, 퍼즐 풀이 기록·분석 한도 구분용). `EventSource`인 `/analysis/run`만 쿼리 `visitorId`로 보낸다.
 - `queries.ts` / `mutations.ts`: 조회·변경 훅 모음.
 
-> `EventSource`는 429 응답을 읽지 못해 가져오기 쿨다운은 `/import/status`로 요청 전에 먼저 조회한다.
+> `EventSource`는 429 응답을 읽지 못해 가져오기 쿨다운은 `/import/status`, 분석 한도는 `/analysis/run/status`로 요청 전에 먼저 조회한다.
 
 ---
 

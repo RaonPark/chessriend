@@ -240,14 +240,16 @@ class PuzzlePersistenceAdapter(
     /** 테마 이름이 바뀌거나 빠져도 기존 행 조회가 깨지지 않도록 모르는 이름은 버린다 */
     private fun themeOf(name: String): PuzzleTheme? = PuzzleTheme.entries.find { it.name == name }
 
-    override suspend fun findGameIdsPendingGeneration(mode: PuzzleMode): List<Long> {
+    override suspend fun findGameIdsPendingGeneration(mode: PuzzleMode, limit: Int, excluding: Set<Long>): List<Long> {
         val query = dsl.select(GAME_ANALYSES.GAME_ID)
             .from(GAME_ANALYSES)
             .leftJoin(PUZZLE_GENERATIONS)
             .on(PUZZLE_GENERATIONS.GAME_ID.eq(GAME_ANALYSES.GAME_ID))
             .and(PUZZLE_GENERATIONS.MODE.eq(mode.name))
-            .where(PUZZLE_GENERATIONS.GAME_ID.isNull)
+            .where(PUZZLE_GENERATIONS.GAME_ID.isNull.or(PUZZLE_GENERATIONS.GENERATED_AT.lt(GAME_ANALYSES.ANALYZED_AT)))
+            .and(GAME_ANALYSES.GAME_ID.notIn(excluding))
             .orderBy(GAME_ANALYSES.ANALYZED_AT.desc())
+            .limit(limit)
 
         return bindQuery(query)
             .map { row, _ -> requireNotNull(row.get("game_id", Long::class.java)) }

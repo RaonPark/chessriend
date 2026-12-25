@@ -36,6 +36,11 @@ import org.raonpark.chessriend.game.port.out.PuzzleRepository
 import org.raonpark.chessriend.game.port.out.PuzzleThemeTagger
 import org.raonpark.chessriend.game.port.out.ZugzwangProbe
 import java.time.Instant
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import org.raonpark.chessriend.game.adapter.out.engine.ChessEngineProperties
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -48,8 +53,10 @@ class GeneratePuzzlesServiceTest : DescribeSpec({
     val chessRules = mockk<ChessRules>()
     val themeTagger = mockk<PuzzleThemeTagger>()
 
+    val analysisActivity = AnalysisActivity(ChessEngineProperties(poolSize = 1))
+
     val service = GeneratePuzzlesService(
-        gameRepository, analysisRepository, puzzleRepository, chessEngine, chessRules, themeTagger,
+        gameRepository, analysisRepository, puzzleRepository, chessEngine, chessRules, themeTagger, analysisActivity,
     )
 
     // 백 = 나(me), 흑 = 상대. 0:e4(나) 1:f6(상대) 2:d4(나) 3:g5(상대)
@@ -147,6 +154,22 @@ class GeneratePuzzlesServiceTest : DescribeSpec({
             service.generateForGame(1L) shouldBe 0
 
             coVerify(exactly = 0) { puzzleRepository.replaceForGame(any(), any(), any()) }
+        }
+
+        it("게임 분석이 엔진 풀을 다 쓰고 있으면 끝날 때까지 엔진을 부르지 않는다") {
+            coEvery { analysisRepository.findByGameId(1L) } returns opportunity(before = cp(0), after = cp(500))
+            twoMoveLine("f2")
+            analysisActivity.started()
+
+            coroutineScope {
+                val generating = async { service.generateForGame(1L) }
+                delay(100)
+                coVerify(exactly = 0) { chessEngine.evaluate(any(), any()) }
+
+                analysisActivity.finished()
+                withTimeout(2.seconds) { generating.await() }
+            }
+            coVerify(atLeast = 1) { chessEngine.evaluate(any(), any()) }
         }
 
         it("소유자를 알 수 없으면 퍼즐 0개로 교체(완료 표시)하고 엔진은 부르지 않는다") {

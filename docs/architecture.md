@@ -67,11 +67,13 @@ GET /api/games/import?source=LICHESS&username=magnus
 ### 흐름 예시: "분석 후 퍼즐 생성" (백그라운드 — 전술·내 실수)
 
 ```
-분석 저장 (RunGameAnalysisService / SaveGameAnalysisService)
+분석 저장 (RunGameAnalysisService)
   → SchedulePuzzleGenerationUseCase.schedule(gameId)     ← 즉시 반환 (분석 응답은 기다리지 않음)
 
-[PuzzleGenerationWorker]   종류마다 Channel 큐 하나 → 큐마다 단일 코루틴이 게임을 하나씩 처리
-  └ 서버 시작 시(ApplicationReadyEvent) 종류별로 생성 표시 없는 분석 게임 백필
+[PuzzleGenerationWorker]   종류마다 크기 제한 큐 하나 → 큐마다 단일 코루틴이 게임을 하나씩 처리
+  ├ 할 일의 기준은 DB(생성 표시가 없거나 분석보다 오래된 게임). 큐가 넘치면 큐를 비운 뒤 20판씩 다시 가져온다
+  ├ 서버 시작 시(ApplicationReadyEvent) 백필도 같은 방식
+  └ 게임 분석이 엔진 풀을 다 쓰고 있으면 전술 퍼즐은 포지션마다 기다린다(AnalysisActivity)
 [GeneratePuzzlesService]
   1. 상대 mistake/blunder 직후 내 차례 포지션 (반복 장면·캐슬링 권한 어긋난 장면 제외)
   2. PuzzleRules.startKind (리체스 퍼즐 생성기 규칙) → 메이트 / 우세 / 제외
@@ -164,7 +166,8 @@ curl -N "http://localhost:8081/api/games/import?source=LICHESS&username=magnus&m
   └── StockfishEnginePool (Bulkhead: 대기열 상한 + 대기 타임아웃 + 취소 시 stop 재사용)
 
 [RunGameAnalysisService]
-  └── 동일 gameId Single-flight 합치기 (진행 중 분석 공유, 마지막 구독자 이탈 시에만 취소)
+  ├── 동일 gameId Single-flight 합치기 (진행 중 분석 공유, 마지막 구독자 이탈 시에만 취소)
+  └── AnalysisLimiter — 방문자·IP별 동시 분석 수 (서버 메모리)
 
 [LichessClient / ChessComClient] → [ExternalApiClientSupport]
   ├── WebClient Netty connect/response 타임아웃

@@ -17,13 +17,12 @@
 | `GetOpeningSummaryUseCase` | `getOpeningSummary` | 오프닝 머리판(수순·전적·cp loss 평균) 조회 |
 | `GetGameAnalysisUseCase` | `getAnalysis`, `findAnalysis`, `findSummaries` | 분석 단건 조회(strict/nullable) 및 목록 요약 일괄 조회 |
 | `ManageFolderUseCase` | `getFolders`, `createFolder`, `renameFolder`, `deleteFolder`, `addGames`/`removeGames` | 폴더 CRUD와 게임별 폴더 조회 |
-| `RunGameAnalysisUseCase` | `runAnalysis` | 백엔드 Stockfish 분석 실행(진행률 SSE 스트림) |
+| `RunGameAnalysisUseCase` | `runAnalysis`, `getAvailability` | 백엔드 Stockfish 분석 실행(진행률 SSE 스트림) / 지금 시작할 수 있는지 조회 |
 | `GeneratePuzzlesUseCase` | `generateForGame` | 분석된 게임의 전술 퍼즐 재생성 |
 | `GenerateMistakePuzzlesUseCase` | `generateForGame` | 분석된 게임의 내 실수 퍼즐 재생성 |
 | `SchedulePuzzleGenerationUseCase` | `schedule` | 퍼즐 생성을 백그라운드 큐에 예약(즉시 반환) |
 | `GetPuzzleUseCase` | `getRandom`, `count`, `countByTheme`, `countMistakes` | 무작위 퍼즐 출제 및 테마별·내 실수 분류별·단계별 전체/안 푼 수 조회 |
 | `RecordPuzzleAttemptUseCase` | `record` | 방문자·퍼즐당 첫 풀이 결과만 기록 |
-| `SaveGameAnalysisUseCase` | `saveAnalysis` | 분석 결과 저장 |
 
 > 가져오기 조건은 `GameFetchCriteria`, 목록 검색 조건은 도메인 `GameSearchCriteria`를 사용한다.
 

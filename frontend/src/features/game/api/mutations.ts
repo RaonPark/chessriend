@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { createGameFromPgn, deleteGame, deleteGames, deleteAllGames, submitAnalysis, updateAnnotations, updateGameNote } from './gameApi'
+import { createGameFromPgn, deleteGame, deleteGames, deleteAllGames, updateAnnotations, updateGameNote } from './gameApi'
 import { folderKeys, gameKeys } from './queryKeys'
 import { addGamesToFolder, createFolder, deleteFolder, removeGamesFromFolder, renameFolder } from './folderApi'
-import type { AnnotationRequest, CreateGameFromPgnRequest, GameAnalysis, GameNote } from '../types/game'
+import type { AnnotationRequest, CreateGameFromPgnRequest, GameNote } from '../types/game'
 
 export function useDeleteGame() {
   const queryClient = useQueryClient()
@@ -53,17 +53,6 @@ export function useUpdateAnnotations(gameId: string) {
 
   return useMutation({
     mutationFn: (annotations: AnnotationRequest) => updateAnnotations(gameId, annotations),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: gameKeys.detail(gameId) })
-    },
-  })
-}
-
-export function useSubmitAnalysis(gameId: string) {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: (analysis: GameAnalysis) => submitAnalysis(gameId, analysis),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: gameKeys.detail(gameId) })
     },

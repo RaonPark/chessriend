@@ -17,6 +17,11 @@ export const handlers = [
     HttpResponse.json({ latestGameAt: null, cooldownRemainingSeconds: 0 }),
   ),
 
+  // 게임 분석 상태 — 기본: 바로 시작할 수 있음
+  http.get('/api/games/:id/analysis/run/status', () =>
+    HttpResponse.json({ blockedBy: null }),
+  ),
+
   // :id보다 먼저 — "openings"가 게임 ID로 잡히지 않게
   http.get('/api/games/openings', () => HttpResponse.json([])),
   http.get('/api/folders', () => HttpResponse.json([])),

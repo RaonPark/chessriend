@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fetchGames, fetchGame, deleteGame, deleteGames, deleteAllGames, submitAnalysis, updateAnnotations, createImportEventSource, fetchOpeningSummary } from '../gameApi'
+import { fetchGames, fetchGame, deleteGame, deleteGames, deleteAllGames, updateAnnotations, createAnalysisRunEventSource, createImportEventSource, fetchAnalysisRunStatus, fetchOpeningSummary } from '../gameApi'
 import { ApiError } from '@/shared/api/apiClient'
-import type { GameAnalysis } from '../../types/game'
 
 describe('fetchGames', () => {
   beforeEach(() => {
@@ -205,39 +204,33 @@ describe('updateAnnotations', () => {
   })
 })
 
-describe('submitAnalysis', () => {
+describe('게임 분석 실행', () => {
+  const VISITOR = '0b9f3c1e-7f0a-4c43-9d53-1d7f6b1f9a10'
+
   beforeEach(() => {
     vi.restoreAllMocks()
+    localStorage.setItem('chessriend-visitor-id', VISITOR)
   })
 
-  const sampleAnalysis: GameAnalysis = {
-    evaluations: [
-      { moveIndex: 0, evalBefore: { cp: 20, mate: null }, evalAfter: { cp: 15, mate: null }, cpLoss: 5, classification: null },
-    ],
-    depth: 16,
-    analyzedAt: '2026-05-30T00:00:00.000Z',
-  }
+  it('SSE 주소에 방문자 ID를 쿼리로 붙인다', () => {
+    const MockEventSource = vi.fn()
+    vi.stubGlobal('EventSource', MockEventSource)
 
-  it('POST /api/games/:id/analysis를 호출하며 analysis를 body로 전송한다', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify(sampleAnalysis), { status: 200 }),
-    )
+    createAnalysisRunEventSource('42')
 
-    const result = await submitAnalysis('42', sampleAnalysis)
-    expect(result).toEqual(sampleAnalysis)
+    expect(MockEventSource).toHaveBeenCalledWith(`/api/games/42/analysis/run?visitorId=${VISITOR}`)
+    vi.unstubAllGlobals()
+  })
+
+  it('상태 조회는 방문자 ID를 헤더로 보낸다', async () => {
+    const status = { blockedBy: 'CONCURRENT_LIMIT' }
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(status), { status: 200 }))
+
+    expect(await fetchAnalysisRunStatus('42')).toEqual(status)
 
     const [url, init] = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]
-    expect(url).toContain('/api/games/42/analysis')
-    expect(init.method).toBe('POST')
-    expect(JSON.parse(init.body)).toEqual(sampleAnalysis)
-  })
-
-  it('실패 시 ApiError를 던진다', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ message: 'Game not found' }), { status: 404 }),
-    )
-
-    await expect(submitAnalysis('999', sampleAnalysis)).rejects.toThrow(ApiError)
+    expect(url).toContain('/api/games/42/analysis/run/status')
+    expect(new Headers(init.headers).get('X-Visitor-Id')).toBe(VISITOR)
   })
 })
 

@@ -62,9 +62,19 @@ chess:
     acquire-timeout-ms: ${CHESS_ENGINE_ACQUIRE_TIMEOUT_MS:30000}
     stop-grace-timeout-ms: ${CHESS_ENGINE_STOP_GRACE_MS:1500}
 
+  # 게임 분석(위 엔진) 동시 사용 한도. 0이면 그 한도를 끈다. 분석할 수 있는 게임 수는 제한하지 않는다.
+  analysis:
+    limit:
+      visitor-concurrent: ${CHESS_ANALYSIS_VISITOR_CONCURRENT:1}
+      ip-concurrent: ${CHESS_ANALYSIS_IP_CONCURRENT:2}
+
   # 내 실수 퍼즐 생성 — 위 분석 풀과 따로 도는 전용 Stockfish 프로세스 1개.
   # 장면마다 후보 multi-pv 개를 depth 까지 평가하고, max-time-ms 를 넘으면 그때까지 끝난 깊이를 쓴다.
   puzzle:
+    # 퍼즐 생성 큐: 종류마다 queue-capacity 판까지 기다리고, 넘친 게임과 시작 시 백필은 DB 에서 refill-batch-size 판씩 가져온다
+    backfill-on-startup: ${CHESS_PUZZLE_BACKFILL_ON_STARTUP:true}
+    queue-capacity: ${CHESS_PUZZLE_QUEUE_CAPACITY:100}
+    refill-batch-size: ${CHESS_PUZZLE_REFILL_BATCH_SIZE:20}
     mistake:
       depth: ${CHESS_PUZZLE_MISTAKE_DEPTH:30}
       multi-pv: ${CHESS_PUZZLE_MISTAKE_MULTI_PV:5}
@@ -86,6 +96,9 @@ chess:
 
 server:
   port: 8081
+  # 프록시(nginx·로드밸런서) 뒤에 두면 framework 로 바꾼다. 안 바꾸면 모든 방문자가 프록시 IP 하나로 보인다.
+  # 프록시는 클라이언트가 보낸 X-Forwarded-For 를 덮어써야 한다. 이어 붙이면 IP 를 속일 수 있다.
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:none}
 
 management:
   endpoints:

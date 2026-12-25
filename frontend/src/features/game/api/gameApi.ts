@@ -1,6 +1,7 @@
 import { apiFetch, ApiError } from '@/shared/api/apiClient'
+import { getVisitorId, visitorHeaders } from '@/shared/api/visitorId'
 import type { PagedResponse } from '@/shared/types/api'
-import type { AnnotationRequest, CreateGameFromPgnRequest, GameAnalysis, GameDetailResponse, GameFilter, GameNote, GameResponse, GameSource, ImportParams, ImportStatus, OpeningFamily, OpeningQuery, OpeningSummary } from '../types/game'
+import type { AnalysisRunStatus, AnnotationRequest, CreateGameFromPgnRequest, GameDetailResponse, GameFilter, GameNote, GameResponse, GameSource, ImportParams, ImportStatus, OpeningFamily, OpeningQuery, OpeningSummary } from '../types/game'
 
 export async function fetchGames(filters: GameFilter = {}): Promise<PagedResponse<GameResponse>> {
   const params = new URLSearchParams()
@@ -67,20 +68,24 @@ export async function updateAnnotations(id: string, annotations: AnnotationReque
   })
 }
 
-export async function submitAnalysis(id: string, analysis: GameAnalysis): Promise<GameAnalysis> {
-  return apiFetch(`/api/games/${id}/analysis`, {
-    method: 'POST',
-    body: JSON.stringify(analysis),
-  })
-}
-
 /**
  * 백엔드 Stockfish 초기 분석 SSE.
  * - event: progress  data: { current, total }
  * - event: complete  data: GameAnalysisResponse
+ *
+ * EventSource 는 헤더를 붙일 수 없어 방문자 ID 를 쿼리로 보낸다.
  */
 export function createAnalysisRunEventSource(gameId: string): EventSource {
-  return new EventSource(`/api/games/${gameId}/analysis/run`)
+  const query = new URLSearchParams({ visitorId: getVisitorId() })
+  return new EventSource(`/api/games/${gameId}/analysis/run?${query}`)
+}
+
+/**
+ * 게임 분석을 시작할 수 있는지.
+ * 분석은 EventSource라 429(한도 초과)를 읽지 못하므로, 누르기 전에 이걸로 확인한다.
+ */
+export async function fetchAnalysisRunStatus(gameId: string): Promise<AnalysisRunStatus> {
+  return apiFetch(`/api/games/${gameId}/analysis/run/status`, { headers: visitorHeaders() })
 }
 
 export function createImportEventSource(params: ImportParams): EventSource {

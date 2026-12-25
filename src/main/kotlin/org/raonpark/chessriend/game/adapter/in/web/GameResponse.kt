@@ -5,6 +5,8 @@ import org.raonpark.chessriend.game.domain.analysis.GameAnalysisSummary
 import org.raonpark.chessriend.game.domain.analysis.SideAnalysisSummary
 import org.raonpark.chessriend.game.port.`in`.CreateGameFromPgnCommand
 import java.time.Instant
+import org.raonpark.chessriend.game.domain.analysis.AnalysisAvailability
+import org.raonpark.chessriend.game.domain.analysis.AnalysisBlockReason
 
 data class GameResponse(
     val id: String,
@@ -422,6 +424,15 @@ data class PagedGameResponse(
     val hasNext: Boolean,
     val hasPrevious: Boolean,
 )
+
+/** 게임 분석을 지금 시작할 수 있는지 — 막혔으면 화면이 버튼을 끄고 [blockedBy] 에 맞는 문구를 보여 준다 */
+data class AnalysisRunStatusResponse(
+    val blockedBy: AnalysisBlockReason?,
+) {
+    companion object {
+        fun from(availability: AnalysisAvailability) = AnalysisRunStatusResponse(blockedBy = availability.blockedBy)
+    }
+}
 
 /** 가져오기 상태 — 화면이 가져오기 버튼을 켤지, 어느 시각 이후를 가져올지 알린다 */
 data class ImportStatusResponse(

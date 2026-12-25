@@ -15,10 +15,15 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.raonpark.chessriend.game.adapter.out.engine.ChessEngineProperties
 import org.raonpark.chessriend.game.domain.EvalScore
+import org.raonpark.chessriend.game.domain.Game
 import org.raonpark.chessriend.game.domain.GameAnalysisData
+import org.raonpark.chessriend.game.domain.analysis.AnalysisAvailability
 import org.raonpark.chessriend.game.domain.analysis.AnalysisProgress
+import org.raonpark.chessriend.game.domain.analysis.AnalysisRequester
 import org.raonpark.chessriend.game.domain.analysis.GameAnalyzer
 import org.raonpark.chessriend.game.domain.analysis.PositionEval
 import org.raonpark.chessriend.game.port.`in`.RunGameAnalysisUseCase
@@ -37,12 +42,14 @@ private val log = KotlinLogging.logger {}
 
 /**
  * 게임 전체 분석 오케스트레이션:
- * 1) 게임 조회 → 2) SAN 재생으로 FEN 재구성 → 3) 각 포지션 엔진 평가(진행률 emit) →
+ * 1) 게임 조회·한도 확인 → 2) SAN 재생으로 FEN 재구성 → 3) 각 포지션 엔진 평가(진행률 emit) →
  * 4) 희생 컨텍스트 + 분류 계산 → 5) 저장 → 6) 퍼즐 생성 예약(백그라운드) → 7) 완료 emit.
  *
  * **Single-flight 합치기**: 같은 `gameId` 에 대한 동시 분석 요청은 진행 중인 분석을 공유한다.
  * 여러 탭이나 중복 클릭으로 엔진이 같은 게임을 두 번 돌리는 낭비를 막고,
  * 마지막 구독자가 연결을 끊었을 때만 실제 엔진 작업을 취소한다.
+ *
+ * **한도**([AnalysisLimiter]): 엔진을 새로 돌릴 때만 센다. 합류와 저장된 분석은 세지 않는다.
  */
 @Service
 class RunGameAnalysisService(
@@ -52,17 +59,29 @@ class RunGameAnalysisService(
     private val gameAnalysisRepository: GameAnalysisRepository,
     private val engineProperties: ChessEngineProperties,
     private val schedulePuzzleGenerationUseCase: SchedulePuzzleGenerationUseCase,
+    private val analysisLimiter: AnalysisLimiter,
+    private val analysisActivity: AnalysisActivity,
 ) : RunGameAnalysisUseCase, DisposableBean {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("game-analysis"))
     private val inFlight = ConcurrentHashMap<Long, InFlightAnalysis>()
+
+    /** 같은 게임의 시작 절차를 한 번에 하나씩 — 동시에 누른 두 요청이 각각 한도를 쓰거나 한쪽이 거절되지 않게 한다 */
+    private val startLocks = Array(START_LOCK_COUNT) { Mutex() }
 
     private sealed interface FlightEvent {
         data class Item(val progress: AnalysisProgress) : FlightEvent
         data class Failed(val cause: Throwable) : FlightEvent
     }
 
-    private inner class InFlightAnalysis(val gameId: Long) {
+    private class Subscription(val flight: InFlightAnalysis, val channel: Channel<FlightEvent>)
+
+    private sealed interface Start {
+        class Streaming(val subscription: Subscription) : Start
+        class Saved(val analysis: GameAnalysisData) : Start
+    }
+
+    private inner class InFlightAnalysis(val gameId: Long, private val game: Game, private val permit: AnalysisLimiter.Permit) {
         private val lock = Any()
         private val listeners = LinkedHashSet<Channel<FlightEvent>>()
         private var lastProgress: AnalysisProgress.Progress? = null
@@ -71,13 +90,15 @@ class RunGameAnalysisService(
         private var started = false
 
         val job: Job = scope.launch(start = CoroutineStart.LAZY) {
+            // 끝을 알리기 전에 자리를 먼저 반납한다 — 알림을 받자마자 다음 게임을 눌러도 막히지 않게
             try {
-                executeAnalysis(gameId) { progress ->
-                    publish(FlightEvent.Item(progress))
-                }
+                val analysis = executeAnalysis(gameId, game) { progress -> publish(FlightEvent.Item(progress)) }
+                permit.releaseSlot()
+                publish(FlightEvent.Item(AnalysisProgress.Completed(analysis)))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                permit.releaseSlot()
                 publish(FlightEvent.Failed(e))
             }
         }
@@ -95,8 +116,10 @@ class RunGameAnalysisService(
             }
             if (shouldStart) {
                 // 어떻게 끝나든(취소·서버 종료로 시작 전에 끝난 경우 포함) 남은 구독자를 닫아, 결과를 영원히 기다리지 않게 한다.
-                // computeIfAbsent 안에서 도는 생성자가 아니라 여기서 걸어야, 이미 끝난 Job 이라 바로 불려도 맵을 건드릴 수 있다.
+                analysisActivity.started()
                 job.invokeOnCompletion {
+                    analysisActivity.finished()
+                    permit.releaseSlot()
                     inFlight.remove(gameId, this@InFlightAnalysis)
                     closeAll()
                 }
@@ -117,6 +140,8 @@ class RunGameAnalysisService(
             }
             if (shouldCancel) {
                 inFlight.remove(gameId, this)
+                // 사용자가 중단하고 바로 다른 게임을 누를 수 있어, 엔진이 멈추기를 기다리지 않고 자리를 반납한다
+                permit.releaseSlot()
                 job.cancel()
             }
         }
@@ -149,35 +174,54 @@ class RunGameAnalysisService(
         }
     }
 
-    override fun runAnalysis(gameId: Long): Flow<AnalysisProgress> = flow {
-        val (flight, channel) = acquireFlight(gameId)
-        try {
-            for (event in channel) {
-                when (event) {
-                    is FlightEvent.Item -> emit(event.progress)
-                    is FlightEvent.Failed -> throw event.cause
+    override fun runAnalysis(gameId: Long, requester: AnalysisRequester): Flow<AnalysisProgress> = flow {
+        when (val start = joinOrStart(gameId, requester)) {
+            is Start.Saved -> emit(AnalysisProgress.Completed(start.analysis))
+            is Start.Streaming -> with(start.subscription) {
+                try {
+                    for (event in channel) {
+                        when (event) {
+                            is FlightEvent.Item -> emit(event.progress)
+                            is FlightEvent.Failed -> throw event.cause
+                        }
+                    }
+                } finally {
+                    flight.unsubscribe(channel)
                 }
             }
-        } finally {
-            flight.unsubscribe(channel)
         }
     }
 
-    private fun acquireFlight(gameId: Long): Pair<InFlightAnalysis, Channel<FlightEvent>> {
-        while (true) {
-            val flight = inFlight.computeIfAbsent(gameId) { InFlightAnalysis(it) }
-            val channel = flight.subscribe()
-            if (channel != null) return flight to channel
-            // 막 끝났거나 취소가 정해진 flight 가 아직 맵에서 빠지기 전이면 제거 후 새로 생성
-            inFlight.remove(gameId, flight)
-        }
+    override suspend fun getAvailability(gameId: Long, requester: AnalysisRequester): AnalysisAvailability {
+        val joinable = inFlight.containsKey(gameId) || gameAnalysisRepository.existsByGameId(gameId)
+        if (!joinable && gameRepository.findById(gameId) == null) throw GameNotFoundException(gameId)
+        val availability = analysisLimiter.availability(requester)
+        // 합류나 저장된 분석은 다른 게임을 분석하는 중에도 볼 수 있다
+        return if (joinable) availability.copy(blockedBy = null) else availability
     }
+
+    private suspend fun joinOrStart(gameId: Long, requester: AnalysisRequester): Start =
+        startLocks[Math.floorMod(gameId, START_LOCK_COUNT)].withLock {
+            // 분석은 저장한 뒤에 inFlight 에서 빠지므로, 합류를 먼저 보고 저장된 분석을 보면 그 사이에 끝난 분석도 놓치지 않는다
+            join(gameId)?.let { return@withLock Start.Streaming(it) }
+            gameAnalysisRepository.findByGameId(gameId)?.let { return@withLock Start.Saved(it) }
+            val game = gameRepository.findById(gameId) ?: throw GameNotFoundException(gameId)
+
+            val permit = analysisLimiter.acquire(requester)
+            val flight = InFlightAnalysis(gameId, game, permit)
+            inFlight[gameId] = flight
+            Start.Streaming(Subscription(flight, checkNotNull(flight.subscribe()) { "new flight must accept subscribers" }))
+        }
+
+    /** 진행 중인 분석에 붙는다. 없거나 막 끝났거나 취소가 정해졌으면 null */
+    private fun join(gameId: Long): Subscription? =
+        inFlight[gameId]?.let { flight -> flight.subscribe()?.let { Subscription(flight, it) } }
 
     private suspend fun executeAnalysis(
         gameId: Long,
-        onProgress: (AnalysisProgress) -> Unit,
-    ) {
-        val game = gameRepository.findById(gameId) ?: throw GameNotFoundException(gameId)
+        game: Game,
+        onProgress: (AnalysisProgress.Progress) -> Unit,
+    ): GameAnalysisData {
         val depth = engineProperties.depth
 
         val sans = game.moves.map { it.san }
@@ -211,12 +255,15 @@ class RunGameAnalysisService(
         log.info { "game analysis computed: gameId=$gameId depth=$depth evals=${evaluations.size}" }
         // 전술 퍼즐은 엔진을 더 돌려야 해서 백그라운드로 — 완료 응답을 기다리게 하지 않는다
         schedulePuzzleGenerationUseCase.schedule(gameId)
-
-        onProgress(AnalysisProgress.Completed(analysis))
+        return analysis
     }
 
     override fun destroy() {
         scope.cancel()
         inFlight.clear()
+    }
+
+    companion object {
+        private const val START_LOCK_COUNT = 32
     }
 }

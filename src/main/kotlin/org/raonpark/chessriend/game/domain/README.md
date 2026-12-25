@@ -30,6 +30,7 @@
 | `analysis/MoveClassifier.kt` | Win% 손실 기반 수 분류와 Brilliant(희생) 판정(순수 `object`) |
 | `analysis/GameAnalysisSummary.kt` | 진영별 수 분류 개수와 평균 cp loss 집계 |
 | `analysis/AnalysisProgress.kt` | SSE 분석 스트림 이벤트 `sealed interface`(`Progress` / `Completed`) |
+| `analysis/AnalysisLimit.kt` | 분석 한도 값 — 막힌 이유 enum, 요청자(방문자·네트워크), 시작 가능 여부 |
 | `analysis/PositionEvalKey.kt` | 포지션 평가 캐시 키(FEN 앞 4필드 + `depth` + `multiPv`) |
 | `analysis/PieceKind.kt` | 기물 enum(`PAWN`…`KING`, chesslib 결합 분리용) |
 | `analysis/GamePhase.kt` | 장면 단계 enum과 리체스 Divider 이식(`GamePhaseDivider`, MIT 고지 `NOTICE`) |

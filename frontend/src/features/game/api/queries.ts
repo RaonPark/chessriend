@@ -1,5 +1,5 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { fetchGame, fetchGames, fetchOpeningGroups, fetchOpeningSummary } from './gameApi'
+import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
+import { fetchAnalysisRunStatus, fetchGame, fetchGames, fetchOpeningGroups, fetchOpeningSummary } from './gameApi'
 import { folderKeys, gameKeys } from './queryKeys'
 import { fetchFolders } from './folderApi'
 import type { GameFilter, OpeningQuery } from '../types/game'
@@ -17,6 +17,28 @@ export function useGame(id: string) {
   return useQuery({
     queryKey: gameKeys.detail(id),
     queryFn: () => fetchGame(id),
+  })
+}
+
+/** 다른 게임 분석이 끝났는지 다시 확인하는 간격 */
+export const ANALYSIS_STATUS_POLL_MS = 5000
+
+export function analysisRunStatusOptions(gameId: string) {
+  return queryOptions({
+    queryKey: gameKeys.analysisRunStatus(gameId),
+    queryFn: () => fetchAnalysisRunStatus(gameId),
+    // 다른 탭에서 분석을 시작했거나 끝났을 수 있으니 볼 때마다 새로 받는다
+    staleTime: 0,
+  })
+}
+
+/** 게임 분석을 시작할 수 있는지. 다른 게임을 분석하는 동안에는 끝날 때까지 주기적으로 다시 확인한다 */
+export function useAnalysisRunStatus(gameId: string, { enabled }: { enabled: boolean }) {
+  return useQuery({
+    ...analysisRunStatusOptions(gameId),
+    enabled,
+    refetchInterval: (query) =>
+      query.state.data?.blockedBy === 'CONCURRENT_LIMIT' ? ANALYSIS_STATUS_POLL_MS : false,
   })
 }
 

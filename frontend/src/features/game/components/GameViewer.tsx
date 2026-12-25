@@ -7,6 +7,7 @@ import { useBoardStore, selectCurrentArrows } from '../stores/boardStore'
 import { useSettingsStore } from '@/features/settings'
 import { useStockfish, type EvalResult } from '../hooks/useStockfish'
 import { useBatchAnalysis } from '../hooks/useBatchAnalysis'
+import { analysisRunStatusOptions, useAnalysisRunStatus } from '../api/queries'
 import { gameKeys } from '../api/queryKeys'
 import { GameBoard } from './GameBoard'
 import { MoveList } from './MoveList'
@@ -27,7 +28,7 @@ import { playUciLine } from '../utils/lineParam'
 import { evalGraphPoints } from '../utils/evalGraph'
 import { openingFamilyOf } from '../utils/gameDisplay'
 import { materialFromFen } from '../utils/material'
-import type { GameDetailResponse } from '../types/game'
+import type { AnalysisBlockReason, GameDetailResponse } from '../types/game'
 import { ANALYSIS_DEPTH } from '../constants'
 
 interface GameViewerProps {
@@ -48,6 +49,10 @@ const RIGHT_TABS: { id: RightTab; label: string }[] = [
   { id: 'moves', label: '기보·메모' },
   { id: 'info', label: '경기 정보' },
 ]
+
+const ANALYSIS_BLOCK_MESSAGES: Record<AnalysisBlockReason, string> = {
+  CONCURRENT_LIMIT: '다른 게임을 분석하고 있습니다.',
+}
 
 type AnalysisSaveMessage = { kind: 'success' | 'error'; text: string }
 
@@ -107,6 +112,12 @@ export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotati
     return () => clearTimeout(t)
   }, [analysisSaveMessage])
 
+  // 스토어는 첫 렌더 뒤에 채워지므로, 이미 분석한 게임인지는 받은 데이터로도 본다
+  const needsAnalysis = !analysis && !annotations?.analysis && !batch.isAnalyzing
+  const { data: runStatus } = useAnalysisRunStatus(gameId, { enabled: needsAnalysis })
+  // 상태를 아직 모르거나 못 받았으면 막지 않는다 — 한도는 서버가 다시 확인한다
+  const blockedBy = runStatus?.blockedBy ?? null
+
   const { startAnalysis } = batch
   const handleStartAnalysis = useCallback(() => {
     startAnalysis(gameId, {
@@ -120,7 +131,11 @@ export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotati
         queryClient.invalidateQueries({ queryKey: gameKeys.openings() })
         setAnalysisSaveMessage({ kind: 'success', text: '분석이 저장되었습니다.' })
       },
-      onError: (message) => setAnalysisSaveMessage({ kind: 'error', text: message }),
+      onError: async (message) => {
+        // EventSource는 429(한도 초과)를 읽지 못한다 — 상태를 다시 받아 한도 때문이면 「게임 분석」 줄의 문구로 알린다
+        const status = await queryClient.fetchQuery(analysisRunStatusOptions(gameId)).catch(() => null)
+        if (!status?.blockedBy) setAnalysisSaveMessage({ kind: 'error', text: message })
+      },
     })
   }, [gameId, startAnalysis, setAnalysis, queryClient])
 
@@ -295,13 +310,19 @@ export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotati
                     </div>
                   ) : (
                     <div className="flex items-center gap-3 px-3.5 py-3">
-                      <p className="text-[12px] leading-5 text-stone-500 dark:text-stone-400">
-                        분석하면 수 분류와 평가 그래프가 생기고 수마다 메모를 쓸 수 있습니다.
-                      </p>
+                      {blockedBy ? (
+                        <p role="status" className="text-[13px] text-stone-700 dark:text-stone-200">
+                          {ANALYSIS_BLOCK_MESSAGES[blockedBy]}
+                        </p>
+                      ) : (
+                        <p className="text-[12px] leading-5 text-stone-500 dark:text-stone-400">
+                          분석하면 수 분류와 평가 그래프가 생기고 수마다 메모를 쓸 수 있습니다.
+                        </p>
+                      )}
                       <button
                         type="button"
                         onClick={handleStartAnalysis}
-                        disabled={!isReady}
+                        disabled={!isReady || blockedBy !== null}
                         className={`${BTN_PRIMARY} ml-auto h-9 shrink-0 whitespace-nowrap !py-0`}
                       >
                         게임 분석
