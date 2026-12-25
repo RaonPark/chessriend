@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -8,8 +8,9 @@ import { createTestQueryClient } from '@/test/test-utils'
 import { server } from '@/test/mocks/server'
 import { createGameResponse, createPagedResponse } from '@/test/mocks/fixtures'
 import { GameDetailPage } from '../GameDetailPage'
+import { ANALYSIS_STATUS_POLL_MS } from '../../api/queries'
 import { gameKeys } from '../../api/queryKeys'
-import type { GameAnalysis } from '../../types/game'
+import type { AnalysisBlockReason, GameAnalysis } from '../../types/game'
 
 // jsdom 에선 칸 크기를 못 재 react-chessboard 가 포지션 전환에서 throw → 포지션만 노출하는 대역
 vi.mock('react-chessboard', async (importOriginal) => ({
@@ -63,6 +64,32 @@ const analysis: GameAnalysis = {
   ],
 }
 
+function renderGame(queryClient = createTestQueryClient()) {
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/games/42']}>
+        <Routes>
+          <Route path="/games/:id" element={<GameDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+/** 게임 분석 상태 응답을 순서대로 준다(마지막 것은 계속 되풀이) */
+function respondStatus(...reasons: Array<AnalysisBlockReason | null>) {
+  let i = 0
+  server.use(
+    http.get('/api/games/42/analysis/run/status', () => {
+      const blockedBy = reasons[Math.min(i++, reasons.length - 1)]
+      return HttpResponse.json({ blockedBy })
+    }),
+  )
+}
+
+const CONCURRENT_MESSAGE = '다른 게임을 분석하고 있습니다.'
+const ERROR_MESSAGE = '분석 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.'
+
 describe('GameViewer 게임 분석', () => {
   beforeEach(() => {
     MockEventSource.instances = []
@@ -82,15 +109,7 @@ describe('GameViewer 게임 분석', () => {
     queryClient.setQueryData(listKey, createPagedResponse([game]))
     queryClient.setQueryData(openingKey, { avgAcpl: null })
 
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/games/42']}>
-          <Routes>
-            <Route path="/games/:id" element={<GameDetailPage />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
+    renderGame(queryClient)
 
     await userEvent.click(await screen.findByRole('button', { name: '게임 분석' }))
     act(() => {
@@ -99,5 +118,50 @@ describe('GameViewer 게임 분석', () => {
 
     expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(openingKey)?.isInvalidated).toBe(true)
+  })
+
+  it('누른 뒤에 한도로 거절되면 오류 대신 한도 문구를 보여 준다', async () => {
+    respondStatus(null, 'CONCURRENT_LIMIT')
+    renderGame()
+
+    await userEvent.click(await screen.findByRole('button', { name: '게임 분석' }))
+    act(() => MockEventSource.instances[0].onerror?.())
+
+    expect(await screen.findByText(CONCURRENT_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByText(ERROR_MESSAGE)).not.toBeInTheDocument()
+  })
+
+  it('한도가 아닌 이유로 실패하면 오류 문구를 보여 주고 다시 누를 수 있다', async () => {
+    renderGame()
+
+    await userEvent.click(await screen.findByRole('button', { name: '게임 분석' }))
+    act(() => MockEventSource.instances[0].onerror?.())
+
+    expect(await screen.findByText(ERROR_MESSAGE)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '게임 분석' })).toBeEnabled()
+  })
+
+  it('다른 게임을 분석하는 동안에는 막고, 끝나면 다시 켠다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      respondStatus('CONCURRENT_LIMIT', null)
+      renderGame()
+      expect(await screen.findByText(CONCURRENT_MESSAGE)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '게임 분석' })).toBeDisabled()
+
+      await act(() => vi.advanceTimersByTimeAsync(ANALYSIS_STATUS_POLL_MS))
+
+      await waitFor(() => expect(screen.getByRole('button', { name: '게임 분석' })).toBeEnabled())
+      expect(screen.queryByText(CONCURRENT_MESSAGE)).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('상태를 받지 못하면 막지 않는다', async () => {
+    server.use(http.get('/api/games/42/analysis/run/status', () => new HttpResponse(null, { status: 500 })))
+    renderGame()
+
+    expect(await screen.findByRole('button', { name: '게임 분석' })).toBeEnabled()
   })
 })

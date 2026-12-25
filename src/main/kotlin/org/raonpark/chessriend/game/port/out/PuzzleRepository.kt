@@ -32,6 +32,9 @@ interface PuzzleRepository {
     /** 내 실수 퍼즐 수 — 전체, 내 수 분류별, 장면 단계별 (퍼즐이 있는 칸만) */
     suspend fun countMistakes(visitorId: VisitorId?): MistakePuzzleCounts
 
-    /** 분석은 있지만 [mode] 종류의 퍼즐 생성 완료 표시가 없는 게임 ID (서버 시작 시 백필 대상) */
-    suspend fun findGameIdsPendingGeneration(mode: PuzzleMode): List<Long>
+    /**
+     * [mode] 종류의 퍼즐을 만들어야 하는 게임 ID — 분석은 있는데 생성 완료 표시가 없거나, 표시가 분석보다 오래됐다.
+     * 최근에 분석한 게임부터 [limit] 개까지. [excluding] 은 뺀다.
+     */
+    suspend fun findGameIdsPendingGeneration(mode: PuzzleMode, limit: Int, excluding: Set<Long> = emptySet()): List<Long>
 }

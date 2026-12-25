@@ -165,13 +165,13 @@ class PuzzlePersistenceAdapterTest {
         attemptedAt = Instant.parse("2026-12-07T12:00:00Z"),
     )
 
-    private suspend fun saveAnalysis(gameId: Long) {
+    private suspend fun saveAnalysis(gameId: Long, analyzedAt: String = "2026-12-07T00:00:00Z") {
         analysisAdapter.save(
             gameId,
             GameAnalysisData(
                 evaluations = listOf(MoveEvaluationData(0, EvalScore(20, null), EvalScore(15, null), 5, null)),
                 depth = 18,
-                analyzedAt = "2026-12-07T00:00:00Z",
+                analyzedAt = analyzedAt,
             ),
         )
     }
@@ -510,8 +510,8 @@ class PuzzlePersistenceAdapterTest {
             val notAnalyzed = savedGameId("puzzle-pending-none")
             saveAnalysis(analyzed)
 
-            assertEquals(listOf(analyzed), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC))
-            assertTrue(notAnalyzed !in puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC))
+            assertEquals(listOf(analyzed), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC, limit = 10))
+            assertTrue(notAnalyzed !in puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC, limit = 10))
         }
 
         @Test
@@ -521,8 +521,8 @@ class PuzzlePersistenceAdapterTest {
 
             puzzleAdapter.replaceForGame(gameId, PuzzleMode.TACTIC, emptyList())
 
-            assertEquals(emptyList<Long>(), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC))
-            assertEquals(listOf(gameId), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.MISTAKE))
+            assertEquals(emptyList<Long>(), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC, limit = 10))
+            assertEquals(listOf(gameId), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.MISTAKE, limit = 10))
         }
 
         @Test
@@ -532,7 +532,38 @@ class PuzzlePersistenceAdapterTest {
 
             puzzleAdapter.replaceForGame(gameId, PuzzleMode.TACTIC, emptyList())
 
-            assertEquals(emptyList<Long>(), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC))
+            assertEquals(emptyList<Long>(), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC, limit = 10))
+        }
+    }
+
+    @Nested
+    inner class PendingGenerationBatch {
+        @Test
+        fun `최근에 분석한 게임부터 정한 수만큼만 가져오고, 제외한 게임은 뺀다`() = runTest {
+            val old = savedGameId("puzzle-batch-old")
+            val middle = savedGameId("puzzle-batch-middle")
+            val recent = savedGameId("puzzle-batch-recent")
+            saveAnalysis(old, analyzedAt = "2026-12-01T00:00:00Z")
+            saveAnalysis(middle, analyzedAt = "2026-12-02T00:00:00Z")
+            saveAnalysis(recent, analyzedAt = "2026-12-03T00:00:00Z")
+
+            assertEquals(listOf(recent, middle), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC, limit = 2))
+            assertEquals(
+                listOf(middle, old),
+                puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC, limit = 2, excluding = setOf(recent)),
+            )
+        }
+
+        @Test
+        fun `생성 표시가 분석보다 오래됐으면 다시 대상이 된다`() = runTest {
+            val gameId = savedGameId("puzzle-batch-stale")
+            saveAnalysis(gameId, analyzedAt = "2026-12-01T00:00:00Z")
+            puzzleAdapter.replaceForGame(gameId, PuzzleMode.TACTIC, emptyList())
+            assertEquals(emptyList<Long>(), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC, limit = 10))
+
+            saveAnalysis(gameId, analyzedAt = Instant.now().plusSeconds(60).toString())
+
+            assertEquals(listOf(gameId), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC, limit = 10))
         }
     }
 
@@ -573,7 +604,7 @@ class PuzzlePersistenceAdapterTest {
             val reimported = savedGameId("puzzle-cascade-marker")
             saveAnalysis(reimported)
 
-            assertEquals(listOf(reimported), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC))
+            assertEquals(listOf(reimported), puzzleAdapter.findGameIdsPendingGeneration(PuzzleMode.TACTIC, limit = 10))
         }
     }
 }

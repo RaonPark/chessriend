@@ -254,6 +254,15 @@ export interface ImportParams {
   rated?: boolean
 }
 
+/** 지금 게임 분석을 시작할 수 없는 이유 (백엔드 `AnalysisBlockReason`) */
+export type AnalysisBlockReason = 'CONCURRENT_LIMIT'
+
+/** 게임 분석을 시작할 수 있는지 (`GET /api/games/{id}/analysis/run/status`, 백엔드 `AnalysisRunStatusResponse`) */
+export interface AnalysisRunStatus {
+  /** 막힌 이유. 시작할 수 있으면 null */
+  blockedBy: AnalysisBlockReason | null
+}
+
 /** 가져오기 상태 (`GET /api/games/import/status`, 백엔드 `ImportStatusResponse`) */
 export interface ImportStatus {
   /** 이 플랫폼·닉네임으로 마지막으로 가져온 게임 시각(ISO). 기간 없이 가져오면 이 시각 이후만 가져온다 */

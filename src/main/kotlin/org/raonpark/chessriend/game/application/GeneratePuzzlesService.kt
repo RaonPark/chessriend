@@ -44,6 +44,7 @@ class GeneratePuzzlesService(
     private val chessEngine: ChessEngine,
     private val chessRules: ChessRules,
     private val puzzleThemeTagger: PuzzleThemeTagger,
+    private val analysisActivity: AnalysisActivity,
 ) : GeneratePuzzlesUseCase {
 
     override suspend fun generateForGame(gameId: Long): Int {
@@ -128,7 +129,7 @@ class GeneratePuzzlesService(
             currentCoroutineContext().ensureActive()
             // 메이트가 15수 안이면 내 수 15개·상대 수 14개 안에 끝난다. 엔진 평가가 흔들려 길어지면 버린다(우리 쪽 안전장치)
             if (moves.size >= 2 * PuzzleRules.MATE_SOON) return null
-            val eval = chessEngine.evaluate(fen, depth)
+            val eval = evaluate(fen, depth)
             if (moves.isEmpty() && eval.secondBest == null) return null // 합법 수가 하나뿐인 장면은 퍼즐이 아니다
             if (moves.size % 2 == 0) {
                 if (!isValidAttack(fen, eval, moverIsWhite, depth)) return null
@@ -155,7 +156,7 @@ class GeneratePuzzlesService(
             if (PuzzleRules.isRepetition(previous, fen)) return null
             // 리체스에는 없는 경우: 내 수로 메이트가 되면 거기서 끝낸다
             if (chessRules.isGameOver(fen)) break
-            val eval = chessEngine.evaluate(fen, depth)
+            val eval = evaluate(fen, depth)
             if (steps.isEmpty() && eval.secondBest == null) return null // 합법 수가 하나뿐인 장면은 퍼즐이 아니다
             if (steps.size % 2 == 0 && !isValidAttack(fen, eval, moverIsWhite, depth)) break
             if (!PuzzleRules.keepsAdvantage(eval.best, moverIsWhite)) return null
@@ -171,7 +172,7 @@ class GeneratePuzzlesService(
     /** 내 차례 최선수가 유일한지. 1수 메이트가 여러 개면 메이트가 아닌 최선수를 따로 평가해 넘긴다 */
     private suspend fun isValidAttack(fen: String, eval: PositionEval, moverIsWhite: Boolean, depth: Int): Boolean {
         val bestNonMating = if (PuzzleRules.hasSeveralMatesInOne(eval, moverIsWhite)) {
-            chessRules.nonMatingMoves(fen).takeIf { it.isNotEmpty() }?.let { chessEngine.evaluateAmong(fen, depth, it).best }
+            chessRules.nonMatingMoves(fen).takeIf { it.isNotEmpty() }?.let { evaluateAmong(fen, depth, it).best }
         } else {
             null
         }
@@ -186,9 +187,21 @@ class GeneratePuzzlesService(
         puzzleThemeTagger.zugzwangProbes(startFen, solution).any { probe ->
             currentCoroutineContext().ensureActive()
             PuzzleRules.isZugzwang(
-                toMove = chessEngine.evaluate(probe.fen, depth),
-                passed = chessEngine.evaluate(probe.passedFen, depth),
+                toMove = evaluate(probe.fen, depth),
+                passed = evaluate(probe.passedFen, depth),
                 opponentIsWhite = !moverIsWhite,
             )
         }
+
+    // 엔진 풀을 게임 분석과 함께 쓰므로, 포지션마다 사용자가 기다리는 분석에 자리를 먼저 내준다
+
+    private suspend fun evaluate(fen: String, depth: Int): PositionEval {
+        analysisActivity.awaitSpareEngine()
+        return chessEngine.evaluate(fen, depth)
+    }
+
+    private suspend fun evaluateAmong(fen: String, depth: Int, moves: List<String>): PositionEval {
+        analysisActivity.awaitSpareEngine()
+        return chessEngine.evaluateAmong(fen, depth, moves)
+    }
 }

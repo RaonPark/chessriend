@@ -2,33 +2,49 @@ package org.raonpark.chessriend.game.application
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.mockk.Runs
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.test.runTest
 import org.raonpark.chessriend.game.adapter.out.engine.ChessEngineProperties
 import org.raonpark.chessriend.game.domain.*
+import org.raonpark.chessriend.game.domain.analysis.AnalysisBlockReason
 import org.raonpark.chessriend.game.domain.analysis.AnalysisProgress
+import org.raonpark.chessriend.game.domain.analysis.AnalysisRequester
+import org.raonpark.chessriend.game.domain.analysis.ClientNetwork
 import org.raonpark.chessriend.game.domain.analysis.PositionEval
 import org.raonpark.chessriend.game.port.`in`.SchedulePuzzleGenerationUseCase
 import org.raonpark.chessriend.game.port.out.ChessEngine
 import org.raonpark.chessriend.game.port.out.ChessRules
 import org.raonpark.chessriend.game.port.out.GameAnalysisRepository
 import org.raonpark.chessriend.game.port.out.GameRepository
+import org.raonpark.chessriend.shared.exception.AnalysisLimitExceededException
+import org.raonpark.chessriend.shared.exception.EngineBusyException
 import org.raonpark.chessriend.shared.exception.GameNotFoundException
 import java.time.Instant
+import java.util.UUID
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -42,7 +58,12 @@ class RunGameAnalysisServiceTest : DescribeSpec({
 
     val puzzleScheduler = mockk<SchedulePuzzleGenerationUseCase>(relaxed = true)
 
-    val service = RunGameAnalysisService(gameRepository, chessEngine, chessRules, analysisRepository, props, puzzleScheduler)
+    val visitor = AnalysisRequester(VisitorId(UUID.randomUUID()), ClientNetwork("203.0.113.1"))
+    val other = AnalysisRequester(VisitorId(UUID.randomUUID()), ClientNetwork("203.0.113.2"))
+
+    fun service(limiter: AnalysisLimiter = AnalysisLimiter(AnalysisLimitProperties())) = RunGameAnalysisService(
+        gameRepository, chessEngine, chessRules, analysisRepository, props, puzzleScheduler, limiter, AnalysisActivity(props),
+    )
 
     fun game(id: Long) = Game(
         id = id,
@@ -62,12 +83,24 @@ class RunGameAnalysisServiceTest : DescribeSpec({
         importedAt = Instant.now(),
     )
 
+    beforeEach {
+        clearMocks(gameRepository, chessEngine, chessRules, analysisRepository, puzzleScheduler)
+        coEvery { gameRepository.findById(any()) } answers { game(firstArg()) }
+        every { chessRules.reconstructFens(any()) } returns listOf("fen0", "fen1")
+        every { chessRules.analyzeMove(any(), any()) } returns null
+        coEvery { analysisRepository.findByGameId(any()) } returns null
+        coEvery { analysisRepository.existsByGameId(any()) } returns false
+        coEvery { analysisRepository.save(any(), any()) } answers { secondArg() }
+        coEvery { chessEngine.evaluate(any(), 18) } returns PositionEval(EvalScore(20, null))
+        every { puzzleScheduler.schedule(any()) } just Runs
+    }
+
     describe("runAnalysis") {
         it("게임이 없으면 GameNotFoundException") {
             coEvery { gameRepository.findById(999L) } returns null
 
             shouldThrow<GameNotFoundException> {
-                service.runAnalysis(999L).toList()
+                service().runAnalysis(999L, visitor).toList()
             }
         }
 
@@ -81,7 +114,7 @@ class RunGameAnalysisServiceTest : DescribeSpec({
             every { chessRules.analyzeMove(any(), any()) } returns null
             coEvery { analysisRepository.save(eq(1L), any()) } answers { secondArg() }
 
-            val events = service.runAnalysis(1L).toList()
+            val events = service().runAnalysis(1L, visitor).toList()
 
             // 3 progress + 1 complete
             events.size shouldBe 4
@@ -99,7 +132,7 @@ class RunGameAnalysisServiceTest : DescribeSpec({
         }
 
         it("동일 게임에 대한 동시 분석 요청은 Single-flight 로 합쳐져 엔진을 한 번만 돌린다") {
-            clearMocks(gameRepository, chessEngine, chessRules, analysisRepository, puzzleScheduler)
+            val service = service()
             val gate = CompletableDeferred<Unit>()
             val entered = CompletableDeferred<Unit>()
             val fens = listOf("fen0", "fen1")
@@ -116,9 +149,9 @@ class RunGameAnalysisServiceTest : DescribeSpec({
             coEvery { analysisRepository.save(eq(2L), any()) } answers { secondArg() }
 
             val (firstEvents, secondEvents) = coroutineScope {
-                val first = async { service.runAnalysis(2L).toList() }
+                val first = async { service.runAnalysis(2L, visitor).toList() }
                 entered.await()
-                val second = async { service.runAnalysis(2L).toList() }
+                val second = async { service.runAnalysis(2L, other).toList() }
                 gate.complete(Unit)
                 first.await() to second.await()
             }
@@ -131,7 +164,6 @@ class RunGameAnalysisServiceTest : DescribeSpec({
         }
 
         it("진행 중이던 분석이 취소돼도(서버 종료) 그 분석을 기다리던 요청은 멈춰 있지 않고 끝난다") {
-            clearMocks(gameRepository, chessEngine, chessRules, analysisRepository, puzzleScheduler)
             val entered = CompletableDeferred<Unit>()
             coEvery { gameRepository.findById(3L) } returns game(3L)
             every { chessRules.reconstructFens(listOf("e4", "e5")) } returns listOf("fen0", "fen1")
@@ -139,11 +171,10 @@ class RunGameAnalysisServiceTest : DescribeSpec({
                 entered.complete(Unit)
                 awaitCancellation()
             }
-            // destroy() 가 스코프를 닫으므로 공유 service 대신 따로 만든다
-            val local = RunGameAnalysisService(gameRepository, chessEngine, chessRules, analysisRepository, props, puzzleScheduler)
+            val local = service()
 
             val events = coroutineScope {
-                val collecting = async { local.runAnalysis(3L).toList() }
+                val collecting = async { local.runAnalysis(3L, visitor).toList() }
                 entered.await()
                 local.destroy()
                 withTimeoutOrNull(2.seconds) { collecting.await() }
@@ -152,6 +183,162 @@ class RunGameAnalysisServiceTest : DescribeSpec({
 
             events.shouldNotBeNull()
             events.none { it is AnalysisProgress.Completed } shouldBe true
+        }
+
+        it("구독자 한 명이 나가도 나머지는 완료까지 받는다 — 먼저 시작한 쪽이 나가도 같다") {
+            val service = service()
+            val gate = CompletableDeferred<Unit>()
+            val entered = CompletableDeferred<Unit>()
+            coEvery { chessEngine.evaluate("fen0", 18) } coAnswers {
+                entered.complete(Unit)
+                gate.await()
+                PositionEval(EvalScore(20, null))
+            }
+
+            val events = coroutineScope {
+                val starter = launch { service.runAnalysis(4L, visitor).collect() }
+                entered.await()
+                val joiner = async { service.runAnalysis(4L, other).toList() }
+                // 합류가 등록된 뒤에 나가야 한다: 합류한 쪽은 자리를 차지하지 않으므로 상태로는 볼 수 없어 잠깐 기다린다
+                delay(100)
+                starter.cancelAndJoin()
+                gate.complete(Unit)
+                withTimeout(2.seconds) { joiner.await() }
+            }
+
+            events.last().shouldBeInstanceOf<AnalysisProgress.Completed>()
+            coVerify(exactly = 1) { chessEngine.evaluate("fen0", 18) }
+            coVerify(exactly = 1) { analysisRepository.save(4L, any()) }
+        }
+
+        it("마지막 구독자가 나가면 엔진 작업을 취소하고 저장하지 않는다") {
+            val service = service()
+            val entered = CompletableDeferred<Unit>()
+            val cancelled = CompletableDeferred<Unit>()
+            coEvery { chessEngine.evaluate("fen0", 18) } coAnswers {
+                entered.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelled.complete(Unit)
+                }
+            }
+
+            coroutineScope {
+                val first = launch { service.runAnalysis(5L, visitor).collect() }
+                entered.await()
+                val second = launch { service.runAnalysis(5L, other).collect() }
+                delay(100)
+                first.cancelAndJoin()
+                cancelled.isCompleted shouldBe false
+                second.cancelAndJoin()
+                withTimeout(2.seconds) { cancelled.await() }
+            }
+
+            coVerify(exactly = 0) { analysisRepository.save(any(), any()) }
+        }
+
+        it("저장된 분석이 있으면 다른 게임을 분석하는 중에도 엔진을 돌리지 않고 바로 돌려준다") {
+            val limiter = AnalysisLimiter(AnalysisLimitProperties())
+            limiter.acquire(visitor)
+            val saved = GameAnalysisData(evaluations = emptyList(), depth = 18, analyzedAt = "2026-12-25T00:00:00Z")
+            coEvery { analysisRepository.findByGameId(6L) } returns saved
+
+            service(limiter).runAnalysis(6L, visitor).toList() shouldBe listOf(AnalysisProgress.Completed(saved))
+
+            coVerify(exactly = 0) { chessEngine.evaluate(any(), any()) }
+        }
+    }
+
+    describe("한도") {
+        it("시작한 방문자만 자리를 차지하고, 합류한 방문자는 다른 게임을 시작할 수 있다") {
+            val service = service()
+            val gate = CompletableDeferred<Unit>()
+            val entered = CompletableDeferred<Unit>()
+            coEvery { chessEngine.evaluate("fen0", 18) } coAnswers {
+                entered.complete(Unit)
+                gate.await()
+                PositionEval(EvalScore(20, null))
+            }
+
+            coroutineScope {
+                launch { service.runAnalysis(1L, visitor).collect() }
+                entered.await()
+                launch { service.runAnalysis(1L, other).collect() }
+                delay(100)
+                service.getAvailability(2L, visitor).blockedBy shouldBe AnalysisBlockReason.CONCURRENT_LIMIT
+                service.getAvailability(2L, other).blockedBy.shouldBeNull()
+                gate.complete(Unit)
+            }
+        }
+
+        it("같은 방문자가 같은 게임을 동시에 눌러도 거절하지 않고 한 번만 돌린다") {
+            val service = service()
+            // 시작 절차가 겹치도록 저장된 분석 조회를 늦춘다
+            coEvery { analysisRepository.findByGameId(1L) } coAnswers { delay(50); null }
+            coEvery { chessEngine.evaluate(any(), 18) } coAnswers { delay(100); PositionEval(EvalScore(20, null)) }
+
+            val results = coroutineScope {
+                List(3) { async(Dispatchers.Default) { service.runAnalysis(1L, visitor).toList() } }.awaitAll()
+            }
+
+            results.forEach { it.last().shouldBeInstanceOf<AnalysisProgress.Completed>() }
+            coVerify(exactly = 1) { analysisRepository.save(1L, any()) }
+        }
+
+        it("분석이 끝나지 않았는데 다른 게임을 시작하면 거절한다") {
+            val service = service()
+            val entered = CompletableDeferred<Unit>()
+            coEvery { chessEngine.evaluate("fen0", 18) } coAnswers {
+                entered.complete(Unit)
+                awaitCancellation()
+            }
+
+            coroutineScope {
+                val running = launch { service.runAnalysis(1L, visitor).collect() }
+                entered.await()
+
+                shouldThrow<AnalysisLimitExceededException> { service.runAnalysis(2L, visitor).toList() }
+                service.getAvailability(2L, visitor).blockedBy shouldBe AnalysisBlockReason.CONCURRENT_LIMIT
+                // 분석 중인 그 게임에는 합류할 수 있다
+                service.getAvailability(1L, visitor).blockedBy.shouldBeNull()
+
+                running.cancelAndJoin()
+            }
+            // 중단하면 엔진이 멈추기를 기다리지 않고 바로 다음 게임을 시작할 수 있다
+            service.getAvailability(2L, visitor).blockedBy.shouldBeNull()
+        }
+
+        it("완료를 받자마자 다음 게임을 시작할 수 있다") {
+            val service = service()
+            repeat(20) { i ->
+                service.runAnalysis(i + 1L, visitor).toList().last().shouldBeInstanceOf<AnalysisProgress.Completed>()
+            }
+        }
+
+        it("서버 오류로 실패하면 자리를 돌려준다") {
+            val service = service()
+            coEvery { chessEngine.evaluate("fen0", 18) } throws EngineBusyException("full")
+
+            shouldThrow<EngineBusyException> { service.runAnalysis(1L, visitor).toList() }
+
+            service.getAvailability(2L, visitor).blockedBy.shouldBeNull()
+        }
+    }
+
+    describe("getAvailability") {
+        it("게임이 없으면 GameNotFoundException") {
+            coEvery { gameRepository.findById(999L) } returns null
+
+            shouldThrow<GameNotFoundException> { service().getAvailability(999L, visitor) }
+        }
+
+        it("저장된 분석이 있으면 다른 게임을 분석하는 중에도 막지 않는다") {
+            val limiter = AnalysisLimiter(AnalysisLimitProperties())
+            limiter.acquire(visitor)
+            coEvery { analysisRepository.existsByGameId(1L) } returns true
+
+            service(limiter).getAvailability(1L, visitor).blockedBy.shouldBeNull()
         }
     }
 })

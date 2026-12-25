@@ -524,7 +524,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
 
   setAnalysis: (analysis) => {
     // 분석은 메모/변형선과 라이프사이클이 분리됨 — annotationsDirty를 흔들지 않는다.
-    // 저장은 useSubmitAnalysis가 분석 완료 즉시 자동 POST로 처리.
+    // 저장은 서버가 분석을 마칠 때 한다.
     const classificationByMove: Record<number, MoveClassification> = {}
     for (const ev of analysis.evaluations) {
       if (ev.classification) {

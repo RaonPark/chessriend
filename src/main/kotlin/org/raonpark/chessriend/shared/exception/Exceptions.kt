@@ -58,6 +58,15 @@ class ImportCooldownException(source: String, username: String, retryAfterSecond
     )
 
 /**
+ * 게임 분석 한도(동시 분석 수)를 넘음 (HTTP 429). [reason] 은 넘은 한도의 이름
+ */
+class AnalysisLimitExceededException(reason: String, retryAfterSeconds: Long) :
+    TooManyRequestsException(
+        "Game analysis limit exceeded: $reason. Retry after ${retryAfterSeconds}s",
+        retryAfterSeconds,
+    )
+
+/**
  * 외부 API 서킷 브레이커가 열려 호출이 차단됨 (HTTP 502)
  */
 class ExternalApiCircuitOpenException(source: String) :
