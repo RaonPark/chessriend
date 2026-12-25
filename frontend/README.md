@@ -33,8 +33,8 @@ src/
 │   ├── hooks/              # useStockfish, useBatchAnalysis, useGameImport 등
 │   ├── stores/             # boardStore (Zustand)
 │   ├── types/game.ts       # 도메인 타입
-│   ├── utils/              # 분석 요약·cp loss·기보 기호·화살표·필터·시간 분류
-│   ├── constants.ts        # ANALYSIS_DEPTH 등
+│   ├── utils/              # 분석 요약·cp loss·기보 기호·화살표·필터·시간 분류·엔진 탐색 순서
+│   ├── constants.ts        # 실시간 평가 상한(LIVE_EVAL_*)
 │   └── index.ts            # 배럴 export
 ├── features/puzzle/        # 퍼즐: 내 게임의 전술 장면·내 실수 장면 풀기
 │   ├── api/                # puzzleApi, React Query 훅·뮤테이션, queryKeys
@@ -115,14 +115,14 @@ src/
 
 | 훅 | 역할 |
 |----|------|
-| `useStockfish` | 브라우저 Stockfish WASM 초기화·NNUE 로드·실시간 FEN 평가(depth 18) |
+| `useStockfish` | 브라우저 Stockfish WASM 초기화·NNUE 로드, 맡긴 FEN을 상한(깊이·시간)까지 탐색하며 깊어질 때마다 평가 갱신 |
 | `useBatchAnalysis` | `/analysis/run` SSE 구독, 취소 시 generation으로 stale 이벤트 무시 |
 | `useGameImport` | `/import` SSE 구독, 0건 완료 시 `noNewGames` 처리·상태 쿼리 무효화 |
 | `useImportStatus` | 닉네임 디바운스(0.4초) 후 마지막 게임 시각·쿨다운 조회 |
 | `shared/hooks/useDebouncedValue` | 입력이 지정 시간 동안 멈춘 뒤 값 반환 |
 | `shared/hooks/useConfirm` | 네이티브 `confirm()` 대체(`Promise<boolean>`) |
 
-> **평가 캐싱**: 분석 완료 후 메인라인 수는 저장된 `evalAfter`를 재사용하고, 시작 포지션·변형선만 `useStockfish`로 평가한다. 저장된 분석에는 최선수가 없어, 최선수 화살표를 켜면 메인라인도 다시 평가한다.
+> **저장된 평가와 실시간 평가**: 평가 막대·깊이 숫자·최선수 화살표는 실시간 평가를 쓴다. 분석한 메인라인 수의 막대는 저장된 `evalAfter`로 시작해 실시간 탐색이 더 깊어지면 넘어간다. 수 분류·그래프·메모 칸의 평가는 늘 저장된 분석을 쓴다.
 
 ---
 
@@ -234,7 +234,8 @@ src/
 ## 변경 시 주의사항
 
 - **백엔드 계약 일치**: 엔드포인트·DTO 변경은 백엔드 `GameResponse.kt`·컨트롤러와 맞춘다(SSE는 `text/event-stream`, import는 `GET`).
-- **분석 깊이 동기화**: `constants.ts`의 `ANALYSIS_DEPTH`는 백엔드 `application.yml`의 `chess.engine.depth`와 lockstep(현재 18).
+- **분석 깊이 동기화**: `features/puzzle/constants.ts`의 `PUZZLE_EVAL_DEPTH`는 백엔드 `application.yml`의 `chess.engine.depth`와 lockstep(현재 18).
+- **엔진 탐색 순서**: 장면을 바꿀 때 이전 탐색의 `bestmove`를 받기 전에 새 `go`를 보내지 않는다. 멈춘 탐색의 마지막 점수가 새 장면의 평가로 섞인다(`utils/engineSearch.ts`).
 - **Zustand 구독**: 전체 store 구독 금지 — 개별 셀렉터만.
 - **SSE 취소**: 새 import/analysis 시작 시 이전 EventSource를 닫고 generation을 증가시켜 stale 이벤트를 막는다.
 - **이동 힌트 CSS**: `moveHints.ts`의 점·링은 `backgroundImage`로 그린다(`background` 단축 속성을 쓰면 지울 때 칸 색까지 사라진다).
