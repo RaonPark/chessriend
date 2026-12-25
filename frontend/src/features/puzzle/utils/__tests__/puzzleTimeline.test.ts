@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTimeline, stepPly } from '../puzzleTimeline'
+import { appendAttempt, buildTimeline, mistakeAnswerLine, stepPly } from '../puzzleTimeline'
 
 // 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nd4?? 직후 — 백 차례
 const HISTORY = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nd4']
@@ -43,5 +43,29 @@ describe('stepPly', () => {
     expect(stepPly(full, 6, -1)).toBe(5)
     expect(stepPly(full, 0, -1)).toBeNull()
     expect(stepPly(full, 5, 1)).toBe(6)
+  })
+})
+
+describe('mistakeAnswerLine', () => {
+  const BEST_LINE = ['e6f5', 'f1e2', 'f5e4']
+
+  it('최선수로 끝났으면(정답 보기 포함) 엔진 수순 전체', () => {
+    expect(mistakeAnswerLine(BEST_LINE, ['e6f5'])).toEqual(BEST_LINE)
+  })
+
+  it('다른 메이트 수로 끝났거나 엔진 수순이 없으면 실제로 둔 수 그대로', () => {
+    expect(mistakeAnswerLine(BEST_LINE, ['a1a8'])).toEqual(['a1a8'])
+    expect(mistakeAnswerLine([], ['e6f5'])).toEqual(['e6f5'])
+  })
+})
+
+describe('appendAttempt', () => {
+  it('되돌리기 전의 수를 기보 끝에 종류와 함께 붙인다', () => {
+    const timeline = buildTimeline({ history: HISTORY, fen: PUZZLE_FEN, lastMove: 'c6d4', played: [] })
+    const next = appendAttempt(timeline, 6, { san: 'Nxd4', from: 'f3', to: 'd4', fen: 'x' }, 'tried')
+
+    expect(next).toHaveLength(7)
+    expect(next[6]).toEqual({ ply: 6, san: 'Nxd4', fen: 'x', from: 'f3', to: 'd4', kind: 'tried' })
+    expect(timeline).toHaveLength(6)
   })
 })

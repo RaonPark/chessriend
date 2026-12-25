@@ -110,6 +110,7 @@ databaseClient.sql(sql).bind(index, value)...
 | V9 | `puzzles` (내 게임에서 만든 전술 퍼즐, 게임을 지우면 함께 지워짐) |
 | V10 | `puzzle_attempts` (방문자별 퍼즐 결과) |
 | V11 | `position_eval_cache` (Stockfish 포지션 FEN 평가 영속 캐시, 로컬 L2) |
+| V12 | `puzzles.mode`(전술·내 실수)와 내 실수 퍼즐 컬럼, 퍼즐 생성 표시를 종류별로 |
 
 이미 병합된 마이그레이션은 수정하지 않는다(훅 `flyway-guard.sh`가 차단). 변경이 필요하면 새 버전을 추가한다.
 
@@ -274,8 +275,9 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 
 | 메서드 | 경로 | 설명 |
 |--------|------|------|
-| `GET` | `/api/puzzles/random` | 무작위 퍼즐 1개와 전체·남은 퍼즐 수. 쿼리: `theme`, `exclude`(직전 퍼즐 ID), `includeSolved`. 방문자가 결과를 낸 퍼즐은 뺀다. 낼 퍼즐이 없으면 `puzzle: null` |
-| `GET` | `/api/puzzles/themes` | 테마별 퍼즐 수 (전체, 방문자가 안 푼 수) |
+| `GET` | `/api/puzzles/random` | 무작위 퍼즐 1개와 전체·남은 퍼즐 수. 쿼리: `mode`(`TACTIC`\|`MISTAKE`), `theme`(전술), `classification`·`phase`(내 실수), `exclude`(직전 퍼즐 ID), `includeSolved`. 방문자가 결과를 낸 퍼즐은 뺀다. 낼 퍼즐이 없으면 `puzzle: null` |
+| `GET` | `/api/puzzles/themes` | 전술 퍼즐의 테마별 수 (전체, 방문자가 안 푼 수) |
+| `GET` | `/api/puzzles/mistake-counts` | 내 실수 퍼즐의 분류별·장면 단계별 수 (전체, 방문자가 안 푼 수) |
 | `POST` | `/api/puzzles/{id}/attempts` | 풀이 결과 기록 `{outcome: SOLVED\|FAILED\|REVEALED, hintUsed}` → 204. 첫 기록만 남는다 |
 
 ### 패치 노트

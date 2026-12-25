@@ -17,7 +17,7 @@ paths:
 | 수 분류 값 (`brilliant`·`only`·`blunder`·`mistake`·`inaccuracy`) | `MoveClassifier`가 내는 문자열 | `features/game/types/game.ts` `MoveClassification` + `utils/moveSymbols.ts` 기호 + `components/MoveList.tsx` `CLASSIFICATION_BG` 색 + `utils/analysisStats.ts` 집계 |
 | 퍼즐 테마 18종 | `PuzzleTheme` enum | `features/puzzle/types/puzzle.ts` `PuzzleTheme` + `utils/puzzleThemes.ts` `PUZZLE_THEMES` 라벨·설명 (+ `docs/puzzle-themes.md`) |
 | 패치 종류 (`MAJOR`·`MINOR`·`PATCH`) | `patchnote/domain/PatchVersion.kt` `PatchType` (버전 모양으로 정한다) | `features/patchnote/types/patchNote.ts` `PatchType` + `utils/patchVersion.ts` `PATCH_TYPE_LABELS` 라벨 + `components/PatchNoteBadges.tsx` `TYPE_CHIP_COLORS` 색 |
-| API로 나가는 enum | `GameSource`, `TimeCategory`, `RatingBand`, `OwnerOutcome`, `PuzzleOutcome`, `Color` | 같은 이름의 유니온 타입 (`OwnerOutcome`은 `GameOutcomeFilter`, `Color`는 `color: 'WHITE' \| 'BLACK'`) |
+| API로 나가는 enum | `GameSource`, `TimeCategory`, `RatingBand`, `OwnerOutcome`, `PuzzleOutcome`, `PuzzleMode`, `GamePhase`, `Color` | 같은 이름의 유니온 타입 (`OwnerOutcome`은 `GameOutcomeFilter`, `Color`는 `color: 'WHITE' \| 'BLACK'`) |
 
 - 새 enum이나 분류 값을 API로 내보내면 이 표에 행을 추가한다
 - 프론트 쪽 라벨·색 객체는 `Record<유니온, …>`로 되어 있어, 유니온에 값을 더하면 빠진 곳이 컴파일 오류로 드러난다. 백엔드와 유니온 사이는 사람이 맞춰야 한다

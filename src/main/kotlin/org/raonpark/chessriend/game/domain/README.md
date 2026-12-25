@@ -32,13 +32,17 @@
 | `analysis/AnalysisProgress.kt` | SSE 분석 스트림 이벤트 `sealed interface`(`Progress` / `Completed`) |
 | `analysis/PositionEvalKey.kt` | 포지션 평가 캐시 키(FEN 앞 4필드 + `depth` + `multiPv`) |
 | `analysis/PieceKind.kt` | 기물 enum(`PAWN`…`KING`, chesslib 결합 분리용) |
-| `puzzle/Puzzle.kt` | 전술 퍼즐 엔티티(포지션·정답 UCI·실전 수·테마·출처 게임 ID) |
+| `analysis/GamePhase.kt` | 장면 단계 enum과 리체스 Divider 이식(`GamePhaseDivider`, MIT 고지 `NOTICE`) |
+| `analysis/EngineLine.kt` | 엔진 후보 수 한 줄(수·평가·수순)과 깊은 평가 결과 `CandidateAnalysis` |
+| `puzzle/Puzzle.kt` | 퍼즐 엔티티 — 전술·내 실수 공통(포지션·정답 UCI·실전 수·출처 게임 ID)과 종류별 불변식 |
+| `puzzle/PuzzleMode.kt` | 퍼즐 종류 enum(`TACTIC` / `MISTAKE`) |
+| `puzzle/MistakePuzzleRules.kt` | 내 실수 퍼즐 출제 규칙과 후보 판정(`CandidateGrade` 정답·괜찮은 수·실패) |
 | `puzzle/PuzzleRules.kt` | 리체스 퍼즐 생성기 규칙 이식(출제 후보·유일수·반복 제외·추크츠방 판정) |
 | `puzzle/PuzzleKind.kt` | 퍼즐 종류 enum(`MATE` / `ADVANTAGE`) |
 | `puzzle/SolutionStep.kt` | 우세 퍼즐 수순의 한 수와 강제 수 여부 |
 | `puzzle/PuzzleTheme.kt` | 전술 테마 enum 18개 (선언 순서 = 화면 표시 순서) |
 | `puzzle/PuzzleWithGame.kt` | 출제 화면용 퍼즐 + 출처 게임 묶음 |
-| `puzzle/PuzzleAttempt.kt` | 방문자별 풀이 기록, `PuzzleOutcome`, 개수·출제 필터 값객체 |
+| `puzzle/PuzzleAttempt.kt` | 방문자별 풀이 기록, `PuzzleOutcome`, 개수·출제 범위(`PuzzleScope`)·필터 값객체 |
 | `VisitorId.kt` | 익명 방문자 UUID 값객체(표준 형식 검증, 인증 아님) |
 
 ## 주요 흐름

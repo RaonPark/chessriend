@@ -16,11 +16,12 @@
 | `FolderService.kt` | `ManageFolderUseCase` | 폴더 CRUD와 게임 넣기/빼기 (중복 409, 없음 404) |
 | `SaveGameAnalysisService.kt` | `SaveGameAnalysisUseCase` | 게임 존재 확인 후 분석 저장 → 퍼즐 생성 예약 |
 | `GeneratePuzzlesService.kt` | `GeneratePuzzlesUseCase` | **전술 퍼즐 생성**(아래) |
-| `PuzzleGenerationWorker.kt` | `SchedulePuzzleGenerationUseCase` | `Channel` 큐 단일 코루틴 퍼즐 생성과 서버 시작 시 백필 |
+| `GenerateMistakePuzzlesService.kt` | `GenerateMistakePuzzlesUseCase` | **내 실수 퍼즐 생성**(아래) |
+| `PuzzleGenerationWorker.kt` | `SchedulePuzzleGenerationUseCase` | 종류마다 따로인 `Channel` 큐로 퍼즐 생성과 서버 시작 시 백필 |
 | `OpeningSummaryService.kt` | `GetOpeningSummaryUseCase` | 오프닝 머리판 집계(수순·전적·분석한 게임 평균 cp loss) |
 | `OpeningClassifier.kt` | — (`@Component`) | 수순을 재생해 가장 깊은 오프닝 포지션 이름 판정(실패 시 기존 이름 유지) |
 | `OpeningReclassificationWorker.kt` | — (`@Component`) | 서버 시작 시 저장된 게임 오프닝을 일괄 재판정 |
-| `GetPuzzleService.kt` | `GetPuzzleUseCase` | 직전 퍼즐 제외 무작위 출제와 테마별 전체/안 푼 수 조회 |
+| `GetPuzzleService.kt` | `GetPuzzleUseCase` | 직전 퍼즐 제외 무작위 출제와 테마별·내 실수 분류별·단계별 전체/안 푼 수 조회 |
 | `RecordPuzzleAttemptService.kt` | `RecordPuzzleAttemptUseCase` | 퍼즐 존재 확인 후 방문자별 첫 풀이 결과만 기록 |
 
 ## 주요 흐름 — `RunGameAnalysisService`
@@ -43,6 +44,15 @@
 3. `PuzzleRules.startKind`로 메이트/우세 퍼즐 후보를 가른다.
 4. 엔진(MultiPV 2)으로 정답 수순을 만들고 1수 메이트는 비메이트 최선수를 따로 검증한다.
 5. `PuzzleThemeTagger`와 추크츠방 엔진 비교로 테마를 붙이고 `replaceForGame`으로 교체한다.
+
+## 주요 흐름 — `GenerateMistakePuzzlesService` (내 실수 퍼즐)
+
+전술 퍼즐과 같은 예약으로 시작하지만 워커의 다른 큐에서 돈다(장면마다 몇 분 걸리는 깊은 평가가 전술 퍼즐을 막지 않게).
+
+1. 소유자 색이 없으면 생성 완료 표시만 하고 0개 처리.
+2. 내 수 중 `mistake`/`blunder`를 고르고, 그 수 직전 장면을 시작 장면으로 둔다.
+3. `CandidateEngine`(깊이 30, 후보 5개)으로 평가하고 `MistakePuzzleRules.grade`로 정답·괜찮은 수·실패를 굳힌다.
+4. `GamePhaseDivider`로 장면 단계를 매기고 `replaceForGame(MISTAKE)`로 교체한다(전술 퍼즐은 그대로).
 
 ## 데이터 접근
 

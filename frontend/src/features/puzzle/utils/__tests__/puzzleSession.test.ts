@@ -208,3 +208,95 @@ describe('solutionToSan', () => {
     expect(solutionToSan(FORK_FEN, ['d5c7', 'a1a2'])).toEqual(['Nc7+', 'a1a2'])
   })
 })
+
+// 내 실수 퍼즐 (흑 차례, 실전 28...Bd6?): 최선 Kf5, 좋은 수 f6, 그 밖(Bd6·Kd7 …)은 실패
+const MISTAKE_FEN = '8/1p3p2/p3k3/3pB3/1b1P2p1/6P1/PP3P2/5K2 b - - 2 28'
+const mistakeSession = () => createSession(MISTAKE_FEN, ['e6f5'], 'f6e5', ['f7f6'])
+
+describe('puzzleReducer — 내 실수 퍼즐 (한 수, 좋은 수)', () => {
+  it('최선수를 두면 바로 solved, SOLVED', () => {
+    const s = run(mistakeSession(), move('e6f5'))
+    expect(s.phase).toBe('solved')
+    expect(s.played).toEqual(['e6f5'])
+    expect(outcomeOf(s)).toBe('SOLVED')
+  })
+
+  it('좋은 수는 실패가 아니다 — good 단계로 보여 주고, 되돌린 뒤에도 「더 좋은 수」 표시가 남는다', () => {
+    const good = run(mistakeSession(), move('f7f6'))
+    expect(good.phase).toBe('good')
+    expect(good.failed).toBe(false)
+    expect(good.betterMoveExists).toBe(true)
+    expect(good.attempt).toEqual({ from: 'f7', to: 'f6', uci: 'f7f6', san: 'f6' })
+    expect(good.wrongMove).toBeNull()
+    expect(good.fen).not.toBe(MISTAKE_FEN)
+    expect(good.played).toEqual([])
+    expect(outcomeOf(good)).toBeNull()
+
+    const reverted = puzzleReducer(good, { type: 'revertGood' })
+    expect(reverted.phase).toBe('playing')
+    expect(reverted.fen).toBe(MISTAKE_FEN)
+    expect(reverted.attempt).toBeNull()
+    expect(reverted.betterMoveExists).toBe(true)
+    // 틀린 수 되돌리기로는 되돌리지 않는다
+    expect(puzzleReducer(good, { type: 'revertWrong' })).toBe(good)
+  })
+
+  it('좋은 수 뒤 최선수를 찾으면 SOLVED 이고 「더 좋은 수」 표시는 사라진다', () => {
+    const s = run(mistakeSession(), move('f7f6'), { type: 'revertGood' }, move('e6f5'))
+    expect(s.phase).toBe('solved')
+    expect(s.betterMoveExists).toBe(false)
+    expect(outcomeOf(s)).toBe('SOLVED')
+  })
+
+  it('실전 수를 포함한 그 밖의 수는 틀림 → FAILED, 둔 수(SAN)를 잠깐 남긴다', () => {
+    const played = run(mistakeSession(), move('b4d6'))
+    expect(played.phase).toBe('wrong')
+    expect(played.failed).toBe(true)
+    expect(played.attempt).toEqual({ from: 'b4', to: 'd6', uci: 'b4d6', san: 'Bd6' })
+    expect(outcomeOf(played)).toBe('FAILED')
+
+    const other = run(mistakeSession(), move('e6d7'))
+    expect(other.phase).toBe('wrong')
+    expect(outcomeOf(other)).toBe('FAILED')
+
+    const reverted = puzzleReducer(other, { type: 'revertWrong' })
+    expect(reverted.attempt).toBeNull()
+    expect(reverted.fen).toBe(MISTAKE_FEN)
+  })
+
+  it('좋은 수 뒤 틀린 수를 두면 「더 좋은 수」 대신 실패', () => {
+    const s = run(mistakeSession(), move('f7f6'), { type: 'revertGood' }, move('e6d7'))
+    expect(s.betterMoveExists).toBe(false)
+    expect(outcomeOf(s)).toBe('FAILED')
+  })
+
+  it('최선수가 아니어도 체크메이트면 정답', () => {
+    // 최선이 Ra7 이라 해도 Ra8# 은 메이트
+    const fen = '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1'
+    const s = run(createSession(fen, ['a1a7'], 'g7g6', ['a1a6']), move('a1a8'))
+    expect(s.phase).toBe('solved')
+    expect(outcomeOf(s)).toBe('SOLVED')
+  })
+
+  it('좋은 수를 보는 중에도 정답 보기를 누를 수 있고, 틀리지 않았으니 REVEALED', () => {
+    let s = run(mistakeSession(), move('f7f6'), { type: 'reveal' })
+    expect(s.phase).toBe('revealing')
+    expect(s.fen).toBe(MISTAKE_FEN)
+    expect(s.attempt).toBeNull()
+    expect(s.betterMoveExists).toBe(false)
+    s = puzzleReducer(s, { type: 'revealStep' })
+    expect(s.phase).toBe('revealed')
+    expect(outcomeOf(s)).toBe('REVEALED')
+  })
+
+  it('다시 풀기는 좋은 수까지 처음 상태로', () => {
+    const s = run(mistakeSession(), move('f7f6'), { type: 'revertGood' }, move('e6f5'), { type: 'reset' })
+    expect(s).toEqual(mistakeSession())
+  })
+
+  it('전술 퍼즐(좋은 수 없음)은 그대로 — 정답 아닌 수는 모두 틀림', () => {
+    const s = run(createSession(FORK_FEN, FORK_SOLUTION, 'f8e8'), move('d5f6'))
+    expect(s.phase).toBe('wrong')
+    expect(s.betterMoveExists).toBe(false)
+  })
+})

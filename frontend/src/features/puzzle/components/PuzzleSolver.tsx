@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatNumberedMove, TIME_CATEGORY_LABELS, TimeModeIcon, timeModeOf } from '@/features/game'
+import { formatEvalScore, formatNumberedMove, TIME_CATEGORY_LABELS, TimeModeIcon, timeModeOf } from '@/features/game'
 import { Icon } from '@/shared/components/Icon'
 import { NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/shared/styles/navStyles'
 import { BTN_SECONDARY } from '@/shared/styles/buttonStyles'
@@ -17,17 +17,19 @@ import {
   puzzleReducer,
   type PuzzlePhase,
   type PuzzleSession,
+  type SquarePair,
 } from '../utils/puzzleSession'
-import { buildTimeline, stepPly } from '../utils/puzzleTimeline'
+import { appendAttempt, buildTimeline, mistakeAnswerLine, stepPly } from '../utils/puzzleTimeline'
 import { playedPosition, solutionPosition, type ComparePosition, type CompareSide } from '../utils/puzzleCompare'
 import { puzzleGamePath } from '../utils/gameLink'
 import { PUZZLE_THEMES, themeLabel } from '../utils/puzzleThemes'
 import { PUZZLE_PRIMARY_BUTTON, PUZZLE_SECONDARY_BUTTON } from '../constants'
-import type { Puzzle, PuzzleOutcome } from '../types/puzzle'
+import type { MistakeClassification, MistakePuzzle, Puzzle, PuzzleOutcome, TacticPuzzle } from '../types/puzzle'
 
-/** 정답 뒤 상대가 응수하기까지 / 틀린 수를 되돌리기까지 / 정답 보기 한 수 간격 (ms) */
+/** 정답 뒤 상대가 응수하기까지 / 틀린 수를 되돌리기까지 / 좋은 수를 되돌리기까지 / 정답 보기 한 수 간격 (ms) */
 const OPPONENT_DELAY = 450
 const WRONG_REVERT_DELAY = 700
+const GOOD_REVERT_DELAY = 900
 const REVEAL_STEP_DELAY = 650
 
 interface PuzzleSolverProps {
@@ -42,12 +44,16 @@ interface PuzzleSolverProps {
  * 풀 때 패널에는 기보와 버튼만 둔다 — 상대·시간·날짜·정답 길이·내 색 안내 문구를 두지 않아 답을 미리 드러내지 않는다.
  * 틀리면 맨 위에 「실패」만, 끝나면 정답/실패 + 「내 실전과 비교」(실전에서 둔 수 ↔ 정답을 눌러 보드를 바꿔 본다).
  * 퍼즐이 바뀌면 key 로 새로 마운트한다. 끝난 뒤 분석 보드(PuzzleAnalysis)로 바꿔 볼 수 있다.
+ *
+ * 내 실수 퍼즐(mode MISTAKE, 시안 docs/mockups/puzzle-mistakes-ui.html A안)은 한 수로 끝난다.
+ * 최선수·메이트면 정답, 좋은 수(goodMoves)면 「더 좋은 수가 있습니다」 뒤 되돌림, 그 밖(실전 수 포함)은 실패.
+ * 실전과 같은 수엔 칸 위에 ? / ??, 끝나면 정답 한 줄(수 + 평가)·경기 보러 가기·최선수부터 엔진 수순.
  */
 export function PuzzleSolver({ puzzle, onNext, onResult }: PuzzleSolverProps) {
   const [session, dispatch] = useReducer(
     puzzleReducer,
     puzzle,
-    (p: Puzzle) => createSession(p.fen, p.solution, p.lastMove),
+    (p: Puzzle) => createSession(p.fen, p.solution, p.lastMove, p.goodMoves),
   )
   // 풀고 난 뒤 기보에서 고른 칸 (null = 현재 포지션)
   const [viewPly, setViewPly] = useState<number | null>(null)
@@ -55,11 +61,12 @@ export function PuzzleSolver({ puzzle, onNext, onResult }: PuzzleSolverProps) {
   const [compare, setCompare] = useState<CompareSide | null>(null)
   const [analyzing, setAnalyzing] = useState(false)
 
-  // 단계별 자동 진행: 상대 응수 / 틀린 수 되돌리기 / 정답 재생
+  // 단계별 자동 진행: 상대 응수 / 틀린 수·좋은 수 되돌리기 / 정답 재생
   useEffect(() => {
     const delays: Partial<Record<PuzzlePhase, [number, () => void]>> = {
       opponent: [OPPONENT_DELAY, () => dispatch({ type: 'opponentReply' })],
       wrong: [WRONG_REVERT_DELAY, () => dispatch({ type: 'revertWrong' })],
+      good: [GOOD_REVERT_DELAY, () => dispatch({ type: 'revertGood' })],
       revealing: [REVEAL_STEP_DELAY, () => dispatch({ type: 'revealStep' })],
     }
     const scheduled = delays[session.phase]
@@ -95,9 +102,30 @@ export function PuzzleSolver({ puzzle, onNext, onResult }: PuzzleSolverProps) {
         : timeline,
     [comparePositions.game, puzzle.history, puzzle.fen, puzzle.lastMove, timeline],
   )
+  // 내 실수: 실전에서 둔 그 수 — 다시 두면 칸 위에 ? / ??
+  const gameMark = useMemo(
+    () => (puzzle.mode === 'MISTAKE' && comparePositions.game ? { ...comparePositions.game, type: puzzle.playedClassification } : null),
+    [puzzle.mode, puzzle.playedClassification, comparePositions.game],
+  )
+  // 내 실수: 끝나면 최선수부터 엔진 수순, 풀이 중엔 되돌리기 전의 좋은 수·틀린 수를 잠깐 붙인다
+  const mistakeTimeline = useMemo(() => {
+    if (puzzle.mode !== 'MISTAKE') return null
+    const played = finished ? mistakeAnswerLine(puzzle.bestLine, session.played) : session.played
+    const base = buildTimeline({ history: puzzle.history, fen: puzzle.fen, lastMove: puzzle.lastMove, played })
+    const { attempt } = session
+    if (!attempt) return base
+    const kind = session.phase === 'good' ? 'puzzle' : gameMark && sameSquares(attempt, gameMark) ? 'played' : 'tried'
+    return appendAttempt(base, puzzle.history.length + session.played.length, { ...attempt, fen: session.fen }, kind)
+  }, [puzzle, finished, session, gameMark])
+  const liveTimeline = mistakeTimeline ?? timeline
   const compared = finished && compare ? comparePositions[compare] : null
-  const shownTimeline = compare === 'game' ? gameTimeline : timeline
-  const livePly = timeline.length > 0 ? timeline[timeline.length - 1].ply : null
+  const shownTimeline = compare === 'game' ? gameTimeline : liveTimeline
+  const livePly =
+    puzzle.mode === 'MISTAKE'
+      ? puzzle.history.length - 1 + session.played.length + (session.attempt ? 1 : 0)
+      : timeline.length > 0
+        ? timeline[timeline.length - 1].ply
+        : null
   // 기보에서 따로 고르지 않았을 때 강조할 칸: 비교 중이면 퍼즐 첫 수, 아니면 마지막 수
   const anchorPly = compared ? puzzle.history.length : livePly
   const viewed = finished && viewPly != null ? shownTimeline.find((p) => p.ply === viewPly && p.fen != null) : undefined
@@ -147,7 +175,12 @@ export function PuzzleSolver({ puzzle, onNext, onResult }: PuzzleSolverProps) {
           // 정답 보기로 본 수에는 ✓를 붙이지 않는다 — 직접 찾았을 때만
           marker: compare === 'solution' && solved ? ({ square: compared.to, type: 'good' } as const) : null,
         }
-      : { fen: session.fen, lastMove: session.lastMove, marker: markerOf(session) }
+      : {
+          fen: session.fen,
+          // 좋은 수는 틀린 수가 아니라 보통 수처럼 강조한다
+          lastMove: session.phase === 'good' && session.attempt ? { from: session.attempt.from, to: session.attempt.to } : session.lastMove,
+          marker: markerOf(session, gameMark),
+        }
   const showingLive = !compared && !viewed
 
   return (
@@ -173,37 +206,59 @@ export function PuzzleSolver({ puzzle, onNext, onResult }: PuzzleSolverProps) {
         >
           {finished ? (
             <section aria-label="퍼즐 결과" className="flex min-h-0 flex-1 flex-col">
-              <ResultHead puzzle={puzzle} solved={solved} hintUsed={session.hintUsed} />
-              <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
-                <CompareSection
-                  puzzle={puzzle}
-                  solved={solved}
-                  compare={compare}
-                  positions={comparePositions}
-                  onCompare={toggleCompare}
-                />
-                <div className="border-t border-stone-200 px-1 py-3 dark:border-stone-800">
-                  <p className="mb-1.5 px-3 text-[13px] font-bold text-stone-800 dark:text-stone-100">
-                    {compare === 'game' ? '실전 기보' : '정답 수순'}
-                  </p>
-                  <PuzzleMoveList
-                    className="max-h-64 xl:max-h-none"
-                    timeline={shownTimeline}
-                    opponentClassification={puzzle.opponentClassification}
-                    currentPly={viewed ? viewed.ply : anchorPly}
-                    onSelect={selectPly}
-                  />
-                </div>
-              </div>
+              {puzzle.mode === 'MISTAKE' ? (
+                <>
+                  <OutcomeHead solved={solved} />
+                  <MistakeAnswer puzzle={puzzle} bestSan={comparePositions.solution?.san ?? null} />
+                  {/* 정답 한 줄은 그대로 두고 기보만 스크롤 — 게임이 길어도 퍼즐 장면(최선수)이 보이게 */}
+                  <div className="flex min-h-0 flex-1 flex-col border-t border-stone-200 px-1 py-3 dark:border-stone-800">
+                    <PuzzleMoveList
+                      className="max-h-64 xl:max-h-none"
+                      timeline={shownTimeline}
+                      opponentClassification={null}
+                      playedClassification={puzzle.playedClassification}
+                      currentPly={viewed ? viewed.ply : anchorPly}
+                      onSelect={selectPly}
+                      startAtEnd
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <ResultHead puzzle={puzzle} solved={solved} hintUsed={session.hintUsed} />
+                  <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
+                    <CompareSection
+                      puzzle={puzzle}
+                      solved={solved}
+                      compare={compare}
+                      positions={comparePositions}
+                      onCompare={toggleCompare}
+                    />
+                    <div className="border-t border-stone-200 px-1 py-3 dark:border-stone-800">
+                      <p className="mb-1.5 px-3 text-[13px] font-bold text-stone-800 dark:text-stone-100">
+                        {compare === 'game' ? '실전 기보' : '정답 수순'}
+                      </p>
+                      <PuzzleMoveList
+                        className="max-h-64 xl:max-h-none"
+                        timeline={shownTimeline}
+                        opponentClassification={puzzle.opponentClassification}
+                        currentPly={viewed ? viewed.ply : anchorPly}
+                        onSelect={selectPly}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
             </section>
           ) : (
             <>
-              {session.failed && <FailedHead />}
+              {session.betterMoveExists ? <BetterMoveHead /> : session.failed && <OutcomeHead solved={false} />}
               <div className="flex min-h-0 flex-1 flex-col px-1 py-2">
                 <PuzzleMoveList
                   className="max-h-64 xl:max-h-none"
-                  timeline={timeline}
+                  timeline={liveTimeline}
                   opponentClassification={puzzle.opponentClassification}
+                  playedClassification={puzzle.playedClassification}
                   currentPly={livePly}
                 />
               </div>
@@ -260,9 +315,20 @@ export function PuzzleSolver({ puzzle, onNext, onResult }: PuzzleSolverProps) {
   )
 }
 
-/** 칸 위 표시: 틀린 수 ✗ / 방금 둔 정답 수 ✓ (정답 보기로 재생한 수엔 없음) */
-function markerOf(session: PuzzleSession): SquareMarker | null {
-  if (session.phase === 'wrong' && session.wrongMove) return { square: session.wrongMove.to, type: 'bad' }
+function sameSquares(a: SquarePair, b: SquarePair): boolean {
+  return a.from === b.from && a.to === b.to
+}
+
+/**
+ * 칸 위 표시: 틀린 수 ✗ / 방금 둔 정답 수 ✓ (정답 보기로 재생한 수엔 없음).
+ * 내 실수 퍼즐: 실전과 같은 수면 ✗ 대신 그 수의 기보 기호(? / ??), 좋은 수면 흰 바탕 ✓
+ */
+function markerOf(session: PuzzleSession, gameMark: (SquarePair & { type: MistakeClassification }) | null): SquareMarker | null {
+  if (session.phase === 'wrong' && session.wrongMove) {
+    const type = gameMark && sameSquares(session.wrongMove, gameMark) ? gameMark.type : 'bad'
+    return { square: session.wrongMove.to, type }
+  }
+  if (session.phase === 'good' && session.attempt) return { square: session.attempt.to, type: 'decent' }
   if ((session.phase === 'opponent' || session.phase === 'solved') && session.lastMove) {
     return { square: session.lastMove.to, type: 'good' }
   }
@@ -293,17 +359,62 @@ function OutcomeLabel({ solved, children }: { solved: boolean; children?: React.
   )
 }
 
-/** 한 번 틀린 뒤 — 결과는 실패로 확정, 계속 둘 수는 있다 */
-function FailedHead() {
+/**
+ * 정답/실패 한 줄 — 한 번 틀린 뒤(결과는 실패로 확정, 계속 둘 수는 있다)와
+ * 내 실수 퍼즐의 결과 머리(정답/실패만)에 쓴다
+ */
+function OutcomeHead({ solved }: { solved: boolean }) {
   return (
-    <div className={`px-4 py-3.5 ${OUTCOME_HEAD.failed}`}>
-      <OutcomeLabel solved={false} />
+    <div className={`px-4 py-3.5 ${solved ? OUTCOME_HEAD.solved : OUTCOME_HEAD.failed}`}>
+      <OutcomeLabel solved={solved} />
     </div>
   )
 }
 
+/** 내 실수 퍼즐에서 좋은 수(goodMoves)를 둔 뒤 — 실패가 아니고, 되돌린 뒤 다음 수를 둘 때까지 남는다 */
+function BetterMoveHead() {
+  return (
+    <div className={`px-4 py-3.5 ${OUTCOME_HEAD.solved}`}>
+      <div role="status" className="flex items-center gap-2 text-[16px] font-extrabold text-win dark:text-win-dark">
+        <span
+          aria-hidden
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-win bg-white text-win dark:border-win-dark dark:bg-transparent dark:text-win-dark"
+        >
+          <CheckIcon className="h-3.5 w-3.5" strokeWidth={3} />
+        </span>
+        더 좋은 수가 있습니다
+      </div>
+    </div>
+  )
+}
+
+/** 내 실수 퍼즐 결과 — 정답 한 줄(최선수 + 평가, 백 기준)과 경기 보러 가기 */
+function MistakeAnswer({ puzzle, bestSan }: { puzzle: MistakePuzzle; bestSan: string | null }) {
+  const evaluation = puzzle.answerEval
+  const hasEval = evaluation != null && (evaluation.cp != null || evaluation.mate != null)
+  return (
+    <section aria-label="정답" className="px-3 py-3">
+      {bestSan && (
+        <div className="flex w-full items-center gap-3 px-3 py-2.5 text-[14px]">
+          <span className="w-12 text-[13px] text-stone-500 dark:text-stone-400">정답</span>
+          <b className="tabular-nums text-stone-900 dark:text-stone-50">{formatNumberedMove(puzzle.moveIndex, bestSan)}</b>
+          {hasEval && (
+            <span className="ml-auto text-[14px] font-semibold tabular-nums text-stone-700 dark:text-stone-200">
+              {formatEvalScore({ cp: evaluation.cp ?? null, mate: evaluation.mate ?? null })}
+            </span>
+          )}
+        </div>
+      )}
+      <Link to={puzzleGamePath(puzzle)} className={`${BTN_SECONDARY} mt-2 w-full`}>
+        <BoardIcon />
+        경기 보러 가기
+      </Link>
+    </section>
+  )
+}
+
 /** 결과 머리 — 정답/실패(+ 힌트 사용), 오른쪽에 전술 테마(마우스를 올리면 설명) */
-function ResultHead({ puzzle, solved, hintUsed }: { puzzle: Puzzle; solved: boolean; hintUsed: boolean }) {
+function ResultHead({ puzzle, solved, hintUsed }: { puzzle: TacticPuzzle; solved: boolean; hintUsed: boolean }) {
   const playerMoveCount = Math.ceil(puzzle.solution.length / 2)
   return (
     <div className={`px-4 py-3.5 ${solved ? OUTCOME_HEAD.solved : OUTCOME_HEAD.failed}`}>
@@ -340,7 +451,7 @@ function ResultHead({ puzzle, solved, hintUsed }: { puzzle: Puzzle; solved: bool
  * 둘 수 없는 수(예상 밖 데이터)는 버튼을 숨긴다
  */
 function CompareSection({ puzzle, solved, compare, positions, onCompare }: {
-  puzzle: Puzzle
+  puzzle: TacticPuzzle
   solved: boolean
   compare: CompareSide | null
   positions: Record<CompareSide, ComparePosition | null>

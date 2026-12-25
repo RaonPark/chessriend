@@ -8,7 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.raonpark.chessriend.game.domain.analysis.PositionEval
+import org.raonpark.chessriend.game.domain.analysis.CandidateAnalysis
 import org.raonpark.chessriend.shared.exception.EngineTimeoutException
 import org.raonpark.chessriend.shared.exception.EngineUnavailableException
 import java.io.BufferedReader
@@ -51,12 +51,35 @@ class UciStockfishProcess private constructor(
         depth: Int,
         timeoutMs: Long,
         searchMoves: List<String>,
-    ): EngineSearchResult = withContext(Dispatchers.IO) {
+    ): EngineSearchResult {
+        val go = if (searchMoves.isEmpty()) "go depth $depth" else "go depth $depth searchmoves ${searchMoves.joinToString(" ")}"
+        val (eval, completed) = search(fen, go, timeoutMs) { lines ->
+            UciParser.extractPositionEval(lines, fen) ?: throw EngineTimeoutException("No evaluation produced for position")
+        }
+        return EngineSearchResult(eval = eval, completed = completed)
+    }
+
+    /**
+     * 후보 수 여러 개(MultiPV — [start] 때 정한 수)와 각 수순을 [depth] 까지 평가한다.
+     * [timeoutMs] 초과 시 `stop` 으로 조기 종료하고, 모든 순위가 나온 가장 깊은 깊이의 결과를 돌려준다.
+     */
+    override suspend fun analyzeLines(fen: String, depth: Int, timeoutMs: Long): CandidateAnalysis =
+        search(fen, "go depth $depth", timeoutMs) { lines ->
+            UciParser.extractCandidates(lines, fen) ?: throw EngineTimeoutException("No candidate lines produced for position")
+        }.first
+
+    /**
+     * [fen] 에서 [go] 로 탐색하고 `bestmove` 까지의 줄을 [parse] 한다. 두 번째 값은 요청한 깊이까지 끝냈는지
+     * (시간 초과·취소로 `stop` 을 보냈으면 false).
+     */
+    private suspend fun <T> search(
+        fen: String,
+        go: String,
+        timeoutMs: Long,
+        parse: (List<String>) -> T,
+    ): Pair<T, Boolean> = withContext(Dispatchers.IO) {
         send("position fen $fen")
-        send(
-            if (searchMoves.isEmpty()) "go depth $depth"
-            else "go depth $depth searchmoves ${searchMoves.joinToString(" ")}"
-        )
+        send(go)
 
         val finished = AtomicBoolean(false)
         val stopRequested = AtomicBoolean(false)
@@ -78,10 +101,10 @@ class UciStockfishProcess private constructor(
         }
 
         try {
-            val eval = readEval(fen)
+            val lines = readUntilBestMove()
             finished.set(true)
             currentCoroutineContext().ensureActive()
-            EngineSearchResult(eval = eval, completed = !stopRequested.get())
+            parse(lines) to !stopRequested.get()
         } finally {
             finished.set(true)
             watchdog.cancel()
@@ -137,8 +160,8 @@ class UciStockfishProcess private constructor(
         }
     }
 
-    private fun readEval(fen: String): PositionEval {
-        // bestmove 가 올 때까지 모든 라인을 모은 뒤 MultiPV 1·2순위를 한 번에 추출한다.
+    /** `bestmove` 가 올 때까지 모든 줄을 모은다 — 평가는 다 모은 뒤 한 번에 추출한다 */
+    private fun readUntilBestMove(): List<String> {
         val lines = ArrayList<String>()
         while (true) {
             val line = reader.readLine() ?: run {
@@ -147,8 +170,7 @@ class UciStockfishProcess private constructor(
             lines += line
             if (line.startsWith("bestmove")) break
         }
-        return UciParser.extractPositionEval(lines, fen)
-            ?: throw EngineTimeoutException("No evaluation produced for position")
+        return lines
     }
 
     private fun send(command: String) = synchronized(writeLock) {

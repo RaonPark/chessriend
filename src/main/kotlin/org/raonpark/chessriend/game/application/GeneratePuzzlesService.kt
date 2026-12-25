@@ -9,6 +9,7 @@ import org.raonpark.chessriend.game.domain.GameAnalysisData
 import org.raonpark.chessriend.game.domain.analysis.PositionEval
 import org.raonpark.chessriend.game.domain.puzzle.Puzzle
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleKind
+import org.raonpark.chessriend.game.domain.puzzle.PuzzleMode
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleRules
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleTheme
 import org.raonpark.chessriend.game.domain.puzzle.SolutionStep
@@ -33,7 +34,7 @@ private val log = KotlinLogging.logger {}
  * 4) 저장된 평가(상대 수 직전·직후)와 기물 점수로 메이트 퍼즐인지 우세 퍼즐인지 정한다([PuzzleRules.startKind]).
  * 5) 엔진(MultiPV 2)으로 정답 수순을 만든다 — 메이트는 [mateLine], 우세는 [advantageLine].
  * 6) 정답 라인의 전술 테마를 판정한다 — 보드 기하는 [PuzzleThemeTagger], 추크츠방만 엔진(널 무브 비교).
- * 7) 실전에서 내가 둔 수의 분류로 찾음/놓침을 표시하고, 게임의 퍼즐을 통째로 교체한다.
+ * 7) 실전에서 내가 둔 수의 분류로 찾음/놓침을 표시하고, 게임의 전술 퍼즐을 통째로 교체한다(내 실수 퍼즐은 그대로).
  */
 @Service
 class GeneratePuzzlesService(
@@ -50,7 +51,7 @@ class GeneratePuzzlesService(
         val analysis = gameAnalysisRepository.findByGameId(gameId) ?: return 0
 
         val puzzles = buildPuzzles(gameId, game, analysis)
-        puzzleRepository.replaceForGame(gameId, puzzles)
+        puzzleRepository.replaceForGame(gameId, PuzzleMode.TACTIC, puzzles)
         log.info { "puzzles generated: gameId=$gameId count=${puzzles.size}" }
         return puzzles.size
     }

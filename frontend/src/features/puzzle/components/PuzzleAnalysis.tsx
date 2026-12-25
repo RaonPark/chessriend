@@ -35,11 +35,13 @@ interface PuzzleAnalysisProps {
 }
 
 /**
- * 퍼즐을 푼 뒤 분석 보드 — 퍼즐 수순(상대 실수 + 정답)을 브라우저 Stockfish로 차례로 평가하고,
+ * 퍼즐을 푼 뒤 분석 보드 — 퍼즐 수순(시작 직전 상대 수 + 정답, 내 실수 퍼즐은 최선수부터 엔진 수순)을 브라우저 Stockfish로 차례로 평가하고,
  * 보드에서 양쪽 수를 자유롭게 두며 이어서 분석한다. 최선수 화살표는 설정을 따른다.
  */
 export function PuzzleAnalysis({ puzzle, onExit, onNext }: PuzzleAnalysisProps) {
-  const [line, setLine] = useState<AnalysisLine>(() => createAnalysisLine(puzzle.fen, puzzle.solution))
+  const [line, setLine] = useState<AnalysisLine>(() =>
+    createAnalysisLine(puzzle.fen, puzzle.mode === 'MISTAKE' && puzzle.bestLine.length > 0 ? puzzle.bestLine : puzzle.solution),
+  )
   const showBestMoveArrow = useSettingsStore((s) => s.showBestMoveArrow)
 
   const mistakePly = puzzle.moveIndex - 1

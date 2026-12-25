@@ -1,6 +1,8 @@
 package org.raonpark.chessriend.game.adapter.out.engine
 
 import org.raonpark.chessriend.game.domain.EvalScore
+import org.raonpark.chessriend.game.domain.analysis.CandidateAnalysis
+import org.raonpark.chessriend.game.domain.analysis.EngineLine
 import org.raonpark.chessriend.game.domain.analysis.PositionEval
 
 /**
@@ -63,6 +65,51 @@ object UciParser {
             secondBest = latest[2]?.score,
             bestMove = first.move ?: bestMoveToken,
         )
+    }
+
+    /** `info` 한 줄의 후보 수순 — [score] 는 백 관점, [pv] 는 UCI 수열 */
+    data class UciPvLine(val depth: Int, val multipv: Int, val score: EvalScore, val pv: List<String>)
+
+    private val DEPTH = Regex("""\bdepth (\d+)""")
+    private val PV = Regex("""\bpv (.+)$""")
+    private val BOUND = Regex("""\b(upperbound|lowerbound)\b""")
+    private val WHITESPACE = Regex("\\s+")
+
+    /**
+     * 점수와 수순이 함께 있는 `info` 줄을 [UciPvLine] 으로. 경계 점수(`upperbound`·`lowerbound`)는 확정 값이 아니라 버린다.
+     * multipv 표기가 없으면 1번 라인으로 본다.
+     */
+    fun parsePvLine(line: String, flip: Int): UciPvLine? {
+        if (!line.startsWith("info") || BOUND.containsMatchIn(line)) return null
+        val score = parseScore(line, flip) ?: return null
+        val depth = DEPTH.find(line)?.groupValues?.get(1)?.toInt() ?: return null
+        val pv = PV.find(line)?.groupValues?.get(1)?.trim()?.split(WHITESPACE)?.filter { it.isNotEmpty() }
+        if (pv.isNullOrEmpty()) return null
+        val multipv = MULTIPV.find(line)?.groupValues?.get(1)?.toInt() ?: 1
+        return UciPvLine(depth = depth, multipv = multipv, score = score, pv = pv)
+    }
+
+    /**
+     * `bestmove` 이전까지의 라인에서 후보 수(MultiPV)들을 뽑는다(백 관점).
+     *
+     * 깊이마다 1·2·…순위가 따로 갱신되므로, **모든 순위가 나온 가장 깊은 깊이**의 묶음을 쓴다.
+     * 시간 상한으로 탐색이 중간에 멈추면 마지막 깊이는 일부 순위만 나와 있어서, 깊이가 섞이지 않게 한 단계 앞을 쓴다.
+     * 수순 줄이 하나도 없으면 null.
+     */
+    fun extractCandidates(lines: List<String>, fen: String): CandidateAnalysis? {
+        val flip = flipFor(fen)
+        val byDepth = sortedMapOf<Int, MutableMap<Int, UciPvLine>>()
+        for (line in lines) {
+            if (line.startsWith("bestmove")) break
+            parsePvLine(line, flip)?.let { byDepth.getOrPut(it.depth) { HashMap() }[it.multipv] = it }
+        }
+        if (byDepth.isEmpty()) return null
+        val width = byDepth.values.maxOf { it.keys.max() }
+        val (depth, ranked) = byDepth.entries.reversed().firstOrNull { (_, ranked) -> (1..width).all { it in ranked } }
+            ?: byDepth.entries.last()
+        val candidates = (1..width).mapNotNull { ranked[it] }
+            .map { EngineLine(move = it.pv.first(), score = it.score, pv = it.pv) }
+        return CandidateAnalysis(lines = candidates, depth = depth)
     }
 
     /**

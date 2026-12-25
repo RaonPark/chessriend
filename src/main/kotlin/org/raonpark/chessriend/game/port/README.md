@@ -19,8 +19,9 @@
 | `ManageFolderUseCase` | `getFolders`, `createFolder`, `renameFolder`, `deleteFolder`, `addGames`/`removeGames` | 폴더 CRUD와 게임별 폴더 조회 |
 | `RunGameAnalysisUseCase` | `runAnalysis` | 백엔드 Stockfish 분석 실행(진행률 SSE 스트림) |
 | `GeneratePuzzlesUseCase` | `generateForGame` | 분석된 게임의 전술 퍼즐 재생성 |
+| `GenerateMistakePuzzlesUseCase` | `generateForGame` | 분석된 게임의 내 실수 퍼즐 재생성 |
 | `SchedulePuzzleGenerationUseCase` | `schedule` | 퍼즐 생성을 백그라운드 큐에 예약(즉시 반환) |
-| `GetPuzzleUseCase` | `getRandom`, `count`, `countByTheme` | 무작위 퍼즐 출제 및 테마별 전체/안 푼 수 조회 |
+| `GetPuzzleUseCase` | `getRandom`, `count`, `countByTheme`, `countMistakes` | 무작위 퍼즐 출제 및 테마별·내 실수 분류별·단계별 전체/안 푼 수 조회 |
 | `RecordPuzzleAttemptUseCase` | `record` | 방문자·퍼즐당 첫 풀이 결과만 기록 |
 | `SaveGameAnalysisUseCase` | `saveAnalysis` | 분석 결과 저장 |
 
@@ -35,10 +36,11 @@
 | `FolderRepository` | `insert`, `findById`, `existsByName`, `findAllWithCounts`, `rename`, `delete`, `addGames`/`removeGames` | `persistence/FolderPersistenceAdapter` |
 | `ChessGameClient` | `fetchGames`, `source` | `client/LichessClient`, `client/ChessComClient` |
 | `ChessRules` | `parsePgn`, `reconstructFens`, `analyzeMove`, `applyUci`, `isGameOver`, `materialDiff` 등 | `chess/ChesslibAdapter` |
-| `PuzzleRepository` | `replaceForGame`, `findRandom`, `existsById`, `count`, `countByTheme`, `findGameIdsPendingGeneration` | `persistence/PuzzlePersistenceAdapter` |
+| `PuzzleRepository` | `replaceForGame`, `findRandom`, `existsById`, `count`, `countByTheme`, `countMistakes`, `findGameIdsPendingGeneration` | `persistence/PuzzlePersistenceAdapter` |
 | `PuzzleAttemptRepository` | `recordFirst` | `persistence/PuzzlePersistenceAdapter` |
 | `PuzzleThemeTagger` | `tag`, `zugzwangProbes` | `chess/ChesslibPuzzleThemeTagger` |
 | `ChessEngine` | `evaluate`, `evaluateAmong` | `engine/StockfishEngineAdapter` |
+| `CandidateEngine` | `analyze` | `engine/StockfishCandidateEngineAdapter` |
 | `PositionEvalCache` | `get`, `put` | `cache/LocalPositionEvalCacheAdapter`, `cache/RedisPositionEvalCacheAdapter` |
 | `PositionEvalRepository` | `findByKey`, `upsert` | `persistence/PositionEvalCachePersistenceAdapter` |
 | `OpeningBook` | `lookup`, `lineOf` | `chess/LichessOpeningBook` |

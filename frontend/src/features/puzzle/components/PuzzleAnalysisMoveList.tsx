@@ -2,11 +2,13 @@ import { useEffect, useRef } from 'react'
 import { MOVE_SYMBOLS, formatNumberedMove, type EvalResult } from '@/features/game'
 import type { AnalysisCell, AnalysisCursor, AnalysisRow } from '../utils/analysisLine'
 import { formatScore } from '../utils/puzzleFormat'
+import type { MistakeClassification } from '../types/puzzle'
 
 interface PuzzleAnalysisMoveListProps {
   rows: AnalysisRow[]
   cursor: AnalysisCursor
-  opponentClassification: 'mistake' | 'blunder'
+  /** 시작 직전 상대 수의 기보 기호 — 내 실수 퍼즐은 null (기호 없음) */
+  opponentClassification: MistakeClassification | null
   /** 탐색이 끝난 장면의 평가 (없으면 null → … 표시) */
   resultOf: (fen: string) => EvalResult | null
   onSelect: (cursor: AnalysisCursor) => void
@@ -20,7 +22,7 @@ const sameCursor = (a: AnalysisCursor, b: AnalysisCursor) => a.line === b.line &
  */
 export function PuzzleAnalysisMoveList({ rows, cursor, opponentClassification, resultOf, onSelect }: PuzzleAnalysisMoveListProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const symbol = MOVE_SYMBOLS[opponentClassification]
+  const symbol = opponentClassification ? MOVE_SYMBOLS[opponentClassification] : null
 
   // 지금 수가 보이도록 목록 안에서만 스크롤
   useEffect(() => {
@@ -88,7 +90,7 @@ function ScoreText({ score }: { score: EvalResult | null }) {
   )
 }
 
-function MoveCell({ cell, isCurrent, score, onSelect, symbol }: CellProps & { symbol: { symbol: string; className: string } }) {
+function MoveCell({ cell, isCurrent, score, onSelect, symbol }: CellProps & { symbol: { symbol: string; className: string } | null }) {
   const current = cell.kind === 'mine' ? 'bg-indigo-100 dark:bg-indigo-900/40' : 'bg-board-light/60 dark:bg-board-dark/25'
   return (
     <button
@@ -101,7 +103,7 @@ function MoveCell({ cell, isCurrent, score, onSelect, symbol }: CellProps & { sy
     >
       <span className={TONE[cell.kind]}>
         {cell.san}
-        {cell.kind === 'mistake' && <span className={`font-bold ${symbol.className}`}>{symbol.symbol}</span>}
+        {cell.kind === 'mistake' && symbol && <span className={`font-bold ${symbol.className}`}>{symbol.symbol}</span>}
       </span>
       <ScoreText score={score} />
     </button>

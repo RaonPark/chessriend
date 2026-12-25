@@ -16,9 +16,16 @@ import org.raonpark.chessriend.game.domain.TimeCategory
 import org.raonpark.chessriend.game.domain.Move
 import org.raonpark.chessriend.game.domain.TimeControl
 import org.raonpark.chessriend.game.domain.VisitorId
+import org.raonpark.chessriend.game.domain.EvalScore
+import org.raonpark.chessriend.game.domain.analysis.GamePhase
+import org.raonpark.chessriend.game.domain.puzzle.CandidateGrade
+import org.raonpark.chessriend.game.domain.puzzle.MistakeCandidate
+import org.raonpark.chessriend.game.domain.puzzle.MistakePuzzleCounts
+import org.raonpark.chessriend.game.domain.puzzle.PuzzleMode
 import org.raonpark.chessriend.game.domain.puzzle.Puzzle
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleCount
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleFilter
+import org.raonpark.chessriend.game.domain.puzzle.PuzzleScope
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleOutcome
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleTheme
 import org.raonpark.chessriend.game.domain.puzzle.PuzzleWithGame
@@ -213,6 +220,87 @@ class PuzzleControllerTest {
     }
 
     @Test
+    fun `전술 퍼즐 응답에는 종류가 TACTIC 이고 내 실수 전용 필드는 비어 있다`() {
+        webTestClient.get()
+            .uri("/api/puzzles/random")
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$.puzzle.mode").isEqualTo("TACTIC")
+            .jsonPath("$.puzzle.playedClassification").doesNotExist()
+            .jsonPath("$.puzzle.phase").doesNotExist()
+            .jsonPath("$.puzzle.goodMoves.length()").isEqualTo(0)
+            .jsonPath("$.puzzle.bestLine.length()").isEqualTo(0)
+            .jsonPath("$.puzzle.answerEval").doesNotExist()
+    }
+
+    @Test
+    fun `GET random 의 mode=MISTAKE 와 분류·단계로 내 실수 퍼즐과 그 수를 돌려준다 (대소문자 무관)`() {
+        webTestClient.get()
+            .uri("/api/puzzles/random?mode=mistake&classification=BLUNDER&phase=endgame")
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$.totalCount").isEqualTo(2)
+            .jsonPath("$.remainingCount").isEqualTo(2)
+            .jsonPath("$.puzzle.id").isEqualTo("11")
+            .jsonPath("$.puzzle.mode").isEqualTo("MISTAKE")
+            .jsonPath("$.puzzle.opponentClassification").doesNotExist()
+            .jsonPath("$.puzzle.playedClassification").isEqualTo("blunder")
+            .jsonPath("$.puzzle.phase").isEqualTo("ENDGAME")
+            .jsonPath("$.puzzle.solution[0]").isEqualTo("e6f5")
+            .jsonPath("$.puzzle.goodMoves.length()").isEqualTo(1)
+            .jsonPath("$.puzzle.goodMoves[0]").isEqualTo("f7f6")
+            .jsonPath("$.puzzle.bestLine.length()").isEqualTo(3)
+            .jsonPath("$.puzzle.answerEval.cp").isEqualTo(-363)
+            .jsonPath("$.puzzle.themes.length()").isEqualTo(0)
+    }
+
+    @Test
+    fun `알 수 없는 종류·분류·단계는 400`() {
+        listOf(
+            "/api/puzzles/random?mode=NOPE",
+            "/api/puzzles/random?mode=MISTAKE&classification=inaccuracy",
+            "/api/puzzles/random?mode=MISTAKE&phase=NOPE",
+        ).forEach { uri ->
+            webTestClient.get().uri(uri).exchange().expectStatus().isBadRequest
+        }
+    }
+
+    @Test
+    fun `종류에 맞지 않는 필터는 400 — 전술에 분류·단계, 내 실수에 테마`() {
+        listOf(
+            "/api/puzzles/random?classification=blunder",
+            "/api/puzzles/random?mode=TACTIC&phase=ENDGAME",
+            "/api/puzzles/random?mode=MISTAKE&theme=FORK",
+        ).forEach { uri ->
+            webTestClient.get().uri(uri).exchange().expectStatus().isBadRequest
+        }
+    }
+
+    @Test
+    fun `GET mistake-counts 는 전체·분류별·단계별 수와 남은 수를 돌려준다`() {
+        webTestClient.get()
+            .uri("/api/puzzles/mistake-counts")
+            .header(PuzzleController.VISITOR_HEADER, VISITOR)
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$.totalCount").isEqualTo(3)
+            .jsonPath("$.remainingCount").isEqualTo(2)
+            .jsonPath("$.classifications.length()").isEqualTo(2)
+            .jsonPath("$.classifications[0].classification").isEqualTo("blunder")
+            .jsonPath("$.classifications[0].count").isEqualTo(2)
+            .jsonPath("$.classifications[0].remaining").isEqualTo(1)
+            .jsonPath("$.classifications[1].classification").isEqualTo("mistake")
+            .jsonPath("$.phases.length()").isEqualTo(3)
+            .jsonPath("$.phases[0].phase").isEqualTo("OPENING")
+            .jsonPath("$.phases[0].count").isEqualTo(0)
+            .jsonPath("$.phases[2].phase").isEqualTo("ENDGAME")
+            .jsonPath("$.phases[2].remaining").isEqualTo(1)
+    }
+
+    @Test
     fun `POST attempts 는 결과를 기록하고 204`() {
         webTestClient.post()
             .uri("/api/puzzles/7/attempts")
@@ -301,18 +389,54 @@ class PuzzleControllerTest {
             createdAt = Instant.parse("2026-12-07T00:00:00Z"),
         )
 
+        private fun mistakePuzzle(id: Long) = Puzzle(
+            id = id,
+            gameId = 351049825678000128L,
+            mode = PuzzleMode.MISTAKE,
+            moveIndex = 2,
+            color = Color.WHITE,
+            fen = "fen",
+            lastMove = "e7e5",
+            lastMoveSan = "e5",
+            opponentClassification = null,
+            solution = listOf("e6f5"),
+            playedSan = "Rg2",
+            foundInGame = false,
+            playedClassification = "blunder",
+            phase = GamePhase.ENDGAME,
+            candidates = listOf(
+                MistakeCandidate("e6f5", EvalScore(cp = -363), CandidateGrade.BEST),
+                MistakeCandidate("f7f6", EvalScore(cp = -130), CandidateGrade.GOOD),
+                MistakeCandidate("b4d6", EvalScore(mate = 7), CandidateGrade.BAD),
+            ),
+            bestLine = listOf("e6f5", "f1e2", "f5e4"),
+            createdAt = Instant.parse("2026-12-24T00:00:00Z"),
+        )
+
         @Bean
         @Primary
         fun getPuzzleUseCase(): GetPuzzleUseCase = mockk<GetPuzzleUseCase>().apply {
             val visitor = VisitorId.parse(VISITOR)
+            val mistakeScope = PuzzleScope(mode = PuzzleMode.MISTAKE, classification = "blunder", phase = GamePhase.ENDGAME)
+            coEvery { getRandom(PuzzleFilter(scope = mistakeScope)) } returns PuzzleWithGame(mistakePuzzle(11L), game)
+            coEvery { count(mistakeScope, null) } returns PuzzleCount(total = 2, remaining = 2)
+            coEvery { countMistakes(visitor) } returns MistakePuzzleCounts(
+                total = PuzzleCount(total = 3, remaining = 2),
+                byClassification = mapOf("blunder" to PuzzleCount(2, 1), "mistake" to PuzzleCount(1, 1)),
+                byPhase = mapOf(
+                    GamePhase.OPENING to PuzzleCount(0, 0),
+                    GamePhase.MIDDLEGAME to PuzzleCount(2, 1),
+                    GamePhase.ENDGAME to PuzzleCount(1, 1),
+                ),
+            )
             coEvery { getRandom(PuzzleFilter()) } returns PuzzleWithGame(puzzle(7L), game)
             coEvery { getRandom(PuzzleFilter(excludeId = 7L)) } returns PuzzleWithGame(puzzle(8L), game)
             coEvery { getRandom(PuzzleFilter(excludeId = 999L)) } returns null
-            coEvery { getRandom(PuzzleFilter(theme = PuzzleTheme.SKEWER)) } returns PuzzleWithGame(puzzle(9L), game)
+            coEvery { getRandom(PuzzleFilter(scope = PuzzleScope(theme = PuzzleTheme.SKEWER))) } returns PuzzleWithGame(puzzle(9L), game)
             coEvery { getRandom(PuzzleFilter(unsolvedBy = visitor)) } returns PuzzleWithGame(puzzle(10L), game)
-            coEvery { count(null, null) } returns PuzzleCount(total = 3, remaining = 3)
-            coEvery { count(PuzzleTheme.SKEWER, null) } returns PuzzleCount(total = 1, remaining = 1)
-            coEvery { count(null, visitor) } returns PuzzleCount(total = 3, remaining = 1)
+            coEvery { count(PuzzleScope(), null) } returns PuzzleCount(total = 3, remaining = 3)
+            coEvery { count(PuzzleScope(theme = PuzzleTheme.SKEWER), null) } returns PuzzleCount(total = 1, remaining = 1)
+            coEvery { count(PuzzleScope(), visitor) } returns PuzzleCount(total = 3, remaining = 1)
             coEvery { countByTheme(null) } returns PuzzleTheme.entries.associateWith {
                 if (it == PuzzleTheme.CHECKMATE) PuzzleCount(2, 2) else PuzzleCount(0, 0)
             }

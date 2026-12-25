@@ -1,15 +1,22 @@
 import { useEffect, useRef } from 'react'
 import { MOVE_SYMBOLS } from '@/features/game/utils/moveSymbols'
 import type { TimelinePly } from '../utils/puzzleTimeline'
+import type { MistakeClassification } from '../types/puzzle'
+
+type MoveSymbol = { symbol: string; className: string }
 
 interface PuzzleMoveListProps {
   timeline: TimelinePly[]
-  /** 상대 실수 분류 — 실수 칸에 기보 기호(? / ??) */
-  opponentClassification: 'mistake' | 'blunder'
+  /** 상대 실수 분류 — 실수 칸에 기보 기호(? / ??). 내 실수 퍼즐은 null (기호 없이 보통 수로) */
+  opponentClassification: MistakeClassification | null
+  /** 내 실수 퍼즐: 실전 수 분류 — 같은 수를 다시 둔 칸(played)에 기보 기호 */
+  playedClassification?: MistakeClassification | null
   /** 보드에 보이는 칸 (강조) */
   currentPly: number | null
   /** 수를 눌러 그 포지션 보기 — 풀고 난 뒤에만 (없으면 표시만) */
   onSelect?: (ply: number) => void
+  /** 처음 그릴 때 맨 끝까지 내려 둔다 — 지금 칸 뒤에 이어지는 수순(내 실수 퍼즐의 엔진 수순)까지 보이게 */
+  startAtEnd?: boolean
   /** 바깥 패널에 맞춘 크기 제한 등 */
   className?: string
 }
@@ -17,10 +24,20 @@ interface PuzzleMoveListProps {
 /**
  * 퍼즐 기보 — 게임 첫 수부터 상대의 실수까지 + 퍼즐에서 둔 수.
  * 2열(백/흑) 기보. 상대의 실수는 기보 기호로, 퍼즐에서 둔 수는 호두나무색(brand)으로 구분한다.
+ * 내 실수 퍼즐에서 실전과 같은 수를 두면 그 칸을 굵게 + 기보 기호로 잠깐 보인다.
  * 테두리 없이 퍼즐 패널 안에서 남는 높이를 채우고, 넘치면 스크롤한다.
  */
-export function PuzzleMoveList({ timeline, opponentClassification, currentPly, onSelect, className = '' }: PuzzleMoveListProps) {
+export function PuzzleMoveList({
+  timeline,
+  opponentClassification,
+  playedClassification = null,
+  currentPly,
+  onSelect,
+  startAtEnd = false,
+  className = '',
+}: PuzzleMoveListProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const startAtEndRef = useRef(startAtEnd)
 
   // 새 수가 붙거나 보는 칸이 바뀌면 그 칸이 보이게 (처음엔 맨 아래 = 퍼즐 순간).
   // 패널 아래에 실패/결과 블록이 붙어 기보 영역이 줄어들 때도 다시 맞춘다
@@ -39,6 +56,10 @@ export function PuzzleMoveList({ timeline, opponentClassification, currentPly, o
       if (item.top < box.top) container.scrollTop -= box.top - item.top
       else if (item.bottom > box.bottom) container.scrollTop += item.bottom - box.bottom
     }
+    if (startAtEndRef.current) {
+      startAtEndRef.current = false
+      container.scrollTop = container.scrollHeight
+    }
     reveal()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(reveal)
@@ -49,7 +70,10 @@ export function PuzzleMoveList({ timeline, opponentClassification, currentPly, o
   if (timeline.length === 0) return null
 
   const rows = groupRows(timeline)
-  const symbol = MOVE_SYMBOLS[opponentClassification]
+  const symbols: Partial<Record<TimelinePly['kind'], MoveSymbol>> = {
+    mistake: opponentClassification ? MOVE_SYMBOLS[opponentClassification] : undefined,
+    played: playedClassification ? MOVE_SYMBOLS[playedClassification] : undefined,
+  }
 
   return (
     <div
@@ -61,8 +85,8 @@ export function PuzzleMoveList({ timeline, opponentClassification, currentPly, o
         {rows.map(({ number, white, black }) => (
           <li key={number} className="grid grid-cols-[2.5rem_1fr_1fr] items-center">
             <span className="px-2 py-1 text-right text-xs tabular-nums text-stone-400 dark:text-stone-500">{number}.</span>
-            <MoveCell ply={white} symbol={symbol} currentPly={currentPly} onSelect={onSelect} />
-            <MoveCell ply={black} symbol={symbol} currentPly={currentPly} onSelect={onSelect} />
+            <MoveCell ply={white} symbol={white && symbols[white.kind]} currentPly={currentPly} onSelect={onSelect} />
+            <MoveCell ply={black} symbol={black && symbols[black.kind]} currentPly={currentPly} onSelect={onSelect} />
           </li>
         ))}
       </ol>
@@ -72,7 +96,8 @@ export function PuzzleMoveList({ timeline, opponentClassification, currentPly, o
 
 interface MoveCellProps {
   ply: TimelinePly | undefined
-  symbol: { symbol: string; className: string }
+  /** 이 칸에 붙일 기보 기호 (없으면 undefined) */
+  symbol: MoveSymbol | undefined
   currentPly: number | null
   onSelect?: (ply: number) => void
 }
@@ -85,7 +110,7 @@ function MoveCell({ ply, symbol, currentPly, onSelect }: MoveCellProps) {
   const tone =
     ply.kind === 'puzzle'
       ? 'font-bold text-brand dark:text-brand-dark'
-      : ply.kind === 'mistake'
+      : (ply.kind === 'mistake' && symbol) || ply.kind === 'played'
         ? 'font-bold text-stone-900 dark:text-stone-50'
         : 'text-stone-600 dark:text-stone-300'
   const className = `flex w-full items-center gap-0.5 px-2 py-1 text-left ${tone} ${
@@ -99,7 +124,7 @@ function MoveCell({ ply, symbol, currentPly, onSelect }: MoveCellProps) {
   const content = (
     <>
       {ply.san}
-      {ply.kind === 'mistake' && <span className={`font-bold ${symbol.className}`}>{symbol.symbol}</span>}
+      {symbol && <span className={`font-bold ${symbol.className}`}>{symbol.symbol}</span>}
     </>
   )
 
