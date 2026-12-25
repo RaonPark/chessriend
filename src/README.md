@@ -207,7 +207,7 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 |------|--------|------|
 | `LICHESS_API_TOKEN` | (없음) | Lichess API 토큰. 없으면 미인증(분당 20회 제한) |
 | `CHESS_ENGINE_PATH` | `/opt/homebrew/bin/stockfish` | 백엔드 Stockfish 바이너리 경로 |
-| `CHESS_ENGINE_DEPTH` | `18` | 분석 깊이 (프론트 `constants.ts`의 `ANALYSIS_DEPTH`와 동기 유지) |
+| `CHESS_ENGINE_DEPTH` | `18` | 분석 깊이 (프론트 `features/puzzle/constants.ts`의 `PUZZLE_EVAL_DEPTH`와 동기 유지) |
 | `CHESS_ENGINE_MULTI_PV` | `2` | 한 번에 계산하는 후보 수. 유일수 판정과 퍼즐 생성에 2개를 쓴다 |
 | `CHESS_ENGINE_POOL_SIZE` | `2` | 동시 분석 프로세스 수. 서버 vCPU에 맞춘다([아래](#엔진-풀-크기-정하기)) |
 | `CHESS_ENGINE_THREADS` / `CHESS_ENGINE_HASH_MB` / `CHESS_ENGINE_TIMEOUT_MS` | `1` / `128` / `15000` | 프로세스당 스레드·해시·포지션 타임아웃 |

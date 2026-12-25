@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
  * 백엔드 Stockfish 엔진 설정.
  *
  * - [path]: stockfish 실행 파일 경로 (dev: brew, prod: 컨테이너 내 설치 경로)
- * - [depth]: 분석 깊이. 프론트 constants.ts `ANALYSIS_DEPTH`(18)와 lockstep.
+ * - [depth]: 분석 깊이. 프론트 features/puzzle/constants.ts `PUZZLE_EVAL_DEPTH`(18)와 lockstep.
  * - [threads]/[hashMb]: 프로세스당 UCI 옵션. 프로세스 풀 방식이라 보통 Threads=1.
  * - [poolSize]: 동시 탐색 가능한 프로세스 수.
  * - [perPositionTimeoutMs]: 한 포지션 `go depth` 타임아웃.

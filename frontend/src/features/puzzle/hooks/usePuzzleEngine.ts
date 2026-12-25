@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useStockfish, type EvalResult } from '@/features/game'
+import { PUZZLE_EVAL_DEPTH } from '../constants'
 
 /**
  * 퍼즐 분석 보드의 엔진(브라우저 Stockfish).
  * 퍼즐 수순의 장면(시작 장면 + 정답 수마다)을 차례로 평가해 모아 두고, 그다음 지금 보는 장면을 평가한다.
- * 한 장면의 탐색이 끝나야 다음 장면을 맡긴다 — 도중에 끊으면 끊긴 탐색의 값이 다음 장면 결과로 섞일 수 있다.
+ * 한 장면의 탐색이 끝나야 다음 장면을 맡긴다 — 도중에 장면을 바꾸면 앞 장면은 결과 없이 멈춘다.
  */
 export function usePuzzleEngine(lineFens: string[], currentFen: string) {
   const [results, setResults] = useState<Record<string, EvalResult>>({})
   const onResult = useCallback((fen: string, result: EvalResult) => {
     setResults((prev) => ({ ...prev, [fen]: result }))
   }, [])
-  const { isReady, evaluation, isEvaluating, evaluationFen, evaluate } = useStockfish(undefined, { onResult })
+  const { isReady, evaluation, isEvaluating, evaluationFen, evaluate } = useStockfish({ maxDepth: PUZZLE_EVAL_DEPTH, onResult })
 
   // 아직 평가하지 않은 장면 중 맨 앞 — 퍼즐 수순이 먼저, 그다음 지금 장면
   const next = [...lineFens, currentFen].find((fen) => !(fen in results))

@@ -48,7 +48,7 @@ chesscom:
 
 # 백엔드 초기(배치) 분석용 Stockfish 엔진.
 # 실시간 평가/변형선은 브라우저 WASM이 담당하므로 여기서 다루지 않는다.
-# depth 는 프론트 constants.ts ANALYSIS_DEPTH(18)와 lockstep 으로 유지한다.
+# depth 는 프론트 features/puzzle/constants.ts PUZZLE_EVAL_DEPTH(18)와 lockstep 으로 유지한다.
 chess:
   engine:
     path: ${CHESS_ENGINE_PATH:/opt/homebrew/bin/stockfish}

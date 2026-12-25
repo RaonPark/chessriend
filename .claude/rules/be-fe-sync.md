@@ -13,7 +13,7 @@ paths:
 
 | 값 | 백엔드 | 프론트 |
 |---|---|---|
-| 분석 depth 18 | `application.yml` `depth: ${CHESS_ENGINE_DEPTH:18}` | `features/game/constants.ts` `ANALYSIS_DEPTH` |
+| 분석 depth 18 | `application.yml` `depth: ${CHESS_ENGINE_DEPTH:18}` | `features/puzzle/constants.ts` `PUZZLE_EVAL_DEPTH` (복기 화면 실시간 평가의 상한 `LIVE_EVAL_*`은 표시 전용이라 맞추지 않는다) |
 | 수 분류 값 (`brilliant`·`only`·`blunder`·`mistake`·`inaccuracy`) | `MoveClassifier`가 내는 문자열 | `features/game/types/game.ts` `MoveClassification` + `utils/moveSymbols.ts` 기호 + `components/MoveList.tsx` `CLASSIFICATION_BG` 색 + `utils/analysisStats.ts` 집계 |
 | 퍼즐 테마 18종 | `PuzzleTheme` enum | `features/puzzle/types/puzzle.ts` `PuzzleTheme` + `utils/puzzleThemes.ts` `PUZZLE_THEMES` 라벨·설명 (+ `docs/puzzle-themes.md`) |
 | 패치 종류 (`MAJOR`·`MINOR`·`PATCH`) | `patchnote/domain/PatchVersion.kt` `PatchType` (버전 모양으로 정한다) | `features/patchnote/types/patchNote.ts` `PatchType` + `utils/patchVersion.ts` `PATCH_TYPE_LABELS` 라벨 + `components/PatchNoteBadges.tsx` `TYPE_CHIP_COLORS` 색 |

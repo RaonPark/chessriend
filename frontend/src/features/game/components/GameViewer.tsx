@@ -5,7 +5,7 @@ import { Icon } from '@/shared/components/Icon'
 import { BTN_PRIMARY, BTN_SECONDARY } from '@/shared/styles/buttonStyles'
 import { useBoardStore, selectCurrentArrows } from '../stores/boardStore'
 import { useSettingsStore } from '@/features/settings'
-import { useStockfish, type EvalResult } from '../hooks/useStockfish'
+import { useStockfish } from '../hooks/useStockfish'
 import { useBatchAnalysis } from '../hooks/useBatchAnalysis'
 import { analysisRunStatusOptions, useAnalysisRunStatus } from '../api/queries'
 import { gameKeys } from '../api/queryKeys'
@@ -26,10 +26,11 @@ import { getPlayerBadge } from '../utils/outcome'
 import { clockAt, sideToMove } from '../utils/clock'
 import { playUciLine } from '../utils/lineParam'
 import { evalGraphPoints } from '../utils/evalGraph'
+import type { EvalResult } from '../utils/engineSearch'
 import { openingFamilyOf } from '../utils/gameDisplay'
 import { materialFromFen } from '../utils/material'
 import type { AnalysisBlockReason, GameDetailResponse } from '../types/game'
-import { ANALYSIS_DEPTH } from '../constants'
+import { LIVE_EVAL_MAX_DEPTH, LIVE_EVAL_MAX_MS } from '../constants'
 
 interface GameViewerProps {
   game: GameDetailResponse
@@ -84,14 +85,17 @@ export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotati
   // owner가 흑 플레이어일 때만 흑 시점. owner가 없거나(PGN 등) 백이면 백 시점 고정.
   const orientation = ownerUsername && ownerUsername.toLowerCase() === blackName.toLowerCase() ? 'black' : 'white'
 
-  const { isReady, evaluation, isEvaluating, evaluate } = useStockfish(ANALYSIS_DEPTH)
+  const { isReady, evaluation, isEvaluating, evaluationFen, evaluate } = useStockfish({
+    maxDepth: LIVE_EVAL_MAX_DEPTH,
+    maxTimeMs: LIVE_EVAL_MAX_MS,
+    pauseWhenHidden: true,
+  })
   const batch = useBatchAnalysis()
   const queryClient = useQueryClient()
   const [analysisSaveMessage, setAnalysisSaveMessage] = useState<AnalysisSaveMessage | null>(null)
 
-  // 메인라인의 이미 분석된 수는 저장된 evalAfter를 그대로 보여주고 라이브 Stockfish 호출을 건너뛴다.
-  // 시작 포지션(-1)과 변형선은 라이브 평가 유지 — 사용자가 즉석에서 둔 포지션도 EvalBar가 즉시 반응해야 함.
-  const cachedEvaluation = useMemo<EvalResult | null>(() => {
+  // 메인라인의 이미 분석된 수에는 저장된 evalAfter가 있다. 시작 포지션(-1)과 변형선에는 없다.
+  const savedEvaluation = useMemo<EvalResult | null>(() => {
     if (isInVariation || currentIndex < 0 || !analysis) return null
     const ev = analysis.evaluations[currentIndex]
     if (!ev) return null
@@ -102,8 +106,11 @@ export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotati
     return { cp: after.cp, mate: after.mate, mateWinner, depth: analysis.depth, bestMove: null }
   }, [isInVariation, currentIndex, analysis])
 
-  const displayEvaluation = cachedEvaluation ?? evaluation
-  const displayIsEvaluating = cachedEvaluation ? false : isEvaluating
+  // 장면이 막 바뀌어 아직 이전 장면의 값이면 쓰지 않는다
+  const liveEvaluation = evaluationFen === currentFen ? evaluation : null
+  // 저장된 평가로 시작해 실시간 탐색이 그보다 깊어지면 넘어간다. 수 분류·그래프·메모 칸의 평가는 저장된 분석을 그대로 쓴다
+  const displayEvaluation =
+    savedEvaluation && (!liveEvaluation || liveEvaluation.depth <= savedEvaluation.depth) ? savedEvaluation : liveEvaluation
 
   // 저장 메시지 3초 후 자동 해제
   useEffect(() => {
@@ -175,16 +182,12 @@ export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotati
     onSaveAnnotations?.()
   }
 
-  // FEN이 바뀔 때마다 평가 요청 — 단, 캐시된 메인라인 포지션이면 건너뜀.
-  // 저장된 분석에는 최선수가 없으므로 최선수 화살표가 켜져 있으면 캐시 포지션도 라이브로 돌린다.
+  // 장면이 바뀔 때마다 실시간 평가를 새로 시작한다
   useEffect(() => {
-    if (cachedEvaluation && !showBestMoveArrow) return
-    if (currentFen) {
-      evaluate(currentFen)
-    }
-  }, [currentFen, evaluate, cachedEvaluation, showBestMoveArrow])
+    if (currentFen) evaluate(currentFen)
+  }, [currentFen, evaluate])
 
-  const bestMove = showBestMoveArrow ? (evaluation?.bestMove ?? null) : null
+  const bestMove = showBestMoveArrow ? (liveEvaluation?.bestMove ?? null) : null
 
   // Ctrl+S로 저장
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
@@ -230,7 +233,7 @@ export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotati
         {/* 왼쪽: 평가 막대 + 보드 — 한 변이 --board */}
         <div className="flex gap-2">
           <div className="h-[var(--board)] shrink-0">
-            <EvalBar evaluation={displayEvaluation} isEvaluating={displayIsEvaluating} orientation={orientation} />
+            <EvalBar evaluation={displayEvaluation} isEvaluating={isEvaluating} orientation={orientation} />
           </div>
           <div className="w-[var(--board)] shrink-0">
             <GameBoard orientation={orientation} bestMove={bestMove} showMoveFeedback={showMoveFeedback} />
@@ -333,8 +336,8 @@ export function GameViewer({ game, initialMoveIndex, initialLine, onSaveAnnotati
 
                 {/* 도구 줄: 공간이 모자라면 버튼들이 다음 줄로 넘어감 */}
                 <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-stone-200 px-3.5 py-1 dark:border-stone-800">
-                  <span className="whitespace-nowrap text-[12px] text-stone-500 dark:text-stone-400">
-                    {isReady ? (displayIsEvaluating ? '분석 중...' : `Stockfish · depth ${displayEvaluation?.depth ?? '-'}`) : 'Stockfish 로딩 중...'}
+                  <span className="whitespace-nowrap text-[12px] tabular-nums text-stone-500 dark:text-stone-400">
+                    {isReady ? `Stockfish · depth ${displayEvaluation?.depth ?? '-'}` : 'Stockfish 로딩 중...'}
                   </span>
                   {isInVariation && (
                     <span className="whitespace-nowrap rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
