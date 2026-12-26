@@ -22,7 +22,9 @@ paths:
 2. **DB 컨테이너 실행**: `docker compose up -d postgres`
 3. **프론트엔드 실행**: `cd frontend && pnpm dev` (포트 5173)
 4. **시작 URL**: `http://localhost:5173`
-5. **로그인**: `/`(첫 화면)·`/login`·`/patch-notes` 말고는 로그인해야 열린다. 구글 로그인은 자동화하지 않는다. 사용자에게 브라우저에서 로그인해 달라고 하거나, 버릴 수 있는 DB(`docker run --rm postgres:17`, 다른 포트)에 서버를 따로 띄우고 `users`·`login_sessions`에 행을 넣은 뒤 `refresh_token` 쿠키(Path `/api/auth`, 원문의 SHA-256이 `token_hash`)를 심는다. 앱이 스스로 액세스 토큰을 재발급받는다
+5. **로그인**: `/`(첫 화면)·`/login`·`/signup`·`/forgot-password`·`/reset-password`·`/patch-notes` 말고는 로그인해야 열린다. 구글 로그인은 자동화하지 않는다. 사용자에게 브라우저에서 로그인해 달라고 하거나, 버릴 수 있는 DB(`docker run --rm postgres:17`, 다른 포트)와 테스트용 메일함(`docker run --rm -p 1026:1025 -p 8026:8025 axllent/mailpit`)으로 서버를 따로 띄우고 이메일로 가입한다
+   - 서버: `MAIL_HOST=localhost MAIL_PORT=1026 MAIL_FROM=chess@example.com` + `bootRun --args='--spring.mail.properties[mail.smtp.auth]=false --spring.mail.properties[mail.smtp.starttls.enable]=false --spring.mail.properties[mail.smtp.starttls.required]=false'`. `MAIL_HOST`를 빠뜨리면 실제 Gmail로 나간다
+   - 코드: `http://localhost:8026/api/v1/search?query=to:<이메일>`의 메일 제목에 있다. 같은 이메일은 60초에 1통·1시간에 5통, 같은 IP는 1시간에 20통
    - 삭제·가져오기처럼 데이터를 바꾸는 확인도 버릴 수 있는 DB에서 한다. 실제 개발 DB에 `DELETE /api/games/all` 같은 요청을 보내 접근 규칙을 시험하지 않는다
 
 위 1~3 중 하나라도 안 떠 있으면 시나리오 실행 전에 띄우거나 사용자에게 확인.
@@ -66,7 +68,7 @@ paths:
 - **가져오기 상태·쿨다운**: `since`·`until` 없이 가져오면 그 플랫폼·닉네임의 **마지막 저장 게임 다음부터 오래된 순으로** 가져온다(이미 다 가져왔으면 0개가 정상, 진행 목록도 오래된 게임부터 쌓인다). 가져오기가 성공하면 같은 플랫폼·닉네임(대소문자 무시)은 **60초 동안 막힌다** — 화면은 **가져오기 시작**이 꺼지고 「N초 뒤에 다시 가져올 수 있습니다.」, API는 429 + `Retry-After`. 같은 닉네임으로 두 번 가져오는 시나리오는 60초를 기다리거나 다른 닉네임을 쓴다. 상태: `GET /api/games/import/status?source=&username=` → `{latestGameAt, cooldownRemainingSeconds}`
 - **엔진 일괄 분석 API**: `GET /api/games/{gameId}/analysis/run?visitorId={UUID}` — 이것도 SSE이고 저장까지 서버가 한다(따로 저장하는 API 없음). 이미 분석한 게임은 바로 `complete`만 온다.
 - **분석 한도**: 방문자당 동시 1건, IP당 동시 2건(하루 횟수 제한은 없다). 막히면 **게임 분석**이 꺼지고 「다른 게임을 분석하고 있습니다.」, API는 429 + `Retry-After`. 상태: `GET /api/games/{gameId}/analysis/run/status`(헤더 `X-Visitor-Id`) → `{blockedBy}`
-- **화면 경로**: `/`(로그인 전 첫 화면, 로그인했으면 `/games`로) · `/login` · `/games`(목록) · `/games/:id`(복기, `?move=N`이면 그 수에서 열림, `&line=uci,uci`가 붙으면 그 장면에 저장 전 변형선 + 「변형선 저장」 버튼 — 퍼즐 → 경기 보러 가기) · `/puzzles`(퍼즐 — 「전술 | 내 실수」 탭. 좁은 화면에선 왼쪽 메뉴 안 세그먼트가 숨어 있어 `button:has-text("내 실수"):visible`로 누른다) · `/import` · `/patch-notes`(패치 노트 — 주소에 버전이 없고 화면 안에서 고른다)
+- **화면 경로**: `/`(로그인 전 첫 화면, 로그인했으면 `/games`로) · `/login` · `/signup`(가입 → 코드 입력) · `/forgot-password` · `/reset-password#token=…` · `/games`(목록) · `/games/:id`(복기, `?move=N`이면 그 수에서 열림, `&line=uci,uci`가 붙으면 그 장면에 저장 전 변형선 + 「변형선 저장」 버튼 — 퍼즐 → 경기 보러 가기) · `/puzzles`(퍼즐 — 「전술 | 내 실수」 탭. 좁은 화면에선 왼쪽 메뉴 안 세그먼트가 숨어 있어 `button:has-text("내 실수"):visible`로 누른다) · `/import` · `/patch-notes`(패치 노트 — 주소에 버전이 없고 화면 안에서 고른다)
 - **패치 노트 API**: `GET /api/patch-notes`(목록, 본문 없음) · `GET /api/patch-notes/{version}`(본문 `content` 포함, 없는 버전 404, `1.2`처럼 틀린 모양 400). 상단 메뉴 **N** 표시는 localStorage `chessriend-patch-notes`의 `lastSeenVersion`보다 새 글이 있을 때만 — 처음 온 브라우저에서는 안 보이는 게 정상
 - **보드에서 수 두기**(퍼즐·복기): react-chessboard는 `locator.dragTo`가 먹지 않는다. 출발 칸 → 도착 칸을 차례로 클릭한다(`[data-square="g5"]` → `[data-square="f7"]`)
 - **퍼즐이 없는 개발 DB**: 퍼즐은 분석 저장 뒤 네이티브 Stockfish로 만들어진다(Windows는 `CHESS_ENGINE_PATH` 필요). 화면만 볼 때는 DB에 행을 넣지 말고 `browser_run_code_unsafe`의 `page.route('**/api/puzzles/**', …)`로 `/random`·`/themes`·`/mistake-counts` 응답을 흉내 내고 `/attempts`는 204로 막는다. 내 실수 퍼즐은 깊이 30이라 실서버에서 첫 게임 퍼즐이 생기기까지 몇 분 걸린다

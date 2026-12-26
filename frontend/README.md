@@ -27,11 +27,12 @@ pnpm test:coverage
 ```
 src/
 ├── app/                    # 앱 셸 (providers, router, Layout, queryClient)
-├── features/auth/          # 로그인: 로그인 페이지, 계정 메뉴, 접근 규칙
-│   ├── api/                # authApi, useMe(로그인 상태), useLogout, authKeys
-│   ├── components/         # LoginPage·AccountMenu·RequireAuth·GuestOnly·GoogleLogo
+├── features/auth/          # 로그인·가입·비밀번호 재설정, 계정 메뉴, 접근 규칙
+│   ├── api/                # authApi, useMe(로그인 상태), 로그인·가입·재설정 뮤테이션, authKeys
+│   ├── components/         # 페이지 4개(Login·Signup·ForgotPassword·ResetPassword), 공용 폼 조각(AuthCard·AuthField·AuthNotice·CodeField·ResendButton), AccountMenu·RequireAuth·GuestOnly
+│   ├── hooks/              # useSecondsUntil(남은 초)
 │   ├── types/user.ts       # User
-│   └── utils/              # returnTo(가려던 주소, sessionStorage)·leaveTo(페이지 새로 열기)
+│   └── utils/              # credentials(입력 규칙)·authErrors(실패 문구)·pendingSignup(코드를 기다리는 가입)·returnTo(가려던 주소)·leaveTo
 ├── features/openpage/      # 로그인 전 첫 화면
 │   ├── components/         # OpenPage·ExampleBoard·예시 화면 4개(Review·Games·Puzzle·Import)
 │   ├── utils/              # timing(시작 시각)·exampleGames(가상 게임)
@@ -78,7 +79,10 @@ src/
 | 경로 | 컴포넌트 | 설명 |
 |------|----------|------|
 | `/` | `OpenPage` | 로그인 전 첫 화면. 로그인했으면 가려던 화면, 없으면 `/games` |
-| `/login` | `LoginPage` | 구글 로그인. `?error=google`이면 실패 안내. 로그인했으면 `/`와 같음 |
+| `/login` | `LoginPage` | 구글·이메일 로그인. `?error=google`이면 실패 안내. 로그인했으면 `/`와 같음 |
+| `/signup` | `SignupPage` | 이메일 가입 → 메일로 받은 코드 입력. 로그인했으면 `/`와 같음 |
+| `/forgot-password` | `ForgotPasswordPage` | 비밀번호 재설정 메일 요청 |
+| `/reset-password#token=…` | `ResetPasswordPage` | 메일의 링크로 연다. 새 비밀번호를 정하면 `/login`으로 |
 | `/games` | `GameListPage` | LNB(폴더·오프닝별) + 필터 + 목록·페이지네이션·일괄 작업 |
 | `/games/:id` | `GameDetailPage` → `GameViewer` | 복기 화면 (`?move=N` 시작 수, `&line=uci,…` 저장 전 변형선) |
 | `/puzzles` | `PuzzlePage` | 퍼즐 — 「전술 \| 내 실수」 탭, 테마·종류·장면 메뉴 + 무작위 풀기 |
@@ -99,6 +103,7 @@ src/
 - 쿼리키는 `queryKeys.ts`에 중앙화(`gameKeys`, `folderKeys`, `puzzleKeys`, `patchNoteKeys`, `authKeys`).
 - 뮤테이션 성공 시 관련 키를 무효화한다.
 - 로그인 상태는 `useMe()` 하나로 본다(`null` = 로그인 안 함, `undefined` = 확인 중). 어느 요청이든 401로 끝나면 `app/queryClient.ts`가 `null`로 바꾸고, `RequireAuth`가 로그인 페이지로 보낸다.
+- `/api/auth/**`의 401은 비밀번호가 틀렸다는 뜻이라 `apiFetch`가 재발급하지 않는다. 다시 보내면 틀린 횟수가 두 번 오른다.
 
 ### 클라이언트 상태 — Zustand (`stores/boardStore.ts`)
 

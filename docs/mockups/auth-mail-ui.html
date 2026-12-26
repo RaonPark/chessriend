@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chessriend — 인증 메일 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+  @custom-variant dark (&:where(.dark, .dark *));
+  /* frontend/src/index.css 의 토큰과 같은 값 */
+  @theme {
+    --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", sans-serif;
+    --color-brand: #7a4a24;
+    --color-page-dark: #1b1917;
+    --color-surface-dark: #232120;
+  }
+</style>
+<style>button { cursor: pointer; } iframe { display: block; width: 100%; border: 0; }</style>
+</head>
+<body class="min-h-screen bg-stone-200 font-sans text-stone-900 dark:bg-black dark:text-stone-100">
+
+<!-- 검토용 컨트롤 (실제 화면 아님) -->
+<div id="rev" class="sticky top-0 z-50 border-b-2 border-dashed border-indigo-300 bg-indigo-50/95 backdrop-blur dark:border-indigo-700 dark:bg-indigo-950/95">
+  <div class="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2 sm:px-6">
+    <span class="rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white">시안 검토용 · 인증 메일</span>
+    <div id="variantTabs" class="flex gap-1"></div>
+    <span class="h-5 w-px bg-indigo-200 dark:bg-indigo-800"></span>
+    <div id="stateTabs" class="flex flex-wrap gap-1"></div>
+    <div class="ml-auto flex gap-1">
+      <button id="phoneToggle" type="button" class="rev-btn"></button>
+      <button id="darkToggle" type="button" class="rev-btn"></button>
+      <button id="hideRev" type="button" class="rev-btn">이 줄 숨기기</button>
+    </div>
+  </div>
+</div>
+
+<div id="stage"></div>
+
+<script>
+const VARIANTS = { A: 'A안 · 로그인 카드', B: 'B안 · 보드 칸' };
+const STATES = { code: '가입 코드', reset: '비밀번호 재설정', inbox: '받은편지함' };
+const S = { v: 'A', st: 'code', phone: false, dark: false };
+
+/* ─────────────────────────────────────────────────────────────
+   여기부터 실제로 보낼 메일 HTML.
+   Gmail·Outlook은 웹폰트·SVG·flex·grid를 지우므로 표와 태그 안 스타일만 쓴다. 그림 파일도 없다.
+   <style>은 다크 모드를 지원하는 메일 앱(Apple 메일)에서만 쓰이고, 지워져도 라이트 모습은 그대로다.
+   ───────────────────────────────────────────────────────────── */
+const MAILS = {
+  code: {
+    subject: 'Chessriend 인증 코드 482913',
+    title: '인증 코드',
+    notes: ['10분 동안 쓸 수 있습니다.', '가입한 적이 없다면 이 메일을 무시해 주세요.'],
+  },
+  reset: {
+    subject: 'Chessriend 비밀번호 재설정',
+    title: '비밀번호 재설정',
+    notes: ['30분 동안 한 번만 쓸 수 있습니다.', '요청한 적이 없다면 이 메일을 무시해 주세요.'],
+  },
+};
+
+/* 숫자 사이에 공백이 없어 드래그해서 복사하면 482913 그대로 나온다 */
+const digits = (code, style) => [...code].map((d, i) => `<span class="d${i % 2}" style="display:inline-block;text-align:center;font-weight:800;color:#1c1917;${style(i)}">${d}</span>`).join('');
+const codeA = (code) => `<div class="code" style="white-space:nowrap;font-size:0">${digits(code, (i) => `width:36px;height:48px;line-height:48px;font-size:28px;border-bottom:2px solid #a8a29e;${i < 5 ? 'margin-right:6px;' : ''}`)}</div>`;
+const codeB = (code) => `<div class="code" style="white-space:nowrap;font-size:0">${digits(code, (i) => `width:42px;height:42px;line-height:42px;font-size:26px;background-color:${i % 2 ? '#b58863' : '#f0d9b5'};${i === 0 ? 'border-radius:6px 0 0 6px;' : i === 5 ? 'border-radius:0 6px 6px 0;' : ''}`)}</div>`;
+
+const button = (label) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="btn" align="center" bgcolor="#7a4a24" style="border-radius:6px;background-color:#7a4a24"><a class="btn-a" href="#" style="display:block;padding:13px 16px;font-size:15px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none">${label}</a></td></tr></table>`;
+
+const logo = (color) => `<span class="logo" style="font-size:16px;line-height:24px;font-weight:800;color:${color}"><span style="font-size:20px">&#9822;&#xFE0E;</span>&nbsp;Chessriend</span>`;
+
+function mailHtml(v, type) {
+  const m = MAILS[type];
+  const main = type === 'code' ? (v === 'A' ? codeA : codeB)('482913') : button('새 비밀번호 정하기');
+  const head = v === 'A'
+    ? `<tr><td style="padding:28px 24px 0">${logo('#7a4a24')}</td></tr>`
+    : `<tr><td class="band" bgcolor="#7a4a24" style="padding:14px 24px;background-color:#7a4a24;border-radius:7px 7px 0 0">${logo('#ffffff')}</td></tr>`;
+  return `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>${m.subject}</title>
+<style>
+@media (prefers-color-scheme: dark) {
+  .page { background-color:#1b1917 !important }
+  .card { background-color:#232120 !important; border-color:#44403c !important }
+  .title { color:#fafaf9 !important }
+  .note { color:#d6d3d1 !important }
+  .btn { background-color:#d9a877 !important }
+  .btn-a { color:#1b1917 !important }
+  ${v === 'A' ? '.logo { color:#d9a877 !important }\n  .code span { color:#fafaf9 !important; border-color:#78716c !important }' : ''}
+}
+</style>
+</head>
+<body class="page" style="margin:0;padding:0;background-color:#f5f5f4">
+<div style="display:none;max-height:0;overflow:hidden">${m.notes.join(' ')}</div>
+<table class="page" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f5f5f4" style="background-color:#f5f5f4;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;word-break:keep-all">
+<tr><td align="center" style="padding:28px 8px">
+  <table class="card" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:420px;background-color:#ffffff;border:1px solid #e7e5e4;border-radius:8px;border-collapse:separate;text-align:left">
+    ${head}
+    <tr><td class="title" style="padding:${v === 'A' ? 20 : 28}px 24px 0;font-size:24px;line-height:32px;font-weight:800;color:#1c1917">${m.title}</td></tr>
+    <tr><td style="padding:${v === 'A' ? 16 : 20}px 24px 0">${main}</td></tr>
+    <tr><td class="note" style="padding:24px 24px 28px;font-size:14px;line-height:22px;color:#57534e">${m.notes.join('<br>')}</td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>`;
+}
+/* ───────────────────────── 메일 HTML 끝 ───────────────────────── */
+
+const avatar = '<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-[16px] font-bold text-white">C</span>';
+
+const frame = (inner) => `<div class="mx-auto my-6 overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-stone-300 dark:bg-[#111] dark:ring-stone-700" style="max-width:${S.phone ? 390 : 760}px">${inner}</div>`;
+
+const mailView = () => frame(`
+  <div class="px-5 pt-5 pb-4">
+    <h1 class="text-[19px] font-semibold">${MAILS[S.st].subject}</h1>
+    <div class="mt-4 flex items-center gap-3">${avatar}<span class="text-[14px] font-bold">Chessriend</span><span class="ml-auto text-[13px] text-stone-500 dark:text-stone-400">오후 6:00</span></div>
+  </div>
+  <iframe id="mail" title="메일 본문"></iframe>`);
+
+const inboxView = () => frame(`<ul class="divide-y divide-stone-200 dark:divide-stone-800">${['reset', 'code'].map((type, i) => `
+  <li><button type="button" data-open="${type}" class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-stone-50 dark:hover:bg-stone-900">${avatar}
+    <span class="min-w-0 flex-1">
+      <span class="flex items-baseline justify-between gap-3"><span class="text-[14px] font-bold">Chessriend</span><span class="shrink-0 text-[12px] font-semibold">${i ? '오후 6:00' : '오후 6:24'}</span></span>
+      <span class="block truncate text-[14px] font-bold">${MAILS[type].subject}</span>
+      <span class="block truncate text-[13px] text-stone-600 dark:text-stone-400">${MAILS[type].notes.join(' ')}</span>
+    </span></button></li>`).join('')}</ul>`);
+
+const tab = (on) => `rounded-md px-2.5 py-1 text-xs font-medium transition ${on ? 'bg-indigo-600 text-white' : 'text-indigo-700 hover:bg-indigo-100 dark:text-indigo-200 dark:hover:bg-indigo-900'}`;
+const REV_BTN = 'rounded-md border border-indigo-300 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900';
+
+function render() {
+  document.documentElement.classList.toggle('dark', S.dark);
+  document.getElementById('variantTabs').innerHTML = Object.entries(VARIANTS).map(([k, t]) => `<button type="button" data-v="${k}" class="${tab(k === S.v)}">${t}</button>`).join('');
+  document.getElementById('stateTabs').innerHTML = Object.entries(STATES).map(([k, t]) => `<button type="button" data-st="${k}" class="${tab(k === S.st)}">${t}</button>`).join('');
+  document.querySelectorAll('.rev-btn').forEach((b) => { b.className = `rev-btn ${REV_BTN}`; });
+  document.getElementById('phoneToggle').textContent = S.phone ? 'PC 폭' : '휴대폰 폭';
+  document.getElementById('darkToggle').textContent = S.dark ? '라이트' : '다크';
+  document.getElementById('stage').innerHTML = S.st === 'inbox' ? inboxView() : mailView();
+  const mail = document.getElementById('mail');
+  if (mail) {
+    mail.onload = () => {
+      mail.style.height = `${mail.contentDocument.documentElement.scrollHeight}px`;
+      mail.contentDocument.addEventListener('click', (e) => { if (e.target.closest('a')) e.preventDefault(); });
+    };
+    // 검토용 다크 버튼이 기기 설정과 상관없이 동작하도록 조건만 바꿔 끼운다
+    mail.srcdoc = mailHtml(S.v, S.st).replace('@media (prefers-color-scheme: dark)', S.dark ? '@media all' : '@media not all');
+  }
+  history.replaceState(null, '', `#${S.v}-${S.st}${S.phone ? '-phone' : ''}${S.dark ? '-dark' : ''}`);
+}
+
+function readHash() {
+  const p = location.hash.slice(1).split('-');
+  if (VARIANTS[p[0]]) S.v = p[0];
+  if (STATES[p[1]]) S.st = p[1];
+  S.phone = p.includes('phone'); S.dark = p.includes('dark');
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.v) S.v = b.dataset.v;
+  else if (b.dataset.st) S.st = b.dataset.st;
+  else if (b.dataset.open) S.st = b.dataset.open;
+  else if (b.id === 'phoneToggle') S.phone = !S.phone;
+  else if (b.id === 'darkToggle') S.dark = !S.dark;
+  else if (b.id === 'hideRev') { document.getElementById('rev').hidden = true; return; }
+  else return;
+  render();
+});
+window.addEventListener('hashchange', () => { readHash(); render(); });
+readHash(); render();
+</script>
+</body>
+</html>

@@ -45,13 +45,15 @@ fun getGame(id: Long): ResponseEntity<GameDetailResponse>
 |-----------|-------------|
 | `NotFoundException` (↳ `GameNotFoundException`, `GameAnalysisNotFoundException`, `FolderNotFoundException`, `PuzzleNotFoundException`, `PatchNoteNotFoundException`) | 404 |
 | `ExternalApiUserNotFoundException` | 404 |
-| `IllegalArgumentException` (`require()` 실패 포함 — 예: `VisitorId.parse`, `PatchVersion.parse`), `UnsupportedGameSourceException` | 400 |
-| `UnauthorizedException` (↳ `SocialLoginRejectedException`) — 로그인 필요. 보안 필터가 막은 401·403은 `user/adapter/in/security/SecurityErrorResponder`가 보낸다 | 401 |
+| `IllegalArgumentException` (`require()` 실패 포함 — 예: `VisitorId.parse`, `PatchVersion.parse`. ↳ `SignupCodeMismatchException`), `UnsupportedGameSourceException`, `ServerWebInputException`(읽을 수 없는 본문) | 400 |
+| `UnauthorizedException` (↳ `SocialLoginRejectedException`, `InvalidCredentialsException`) — 로그인 필요. 보안 필터가 막은 401·403은 `user/adapter/in/security/SecurityErrorResponder`가 보낸다 | 401 |
 | `ConflictException` (↳ `DuplicateFolderNameException`, `ImportAlreadyInProgressException`) | 409 |
-| `TooManyRequestsException` (↳ `ImportCooldownException`, `AnalysisLimitExceededException`) — 응답에 `Retry-After` 헤더 | 429 |
+| `GoneException` (↳ `SignupUnavailableException`, `PasswordResetUnavailableException`) — 만료됐거나 이미 쓴 코드·링크 | 410 |
+| `TooManyRequestsException` (↳ `ImportCooldownException`, `AnalysisLimitExceededException`, `LoginBlockedException`, `MailRequestLimitException`) — 응답에 `Retry-After` 헤더 | 429 |
 | `ExternalApiRateLimitException` | 429 |
 | `ExternalApiException` (↳ `ExternalApiCircuitOpenException`) | 502 |
 | `EngineException` (↳ `EngineUnavailableException`, `EngineBusyException`) | 503 |
+| `MailDeliveryException` | 503 |
 | `EngineTimeoutException` | 504 |
 | `Exception` (catch-all) | 500 |
 
