@@ -28,6 +28,7 @@ interface SignUpWithEmailUseCase {
      *
      * @throws org.raonpark.chessriend.shared.exception.SignupCodeMismatchException 코드가 틀림
      * @throws org.raonpark.chessriend.shared.exception.SignupUnavailableException 만료됐거나, 너무 많이 틀렸거나, 이미 끝난 가입
+     * @throws org.raonpark.chessriend.shared.exception.SignupCodeLimitException 새 코드를 받아 가며 하루 동안 너무 많이 틀림
      */
-    suspend fun verify(signupId: SignupId, code: SignupCode): LoginTokens
+    suspend fun verify(signupId: SignupId, code: SignupCode, network: ClientNetwork): LoginTokens
 }

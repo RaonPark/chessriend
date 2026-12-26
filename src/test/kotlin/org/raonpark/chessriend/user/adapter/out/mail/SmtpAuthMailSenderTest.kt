@@ -4,12 +4,14 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import jakarta.mail.Message
+import jakarta.mail.MessagingException
 import jakarta.mail.Multipart
 import jakarta.mail.Part
 import jakarta.mail.Session
@@ -79,6 +81,21 @@ class SmtpAuthMailSenderTest : DescribeSpec({
         it("SMTP 오류는 MailDeliveryException 으로 바꾼다") {
             every { smtp.send(any<MimeMessage>()) } throws MailSendException("connection refused")
             shouldThrow<MailDeliveryException> { sender.sendSignupCode("alice@example.com", SignupCode("418203")) }
+        }
+
+        it("오류에 받는 주소를 남기지 않고, 원인은 알아볼 수 있게 한다") {
+            val refused = MessagingException("550 5.1.1 <Alice@Example.com> user unknown")
+            every { smtp.send(any<MimeMessage>()) } throws MailSendException("failed: alice@example.com", refused)
+
+            val error = shouldThrow<MailDeliveryException> { sender.sendSignupCode("alice@example.com", SignupCode("418203")) }
+
+            error.stackTraceToString().lowercase() shouldNotContain "alice"
+            error.message!! shouldContain "550 5.1.1"
+        }
+
+        it("메일 라이브러리가 받지 않는 주소도 MailDeliveryException 이고, 그 주소를 남기지 않는다") {
+            val error = shouldThrow<MailDeliveryException> { sender.sendSignupCode("alice..b@example.com", SignupCode("418203")) }
+            error.stackTraceToString() shouldNotContain "alice"
         }
 
         it("보내는 주소를 정하지 않았으면 접속하지 않고 실패한다") {

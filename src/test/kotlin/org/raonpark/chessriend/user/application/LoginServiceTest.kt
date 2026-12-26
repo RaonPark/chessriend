@@ -34,7 +34,7 @@ class LoginServiceTest : DescribeSpec({
     val service = LoginService(users, sessions, accessTokens, LoginSessionOpener(sessions, accessTokens, clock), clock)
 
     val alice = User(7L, "alice@example.com", "Alice")
-    val profile = SocialProfile(AuthProvider.GOOGLE, "sub-1", "Alice@Example.com", emailVerified = true, name = "Alice")
+    val profile = SocialProfile(AuthProvider.GOOGLE, "sub-1", "Alice@Example.com", emailVerified = true, emailOwnerGuaranteed = true, name = "Alice")
 
     beforeEach {
         clearMocks(users, sessions, accessTokens)
@@ -98,6 +98,19 @@ class LoginServiceTest : DescribeSpec({
             }
         }
 
+        it("지금도 그 이메일의 주인인지 보장되지 않으면, 새 사용자는 만들지만 있는 사용자에는 잇지 않는다") {
+            val unsure = profile.copy(emailOwnerGuaranteed = false)
+            coEvery { users.findByIdentity(any(), any()) } returns null
+            coEvery { users.insertIfEmailFree(any(), any()) } returnsMany listOf(alice, null)
+            coEvery { users.addIdentityIfFree(7L, any(), any()) } returns true
+
+            service.login(unsure).accessToken shouldBe AccessToken("access-7")
+            shouldThrow<SocialLoginRejectedException> { service.login(unsure) }
+
+            coVerify(exactly = 1) { users.addIdentityIfFree(any(), any(), any()) }
+            coVerify(exactly = 1) { sessions.insert(any(), any(), any()) }
+        }
+
         it("그 이메일의 사용자에 다른 구글 계정이 이미 이어져 있으면 거절한다") {
             coEvery { users.findByIdentity(any(), any()) } returns null
             coEvery { users.insertIfEmailFree(any(), any()) } returns null
@@ -116,6 +129,9 @@ class LoginServiceTest : DescribeSpec({
             coEvery { users.addIdentityIfFree(any(), any(), any()) } returns false
 
             service.login(profile).accessToken shouldBe AccessToken("access-7")
+
+            coEvery { users.findByIdentity(any(), any()) } returnsMany listOf(null, alice)
+            service.login(profile.copy(emailOwnerGuaranteed = false)).accessToken shouldBe AccessToken("access-7")
         }
     }
 

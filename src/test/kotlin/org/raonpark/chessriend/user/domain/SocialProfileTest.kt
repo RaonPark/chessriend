@@ -7,7 +7,7 @@ import io.kotest.matchers.shouldBe
 class SocialProfileTest : DescribeSpec({
 
     fun profile(email: String = "alice@example.com", name: String? = "Alice", id: String = "sub-1") =
-        SocialProfile(AuthProvider.GOOGLE, id, email, emailVerified = true, name = name)
+        SocialProfile(AuthProvider.GOOGLE, id, email, emailVerified = true, emailOwnerGuaranteed = true, name = name)
 
     describe("normalizedEmail") {
         it("앞뒤 공백을 떼고 소문자로 바꾼다") {

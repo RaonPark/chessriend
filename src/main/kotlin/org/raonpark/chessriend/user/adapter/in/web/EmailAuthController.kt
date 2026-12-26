@@ -46,8 +46,12 @@ class EmailAuthController(
 
     @PostMapping("/signup/verify")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    suspend fun verifySignup(@RequestBody body: VerifySignupRequest, response: ServerHttpResponse) {
-        cookies.write(response, signUp.verify(SignupId(body.signupId), SignupCode(body.code)))
+    suspend fun verifySignup(
+        @RequestBody body: VerifySignupRequest,
+        request: ServerHttpRequest,
+        response: ServerHttpResponse,
+    ) {
+        cookies.write(response, signUp.verify(SignupId(body.signupId), SignupCode(body.code), request.clientNetwork()))
     }
 
     @PostMapping("/login")

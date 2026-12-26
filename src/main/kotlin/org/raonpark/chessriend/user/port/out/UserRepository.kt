@@ -22,4 +22,10 @@ interface UserRepository {
     suspend fun addIdentityIfFree(userId: Long, provider: AuthProvider, providerUserId: String): Boolean
 
     suspend fun setPassword(userId: Long, passwordHash: String)
+
+    /**
+     * 저장된 비밀번호가 아직 [passwordHash] 인지 보고, 그렇다면 트랜잭션이 끝날 때까지 바뀌지 않게 잡아 둔다.
+     * 다른 트랜잭션이 바꾸는 중이면 끝나기를 기다렸다가 바뀐 값으로 판단한다.
+     */
+    suspend fun lockIfPasswordIs(userId: Long, passwordHash: String): Boolean
 }

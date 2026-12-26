@@ -7,9 +7,11 @@ import io.kotest.matchers.shouldBe
 import org.raonpark.chessriend.shared.domain.ClientNetwork
 import org.raonpark.chessriend.shared.exception.LoginBlockedException
 import org.raonpark.chessriend.shared.exception.MailRequestLimitException
+import org.raonpark.chessriend.shared.exception.SignupCodeLimitException
 import org.raonpark.chessriend.shared.resilience.LocalCooldown
 import org.raonpark.chessriend.shared.resilience.LocalRateLimiter
 import org.raonpark.chessriend.support.MutableClock
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -43,18 +45,29 @@ class AuthLimitersTest : DescribeSpec({
             shouldNotThrowAny { limiter.acquire("a@example.com", home) }
         }
 
-        it("같은 이메일은 1시간에 5통까지. 네트워크를 바꿔도 같이 세고, 30분을 쉬어도 풀리지 않는다") {
+        it("같은 이메일은 1시간에 10통까지. 네트워크를 바꿔도 같이 세고, 30분을 쉬어도 풀리지 않는다") {
             val (clock, limiter) = setUp()
-            repeat(5) {
+            repeat(10) {
                 limiter.mail("a@example.com", ClientNetwork("net-$it"))
                 clock.advance(1.minutes)
             }
-            clock.advance(40.minutes)
+            clock.advance(35.minutes)
 
             shouldThrow<MailRequestLimitException> { limiter.acquire("a@example.com", home) }.retryAfterSeconds shouldBe 15 * 60
 
             clock.advance(15.minutes)
             shouldNotThrowAny { limiter.acquire("a@example.com", home) }
+        }
+
+        it("한 네트워크는 같은 이메일로 5통까지. 남이 그만큼 요청해도 주인은 다른 네트워크에서 받을 수 있다") {
+            val (clock, limiter) = setUp()
+            repeat(5) {
+                limiter.mail("a@example.com", cafe)
+                clock.advance(1.minutes)
+            }
+            repeat(5) { shouldThrow<MailRequestLimitException> { limiter.acquire("a@example.com", cafe) } }
+
+            shouldNotThrowAny { repeat(5) { limiter.acquire("a@example.com", home) } }
         }
 
         it("같은 네트워크는 1시간에 20통까지. 막힌 네트워크는 남의 이메일 횟수를 쓰지 못한다") {
@@ -64,6 +77,31 @@ class AuthLimitersTest : DescribeSpec({
             repeat(5) { shouldThrow<MailRequestLimitException> { limiter.acquire("victim@example.com", home) } }
 
             shouldNotThrowAny { repeat(5) { limiter.acquire("victim@example.com", cafe) } }
+        }
+    }
+
+    describe("가입 코드 제한") {
+        fun setUp() = MutableClock().let { it to SignupCodeLimiter(LocalRateLimiter(it)) }
+
+        it("같은 이메일은 하루 20번까지. 한 네트워크는 10번까지라 남이 다 써 버리지 못한다") {
+            val (clock, limiter) = setUp()
+            repeat(10) { limiter.acquire("a@example.com", cafe) }
+            repeat(5) { shouldThrow<SignupCodeLimitException> { limiter.acquire("a@example.com", cafe) } }
+            shouldNotThrowAny { repeat(10) { limiter.acquire("a@example.com", home) } }
+            clock.advance(23.hours)
+
+            shouldThrow<SignupCodeLimitException> { limiter.acquire("a@example.com", ClientNetwork("net")) }
+                .retryAfterSeconds shouldBe 3600
+
+            clock.advance(1.hours)
+            shouldNotThrowAny { limiter.acquire("a@example.com", cafe) }
+        }
+
+        it("이메일을 바꿔 가며 시도해도 한 네트워크는 하루 50번까지") {
+            val (_, limiter) = setUp()
+            repeat(50) { limiter.acquire("user$it@example.com", cafe) }
+            shouldThrow<SignupCodeLimitException> { limiter.acquire("a@example.com", cafe) }
+            shouldNotThrowAny { limiter.acquire("a@example.com", home) }
         }
     }
 
@@ -103,6 +141,18 @@ class AuthLimitersTest : DescribeSpec({
             repeat(10) { limiter.acquire(email, home, "old") }
             shouldThrow<LoginBlockedException> { limiter.acquire(email, home, "old") }
             shouldNotThrowAny { limiter.acquire(email, home, "new") }
+        }
+
+        it("이메일을 바꿔 가며 시도해도 한 네트워크는 10분에 100번까지") {
+            val (clock, limiter) = setUp()
+            repeat(100) { limiter.acquire("user$it@example.com", cafe, "hash-$it") }
+            clock.advance(1.minutes)
+
+            shouldThrow<LoginBlockedException> { limiter.acquire(email, cafe, "hash") }.retryAfterSeconds shouldBe 9 * 60
+            shouldNotThrowAny { limiter.acquire(email, home, "hash") }
+
+            clock.advance(9.minutes)
+            shouldNotThrowAny { limiter.acquire(email, cafe, "hash") }
         }
 
         it("가입되지 않은 이메일도 똑같이 막는다") {

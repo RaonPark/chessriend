@@ -48,17 +48,26 @@ class LoginService(
     private suspend fun findUserId(profile: SocialProfile): Long? =
         userRepository.findByIdentity(profile.provider, profile.providerUserId)?.id
 
-    /** 처음 온 외부 계정. 같은 이메일의 사용자가 있으면 그 사용자에 잇고, 없으면 새로 만든다 */
+    /**
+     * 처음 온 외부 계정. 같은 이메일의 사용자가 없으면 새로 만들고, 있으면 그 사용자에 잇는다.
+     * 단, 지금도 그 이메일의 주인임이 보장될 때만 잇는다 — 주소의 옛 주인이 지금 주인의 계정에 들어올 수 있다
+     */
     private suspend fun register(profile: SocialProfile): Long {
         val email = profile.normalizedEmail
         val userId = userRepository.insertIfEmailFree(email, profile.initialNickname)?.id
-            ?: userRepository.findCredential(email)?.userId
-            ?: throw SocialLoginRejectedException("user disappeared while logging in")
+            ?: if (profile.emailOwnerGuaranteed) existingUserId(email) else return concurrentlyRegistered(profile)
         if (userRepository.addIdentityIfFree(userId, profile.provider, profile.providerUserId)) {
             log.info { "Identity linked: userId=$userId, provider=${profile.provider}" }
             return userId
         }
-        // 같은 계정의 첫 로그인이 동시에 두 번 들어왔으면 먼저 이은 쪽을 쓴다. 아니면 다른 구글 계정이 이미 이어져 있다
-        return findUserId(profile) ?: throw SocialLoginRejectedException("email is used by another account")
+        return concurrentlyRegistered(profile)
     }
+
+    private suspend fun existingUserId(email: String): Long =
+        userRepository.findCredential(email)?.userId
+            ?: throw SocialLoginRejectedException("user disappeared while logging in")
+
+    /** 같은 외부 계정의 첫 로그인이 동시에 두 번 들어왔으면 먼저 이은 쪽을 쓴다. 아니면 그 이메일은 다른 계정이 쓰고 있다 */
+    private suspend fun concurrentlyRegistered(profile: SocialProfile): Long =
+        findUserId(profile) ?: throw SocialLoginRejectedException("email is used by another account")
 }

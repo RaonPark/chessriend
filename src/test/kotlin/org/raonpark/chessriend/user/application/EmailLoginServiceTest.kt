@@ -25,15 +25,15 @@ class EmailLoginServiceTest : DescribeSpec({
     val users = mockk<UserRepository>()
     val hasher = mockk<PasswordHasher>()
     val limiter = mockk<LoginAttemptLimiter>()
-    val sessions = mockk<LoginSessionOpener>()
-    val service = EmailLoginService(users, hasher, limiter, sessions)
+    val accounts = mockk<EmailAccountWriter>()
+    val service = EmailLoginService(users, hasher, limiter, accounts)
 
     val email = EmailAddress.parse("alice@example.com")
     val password = Password("12345678")
     val network = ClientNetwork("203.0.113.1")
 
     beforeEach {
-        clearMocks(users, hasher, limiter, sessions)
+        clearMocks(users, hasher, limiter, accounts)
         coEvery { limiter.acquire(any(), any(), any()) } returns "key"
         coEvery { limiter.succeeded(any()) } just Runs
     }
@@ -43,7 +43,7 @@ class EmailLoginServiceTest : DescribeSpec({
             val tokens = LoginTokens(AccessToken("a"), RefreshToken("r"))
             coEvery { users.findCredential("alice@example.com") } returns LoginCredential(7L, "hash")
             coEvery { hasher.matches(password, "hash") } returns true
-            coEvery { sessions.open(7L) } returns tokens
+            coEvery { accounts.login(7L, "hash") } returns tokens
 
             service.login(email, password, network) shouldBe tokens
 
@@ -66,9 +66,17 @@ class EmailLoginServiceTest : DescribeSpec({
                 coVerify(exactly = 1) { hasher.matches(password, credential?.passwordHash) }
                 coVerify(exactly = 0) {
                     limiter.succeeded(any())
-                    sessions.open(any())
+                    accounts.login(any(), any())
                 }
             }
+        }
+
+        it("비교하는 동안 비밀번호가 바뀌었으면 틀린 것과 같다") {
+            coEvery { users.findCredential(any()) } returns LoginCredential(7L, "hash")
+            coEvery { hasher.matches(any(), any()) } returns true
+            coEvery { accounts.login(any(), any()) } returns null
+            shouldThrow<InvalidCredentialsException> { service.login(email, password, network) }
+            coVerify(exactly = 0) { limiter.succeeded(any()) }
         }
 
         it("막혔으면 비밀번호를 비교하지 않는다") {

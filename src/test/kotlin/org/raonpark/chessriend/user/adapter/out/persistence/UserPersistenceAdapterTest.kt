@@ -6,9 +6,12 @@ import io.kotest.extensions.spring.SpringExtension
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.raonpark.chessriend.user.domain.AuthProvider.GOOGLE
 import org.raonpark.chessriend.user.domain.EmailSignup
 import org.raonpark.chessriend.user.domain.LoginCredential
@@ -18,6 +21,8 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import org.springframework.transaction.reactive.TransactionalOperator
+import org.springframework.transaction.reactive.executeAndAwait
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.time.Duration
 import java.time.Instant
@@ -32,6 +37,7 @@ class UserPersistenceAdapterTest(
     sessions: LoginSessionPersistenceAdapter,
     signups: EmailSignupPersistenceAdapter,
     resets: PasswordResetPersistenceAdapter,
+    transactions: TransactionalOperator,
 ) : DescribeSpec({
 
     fun unique() = UUID.randomUUID().toString()
@@ -77,6 +83,32 @@ class UserPersistenceAdapterTest(
             users.findCredential(alice.email) shouldBe LoginCredential(alice.id, "hash-1")
             users.findCredential(bob.email) shouldBe LoginCredential(bob.id, null)
             users.findCredential("${unique()}@example.com").shouldBeNull()
+        }
+
+        it("비밀번호가 그대로일 때만 잡는다") {
+            val user = newUser()
+            users.lockIfPasswordIs(user.id, "hash-1") shouldBe false
+            users.setPassword(user.id, "hash-1")
+            users.lockIfPasswordIs(user.id, "hash-1") shouldBe true
+            users.setPassword(user.id, "hash-2")
+            users.lockIfPasswordIs(user.id, "hash-1") shouldBe false
+        }
+
+        it("다른 트랜잭션이 비밀번호를 바꾸는 중이면 끝나기를 기다렸다가 바뀐 값으로 판단한다") {
+            val user = newUser().also { users.setPassword(it.id, "hash-1") }
+            val changed = CompletableDeferred<Unit>()
+            coroutineScope {
+                val change = launch {
+                    transactions.executeAndAwait {
+                        users.setPassword(user.id, "hash-2")
+                        changed.complete(Unit)
+                        delay(300)
+                    }
+                }
+                changed.await()
+                users.lockIfPasswordIs(user.id, "hash-1") shouldBe false
+                change.join()
+            }
         }
     }
 

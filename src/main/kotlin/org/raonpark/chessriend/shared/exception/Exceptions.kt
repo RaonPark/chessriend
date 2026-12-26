@@ -150,6 +150,12 @@ class MailRequestLimitException(retryAfterSeconds: Long) :
     TooManyRequestsException("Too many mail requests. Retry after ${retryAfterSeconds}s", retryAfterSeconds)
 
 /**
+ * 가입 인증 코드를 하루 동안 너무 많이 틀림 (HTTP 429)
+ */
+class SignupCodeLimitException(retryAfterSeconds: Long) :
+    TooManyRequestsException("Too many signup code attempts. Retry after ${retryAfterSeconds}s", retryAfterSeconds)
+
+/**
  * 메일을 보내지 못함 (HTTP 503)
  */
 class MailDeliveryException(message: String, cause: Throwable? = null) :

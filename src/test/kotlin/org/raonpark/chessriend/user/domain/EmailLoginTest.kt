@@ -15,6 +15,8 @@ class EmailLoginTest : DescribeSpec({
         listOf(
             "", "alice", "alice@", "@example.com", "alice@example", "a b@example.com", "alice@exam ple.com",
             "alice@example.com, bob@example.com", "alice@example.com\nBcc: bob@example.com", "앨리스@example.com",
+            // 메일 라이브러리가 받지 않는 점
+            ".alice@example.com", "alice.@example.com", "alice..b@example.com",
         ).forEach { raw ->
             it("받지 않는다: ${raw.replace("\n", "\\n")}") {
                 shouldThrow<IllegalArgumentException> { EmailAddress.parse(raw) }

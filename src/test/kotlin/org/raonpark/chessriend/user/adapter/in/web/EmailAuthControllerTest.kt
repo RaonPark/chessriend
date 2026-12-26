@@ -7,13 +7,18 @@ import io.kotest.matchers.longs.shouldBeInRange
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.raonpark.chessriend.shared.exception.MailDeliveryException
 import org.raonpark.chessriend.support.MutableClock
+import org.raonpark.chessriend.user.adapter.out.crypto.Argon2PasswordHasher
 import org.raonpark.chessriend.user.domain.AuthProvider
+import org.raonpark.chessriend.user.domain.Password
 import org.raonpark.chessriend.user.domain.SignupCode
 import org.raonpark.chessriend.user.domain.SocialProfile
 import org.raonpark.chessriend.user.port.`in`.LoginWithSocialUseCase
 import org.raonpark.chessriend.user.port.out.AuthMailSender
+import org.raonpark.chessriend.user.port.out.PasswordHasher
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient
@@ -96,8 +101,9 @@ class EmailAuthControllerTest(
         .cookie("refresh_token", cookies.getValue("refresh_token"))
         .exchange()
 
-    fun google(email: String) =
-        SocialProfile(AuthProvider.GOOGLE, UUID.randomUUID().toString(), email, emailVerified = true, name = "Alice")
+    fun google(email: String) = SocialProfile(
+        AuthProvider.GOOGLE, UUID.randomUUID().toString(), email, emailVerified = true, emailOwnerGuaranteed = true, name = "Alice",
+    )
 
     fun wrong(code: String) = if (code == "000000") "000001" else "000000"
 
@@ -157,6 +163,22 @@ class EmailAuthControllerTest(
             post("/signup/verify", "signupId" to mine, "code" to myCode).expectStatus().isNoContent
         }
 
+        it("코드를 10번 틀리면 새 코드를 받아도 하루 동안 막힌다. 다른 네트워크에서는 가입된다") {
+            val email = newEmail()
+            repeat(2) {
+                val signupId = startSignup(email, "attacker-password")
+                val code = mailbox.codeFor(email)
+                repeat(5) { post("/signup/verify", "signupId" to signupId, "code" to wrong(code)) }
+                clock.advance(61.seconds)
+            }
+            val signupId = startSignup(email, "attacker-password")
+            post("/signup/verify", "signupId" to signupId, "code" to mailbox.codeFor(email)).expectStatus().isEqualTo(429)
+
+            clock.advance(61.seconds)
+            ip = "198.51.100.2"
+            signUp(email)
+        }
+
         it("60초 안에 다시 받으려 하면 429와 Retry-After") {
             val signupId = startSignup(newEmail(), "password-1")
             post("/signup/resend", "signupId" to signupId).expectStatus().isEqualTo(429)
@@ -173,6 +195,7 @@ class EmailAuthControllerTest(
 
         listOf(
             arrayOf("email" to "not-an-email", "password" to "password-1"),
+            arrayOf("email" to "alice..b@example.com", "password" to "password-1"),
             arrayOf("email" to "alice@example.com", "password" to "1234567"),
             arrayOf("email" to "alice@example.com", "password" to "a".repeat(129)),
             arrayOf("email" to "alice@example.com"),
@@ -227,6 +250,19 @@ class EmailAuthControllerTest(
             post("/password-reset/confirm", "token" to token, "password" to "password-3").expectStatus().isEqualTo(410)
         }
 
+        it("옛 비밀번호를 비교하는 동안 재설정이 끝나면 그 로그인은 되지 않는다") {
+            val email = newEmail()
+            signUp(email)
+            clock.advance(61.seconds)
+            val token = mailbox.issueResetToken(email) { post("/password-reset", "email" to email).expectStatus().isNoContent }
+            hasher.afterMatch = {
+                hasher.afterMatch = {}
+                post("/password-reset/confirm", "token" to token, "password" to "password-2").expectStatus().isNoContent
+            }
+
+            login(email, "password-1").expectStatus().isUnauthorized.expectCookie().doesNotExist("refresh_token")
+        }
+
         it("가입되지 않은 이메일도 응답은 같고 메일은 가지 않는다") {
             val email = newEmail()
             post("/password-reset", "email" to email).expectStatus().isNoContent.expectBody().isEmpty
@@ -274,6 +310,19 @@ class EmailAuthControllerTest(
             login(email, "password-2").expectStatus().isNoContent
         }
 
+        it("다시 가입해 비밀번호를 바꾸면 전에 받은 재설정 링크는 쓸 수 없다") {
+            val email = newEmail()
+            signUp(email, "password-1")
+            clock.advance(61.seconds)
+            val token = mailbox.issueResetToken(email) { post("/password-reset", "email" to email).expectStatus().isNoContent }
+            clock.advance(61.seconds)
+
+            signUp(email, "password-2")
+
+            post("/password-reset/confirm", "token" to token, "password" to "password-3").expectStatus().isEqualTo(410)
+            login(email, "password-2").expectStatus().isNoContent
+        }
+
         it("구글로만 쓰던 사람도 재설정 링크로 비밀번호를 만들 수 있다") {
             val email = newEmail()
             socialLogin.login(google(email))
@@ -311,6 +360,14 @@ class EmailAuthControllerTest(
         }
     }
 
+    /** 실제로 계산하고, 비교가 끝난 순간에 [afterMatch] 를 끼워 넣는다 */
+    class InterruptibleHasher(private val delegate: PasswordHasher = Argon2PasswordHasher()) : PasswordHasher by delegate {
+        @Volatile var afterMatch: () -> Unit = {}
+
+        override suspend fun matches(password: Password, hash: String?): Boolean =
+            delegate.matches(password, hash).also { withContext(Dispatchers.IO) { afterMatch() } }
+    }
+
     @TestConfiguration
     class TestConfig {
         @Bean
@@ -320,10 +377,15 @@ class EmailAuthControllerTest(
         @Bean
         @Primary
         fun testClock(): Clock = clock
+
+        @Bean
+        @Primary
+        fun interruptibleHasher(): PasswordHasher = hasher
     }
 
     companion object {
         val mailbox = Mailbox()
+        val hasher = InterruptibleHasher()
         val clock = MutableClock(System.currentTimeMillis())
         val postgres = PostgreSQLContainer("postgres:17").apply { start() }
 

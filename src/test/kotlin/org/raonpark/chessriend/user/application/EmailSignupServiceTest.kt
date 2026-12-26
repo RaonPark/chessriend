@@ -11,9 +11,13 @@ import io.mockk.coVerifyOrder
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import org.raonpark.chessriend.shared.domain.ClientNetwork
 import org.raonpark.chessriend.shared.exception.MailDeliveryException
 import org.raonpark.chessriend.shared.exception.MailRequestLimitException
+import org.raonpark.chessriend.shared.exception.SignupCodeLimitException
 import org.raonpark.chessriend.shared.exception.SignupCodeMismatchException
 import org.raonpark.chessriend.shared.exception.SignupUnavailableException
 import org.raonpark.chessriend.user.domain.AccessToken
@@ -38,14 +42,15 @@ class EmailSignupServiceTest : DescribeSpec({
     val hasher = mockk<PasswordHasher>()
     val mail = mockk<AuthMailSender>()
     val limiter = mockk<AuthMailLimiter>()
+    val codeLimiter = mockk<SignupCodeLimiter>()
     val accounts = mockk<EmailAccountWriter>()
-    val service = EmailSignupService(signups, hasher, mail, limiter, accounts, Clock.fixed(now, ZoneOffset.UTC))
+    val service = EmailSignupService(signups, hasher, mail, limiter, codeLimiter, accounts, Clock.fixed(now, ZoneOffset.UTC))
 
     val email = EmailAddress.parse("alice@example.com")
     val network = ClientNetwork("203.0.113.1")
 
     beforeEach {
-        clearMocks(signups, hasher, mail, limiter, accounts)
+        clearMocks(signups, hasher, mail, limiter, codeLimiter, accounts)
         coEvery { signups.insert(any()) } just Runs
         coEvery { signups.replaceCode(any(), any(), any()) } just Runs
         coEvery { signups.deleteCreatedBefore(any()) } just Runs
@@ -53,6 +58,7 @@ class EmailSignupServiceTest : DescribeSpec({
         coEvery { mail.sendSignupCode(any(), any()) } just Runs
         coEvery { limiter.acquire(any(), any()) } just Runs
         coEvery { limiter.sent(any()) } just Runs
+        coEvery { codeLimiter.acquire(any(), any()) } just Runs
     }
 
     describe("start") {
@@ -113,6 +119,23 @@ class EmailSignupServiceTest : DescribeSpec({
             coVerify(exactly = 0) { signups.replaceCode(any(), any(), any()) }
         }
 
+        it("보내는 동안 요청이 끊겨도(새로고침 등) 새 코드를 저장한다") {
+            val sending = CompletableDeferred<Unit>()
+            val delivered = CompletableDeferred<Unit>()
+            coEvery { signups.findEmail(any()) } returns "alice@example.com"
+            coEvery { mail.sendSignupCode(any(), any()) } coAnswers { sending.complete(Unit); delivered.await() }
+
+            coroutineScope {
+                val request = launch { service.resendCode(id, network) }
+                sending.await()
+                request.cancel()
+                delivered.complete(Unit)
+            }
+
+            coVerify(exactly = 1) { signups.replaceCode(id.hash(), any(), any()) }
+            coVerify(exactly = 1) { limiter.sent("alice@example.com") }
+        }
+
         it("없는 가입이면 SignupUnavailableException") {
             coEvery { signups.findEmail(any()) } returns null
             shouldThrow<SignupUnavailableException> { service.resendCode(id, network) }
@@ -130,20 +153,27 @@ class EmailSignupServiceTest : DescribeSpec({
             listOf(1, 5).forEach { attempts ->
                 coEvery { signups.takeAttempt(id.hash(), now, 5) } returns signup(attempts)
                 coEvery { accounts.completeSignup(signup(attempts)) } returns tokens
-                service.verify(id, SignupCode("418203")) shouldBe tokens
+                service.verify(id, SignupCode("418203"), network) shouldBe tokens
             }
         }
 
         it("틀리면 다시 입력할 수 있고, 다섯 번째로 틀리면 그 코드는 끝난다") {
             coEvery { signups.takeAttempt(any(), any(), any()) } returnsMany listOf(signup(4), signup(5))
-            shouldThrow<SignupCodeMismatchException> { service.verify(id, SignupCode("000000")) }
-            shouldThrow<SignupUnavailableException> { service.verify(id, SignupCode("000000")) }
+            shouldThrow<SignupCodeMismatchException> { service.verify(id, SignupCode("000000"), network) }
+            shouldThrow<SignupUnavailableException> { service.verify(id, SignupCode("000000"), network) }
+            coVerify(exactly = 0) { accounts.completeSignup(any()) }
+        }
+
+        it("새 코드를 받아 가며 너무 많이 틀렸으면 맞는 코드도 받지 않는다") {
+            coEvery { signups.takeAttempt(any(), any(), any()) } returns signup(1)
+            coEvery { codeLimiter.acquire("alice@example.com", network) } throws SignupCodeLimitException(60)
+            shouldThrow<SignupCodeLimitException> { service.verify(id, SignupCode("418203"), network) }
             coVerify(exactly = 0) { accounts.completeSignup(any()) }
         }
 
         it("만료됐거나 없는 가입이면 SignupUnavailableException") {
             coEvery { signups.takeAttempt(any(), any(), any()) } returns null
-            shouldThrow<SignupUnavailableException> { service.verify(id, SignupCode("418203")) }
+            shouldThrow<SignupUnavailableException> { service.verify(id, SignupCode("418203"), network) }
         }
     }
 })

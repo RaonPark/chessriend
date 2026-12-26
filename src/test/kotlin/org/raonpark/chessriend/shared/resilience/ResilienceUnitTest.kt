@@ -41,10 +41,12 @@ class ResilienceUnitTest : DescribeSpec({
             limiter.tryAcquire("b", maxPermits = 1, window = 1.seconds).allowed shouldBe false
         }
 
-        it("센 횟수를 버리는 시간보다 긴 윈도우는 받지 않는다") {
-            val limiter = LocalRateLimiter(MutableClock())
-            limiter.tryAcquire("k", maxPermits = 1, window = 2.hours).allowed shouldBe true
-            shouldThrow<IllegalArgumentException> { limiter.tryAcquire("k", maxPermits = 1, window = 3.hours) }
+        it("윈도우가 길어도 끝나기 전에는 센 횟수를 잊지 않는다") {
+            val clock = MutableClock()
+            val limiter = LocalRateLimiter(clock)
+            limiter.tryAcquire("k", maxPermits = 1, window = 24.hours).allowed shouldBe true
+            clock.advanceMillis(23.hours.inWholeMilliseconds)
+            limiter.tryAcquire("k", maxPermits = 1, window = 24.hours).allowed shouldBe false
         }
     }
 

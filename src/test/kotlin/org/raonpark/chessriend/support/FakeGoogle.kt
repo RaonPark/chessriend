@@ -70,6 +70,7 @@ class FakeGoogle : AutoCloseable {
             .claim("email", account.email)
             .claim("email_verified", account.emailVerified)
             .claim("name", account.name)
+            .claim("hd", account.hostedDomain)
             .build()
         val idToken = SignedJWT(JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.keyID).build(), claims)
             .apply { sign(RSASSASigner(key)) }
@@ -82,6 +83,8 @@ class FakeGoogle : AutoCloseable {
         val email: String,
         val emailVerified: Boolean = true,
         val name: String = "Alice",
+        /** 구글 Workspace 계정이면 그 조직의 도메인 */
+        val hostedDomain: String? = null,
     )
 
     companion object {

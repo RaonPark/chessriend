@@ -77,8 +77,16 @@ class SocialLoginHandler(
         providerUserId = user.subject,
         email = user.email ?: throw SocialLoginRejectedException("email is missing"),
         emailVerified = user.emailVerified == true,
+        emailOwnerGuaranteed = user.emailVerified == true && isHostedByGoogle(user),
         name = user.fullName,
     )
+
+    /**
+     * Gmail 이나 Workspace(`hd`) 주소인지. 구글은 이 둘만 지금 주인임을 보장한다.
+     * https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+     */
+    private fun isHostedByGoogle(user: OidcUser): Boolean =
+        user.email.endsWith("@gmail.com", ignoreCase = true) || !user.getClaimAsString("hd").isNullOrBlank()
 
     companion object {
         /** 프론트 로그인 페이지가 `error=google` 을 읽어 실패 문구를 보여 준다 */

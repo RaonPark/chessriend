@@ -4,8 +4,11 @@ package org.raonpark.chessriend.user.domain
 @JvmInline
 value class EmailAddress private constructor(val value: String) {
     companion object {
-        /** 브라우저 `<input type="email">` 규칙 + 도메인에 점이 있어야 한다. 프론트 `utils/credentials.ts` 와 짝 */
-        private val PATTERN = Regex("[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\\.[a-z0-9-]+)+")
+        /**
+         * 브라우저 `<input type="email">` 규칙 + 도메인에 점이 있어야 한다.
+         * `@` 앞의 점은 처음·끝·연달아 올 수 없다(메일 라이브러리가 받지 않는다). 프론트 `utils/credentials.ts` 와 짝
+         */
+        private val PATTERN = Regex("[a-z0-9!#$%&'*+/=?^_`{|}~-]+(\\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9-]+(\\.[a-z0-9-]+)+")
 
         fun parse(raw: String): EmailAddress {
             val value = raw.trim().lowercase()

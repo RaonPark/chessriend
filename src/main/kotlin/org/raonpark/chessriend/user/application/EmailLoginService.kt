@@ -18,18 +18,20 @@ class EmailLoginService(
     private val userRepository: UserRepository,
     private val passwordHasher: PasswordHasher,
     private val attemptLimiter: LoginAttemptLimiter,
-    private val loginSessionOpener: LoginSessionOpener,
+    private val accountWriter: EmailAccountWriter,
 ) : LoginWithEmailUseCase {
 
     override suspend fun login(email: EmailAddress, password: Password, network: ClientNetwork): LoginTokens {
         val credential = userRepository.findCredential(email.value)
-        val attempt = attemptLimiter.acquire(email.value, network, credential?.passwordHash)
+        val passwordHash = credential?.passwordHash
+        val attempt = attemptLimiter.acquire(email.value, network, passwordHash)
         // 가입되지 않은 이메일이어도 비교를 건너뛰지 않는다 (응답 시간이 달라진다)
-        val matched = passwordHasher.matches(password, credential?.passwordHash)
-        if (credential == null || !matched) throw InvalidCredentialsException()
+        val matched = passwordHasher.matches(password, passwordHash)
+        if (passwordHash == null || !matched) throw InvalidCredentialsException()
 
+        val tokens = accountWriter.login(credential.userId, passwordHash) ?: throw InvalidCredentialsException()
         attemptLimiter.succeeded(attempt)
         log.info { "Login: userId=${credential.userId}, provider=EMAIL" }
-        return loginSessionOpener.open(credential.userId)
+        return tokens
     }
 }

@@ -81,6 +81,13 @@ class UserPersistenceAdapter(
         )
     }
 
+    override suspend fun lockIfPasswordIs(userId: Long, passwordHash: String): Boolean =
+        bindQuery(
+            dsl.select(USERS.ID).from(USERS)
+                .where(USERS.ID.eq(userId)).and(USERS.PASSWORD_HASH.eq(passwordHash))
+                .forShare(),
+        ).map { _, _ -> true }.first().awaitSingleOrNull() ?: false
+
     private suspend fun findOne(query: org.jooq.Query): User? =
         bindQuery(query)
             .map { row, _ ->

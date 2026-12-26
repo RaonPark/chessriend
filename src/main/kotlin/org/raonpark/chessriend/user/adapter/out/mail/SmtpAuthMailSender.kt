@@ -1,5 +1,6 @@
 package org.raonpark.chessriend.user.adapter.out.mail
 
+import jakarta.mail.MessagingException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.raonpark.chessriend.shared.exception.MailDeliveryException
@@ -45,21 +46,31 @@ class SmtpAuthMailSender(
 
     private suspend fun send(to: String, subject: String, text: String, html: String) {
         if (properties.mailFrom.isBlank()) throw MailDeliveryException("MAIL_USERNAME (or MAIL_FROM) is not configured")
-        val message = mailSender.createMimeMessage()
-        MimeMessageHelper(message, true, Charsets.UTF_8.name()).apply {
-            setFrom(properties.mailFrom, SENDER_NAME)
-            setTo(to)
-            setSubject(subject)
-            setText(text, html)
-        }
         try {
+            val message = mailSender.createMimeMessage()
+            MimeMessageHelper(message, true, Charsets.UTF_8.name()).apply {
+                setFrom(properties.mailFrom, SENDER_NAME)
+                setTo(to)
+                setSubject(subject)
+                setText(text, html)
+            }
             withContext(Dispatchers.IO) { mailSender.send(message) }
         } catch (e: MailException) {
-            throw MailDeliveryException("SMTP delivery failed (${e.javaClass.simpleName})", e)
+            throw deliveryFailed(e, to)
+        } catch (e: MessagingException) {
+            throw deliveryFailed(e, to)
         }
+    }
+
+    /** SMTP 오류 글에는 받는 주소가 섞여 있다. 로그에 이메일이 남지 않게 가린 글만 넘기고 원래 예외는 붙이지 않는다 */
+    private fun deliveryFailed(e: Exception, to: String): MailDeliveryException {
+        val causes = generateSequence<Throwable>(e) { it.cause }.take(MAX_CAUSES)
+            .joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message}" }
+        return MailDeliveryException("SMTP delivery failed. ${causes.replace(to, "***", ignoreCase = true)}")
     }
 
     companion object {
         private const val SENDER_NAME = "Chessriend"
+        private const val MAX_CAUSES = 5
     }
 }
