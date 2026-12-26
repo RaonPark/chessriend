@@ -7,24 +7,13 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CancellationException
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.util.concurrent.atomic.AtomicLong
+import org.raonpark.chessriend.support.MutableClock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class ResilienceUnitTest : DescribeSpec({
-
-    class MutableClock(initialMillis: Long = 1_000_000L) : Clock() {
-        private val now = AtomicLong(initialMillis)
-        fun advanceMillis(delta: Long) { now.addAndGet(delta) }
-        override fun getZone(): ZoneId = ZoneOffset.UTC
-        override fun withZone(zone: ZoneId): Clock = this
-        override fun instant(): Instant = Instant.ofEpochMilli(now.get())
-    }
 
     describe("LocalRateLimiter") {
         it("윈도우 내 허용 횟수를 초과하면 거부하고 윈도우 경과 후 다시 허용한다") {
@@ -40,6 +29,24 @@ class ResilienceUnitTest : DescribeSpec({
 
             clock.advanceMillis(1_000L)
             limiter.tryAcquire("k1", maxPermits = 2, window = 1.seconds).allowed shouldBe true
+        }
+
+        it("초기화하면 그 키만 처음부터 다시 센다") {
+            val limiter = LocalRateLimiter(MutableClock())
+            listOf("a", "b").forEach { limiter.tryAcquire(it, maxPermits = 1, window = 1.seconds) }
+
+            limiter.reset("a")
+
+            limiter.tryAcquire("a", maxPermits = 1, window = 1.seconds).allowed shouldBe true
+            limiter.tryAcquire("b", maxPermits = 1, window = 1.seconds).allowed shouldBe false
+        }
+
+        it("윈도우가 길어도 끝나기 전에는 센 횟수를 잊지 않는다") {
+            val clock = MutableClock()
+            val limiter = LocalRateLimiter(clock)
+            limiter.tryAcquire("k", maxPermits = 1, window = 24.hours).allowed shouldBe true
+            clock.advanceMillis(23.hours.inWholeMilliseconds)
+            limiter.tryAcquire("k", maxPermits = 1, window = 24.hours).allowed shouldBe false
         }
     }
 

@@ -1,0 +1,19 @@
+/*
+ * 인증 코드 입력칸 — 시안 docs/mockups/login-ui.html A안.
+ * 지금 칠 자리는 밑줄이 brand 색이 되고 커서가 깜박인다. 입력칸(투명)에 포커스가 있을 때만
+ */
+.code-input:focus + .code-slots > [data-next] { border-color: var(--color-brand); }
+.dark .code-input:focus + .code-slots > [data-next] { border-color: var(--color-brand-dark); }
+.code-input:focus + .code-slots > [data-next]::after {
+  content: '';
+  width: 2px;
+  height: 26px;
+  background: currentColor;
+  animation: code-caret 1s steps(1) infinite;
+}
+
+@keyframes code-caret { 50% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .code-input:focus + .code-slots > [data-next]::after { animation: none; }
+}

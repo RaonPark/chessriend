@@ -1,6 +1,6 @@
-package org.raonpark.chessriend.game.adapter.`in`.web
+package org.raonpark.chessriend.shared.web
 
-import org.raonpark.chessriend.game.domain.analysis.ClientNetwork
+import org.raonpark.chessriend.shared.domain.ClientNetwork
 import org.springframework.http.server.reactive.ServerHttpRequest
 import java.net.InetAddress
 

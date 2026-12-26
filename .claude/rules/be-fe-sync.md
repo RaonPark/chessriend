@@ -18,6 +18,9 @@ paths:
 | 퍼즐 테마 18종 | `PuzzleTheme` enum | `features/puzzle/types/puzzle.ts` `PuzzleTheme` + `utils/puzzleThemes.ts` `PUZZLE_THEMES` 라벨·설명 (+ `docs/puzzle-themes.md`) |
 | 패치 종류 (`MAJOR`·`MINOR`·`PATCH`) | `patchnote/domain/PatchVersion.kt` `PatchType` (버전 모양으로 정한다) | `features/patchnote/types/patchNote.ts` `PatchType` + `utils/patchVersion.ts` `PATCH_TYPE_LABELS` 라벨 + `components/PatchNoteBadges.tsx` `TYPE_CHIP_COLORS` 색 |
 | 분석이 막힌 이유 (`CONCURRENT_LIMIT`) | `game/domain/analysis/AnalysisLimit.kt` `AnalysisBlockReason` | `features/game/types/game.ts` `AnalysisBlockReason` + `components/GameViewer.tsx` `ANALYSIS_BLOCK_MESSAGES` 문구 |
+| 이메일·비밀번호 규칙 (254자, 8자 이상 128자 이하) | `user/domain/EmailLogin.kt` `EmailAddress`·`Password` | `features/auth/utils/credentials.ts` |
+| 재설정 메일 다시 보내기 60초 (가입 코드는 응답의 `resendAfterSeconds`를 쓴다) | `user/application/AuthLimiters.kt` `AuthMailLimiter.RESEND_AFTER` | `features/auth/components/ForgotPasswordPage.tsx` `RESEND_AFTER_MS` |
+| 재설정 링크 주소 `/reset-password#token=` | `user/application/PasswordResetService.kt` `RESET_PATH` | `app/router.tsx` + `features/auth/components/ResetPasswordPage.tsx` |
 | API로 나가는 enum | `GameSource`, `TimeCategory`, `RatingBand`, `OwnerOutcome`, `PuzzleOutcome`, `PuzzleMode`, `GamePhase`, `Color` | 같은 이름의 유니온 타입 (`OwnerOutcome`은 `GameOutcomeFilter`, `Color`는 `color: 'WHITE' \| 'BLACK'`) |
 
 - 새 enum이나 분류 값을 API로 내보내면 이 표에 행을 추가한다

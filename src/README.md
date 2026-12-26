@@ -76,7 +76,7 @@ src/main/kotlin/org/raonpark/chessriend/
 | [`game/application`](main/kotlin/org/raonpark/chessriend/game/application/README.md) | UseCase 구현, 분석 오케스트레이션, 퍼즐 생성 워커, 트랜잭션·코루틴 흐름 |
 | [`game/port`](main/kotlin/org/raonpark/chessriend/game/port/README.md) | in/out 포트 인터페이스 목록과 계약 |
 | [`game/adapter`](main/kotlin/org/raonpark/chessriend/game/adapter/README.md) | Controller, 영속성, 외부 API, 엔진, 체스 규칙 어댑터 |
-| [`user`](main/kotlin/org/raonpark/chessriend/user/README.md) | 구글 로그인, 쿠키·토큰 수명, 접근 규칙, CSRF 주의사항 |
+| [`user`](main/kotlin/org/raonpark/chessriend/user/README.md) | 구글·이메일 로그인, 쿠키·토큰 수명, 접근 규칙, CSRF 주의사항 |
 | [`patchnote`](main/kotlin/org/raonpark/chessriend/patchnote/README.md) | 패치 노트 글 형식(front matter)·버전 규칙, 마크다운을 리소스로 읽는 흐름 |
 | [`shared`](main/kotlin/org/raonpark/chessriend/shared/README.md) | 전역 예외 처리, Snowflake ID, jOOQ DSLContext 설정 |
 
@@ -122,6 +122,7 @@ databaseClient.sql(sql).bind(index, value)...
 | V11 | `position_eval_cache` (Stockfish 포지션 FEN 평가 영속 캐시, 로컬 L2) |
 | V12 | `puzzles.mode`(전술·내 실수)와 내 실수 퍼즐 컬럼, 퍼즐 생성 표시를 종류별로 |
 | V13 | `users`, `user_identities`(구글 계정 연결), `login_sessions`(리프레시 토큰 해시) |
+| V14 | `users.password_hash`, `email_signups`(코드 확인을 기다리는 가입), `password_resets`(재설정 링크 해시) |
 
 이미 병합된 마이그레이션은 수정하지 않는다(훅 `flyway-guard.sh`가 차단). 변경이 필요하면 새 버전을 추가한다.
 
@@ -219,6 +220,8 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | (없음) | 구글 로그인 키([아래](#구글-로그인-키-만들기)). 없으면 앱은 뜨고 구글 로그인만 실패한다 |
 | `CHESSRIEND_WEB_BASE_URL` | `http://localhost:5173` | 브라우저가 여는 웹 주소. 구글 리디렉션 주소와 쿠키 `Secure`를 정한다 |
 | `CHESSRIEND_JWT_SECRET` | 시작할 때 무작위 | 액세스 토큰 서명 키(32바이트 이상). 서버를 여러 대 띄우면 같은 값을 넣는다 |
+| `MAIL_USERNAME` / `MAIL_PASSWORD` | (없음) | 인증 메일을 보낼 Gmail 주소와 앱 비밀번호([아래](#인증-메일-보내기)). 없으면 앱은 뜨고 메일 발송만 실패한다 |
+| `MAIL_HOST` / `MAIL_PORT` / `MAIL_FROM` | `smtp.gmail.com` / `587` / `MAIL_USERNAME` | 다른 메일 서비스로 바꿀 때 고친다 |
 | `LICHESS_API_TOKEN` | (없음) | Lichess API 토큰. 없으면 미인증(분당 20회 제한) |
 | `CHESS_ENGINE_PATH` | `/opt/homebrew/bin/stockfish` | 백엔드 Stockfish 바이너리 경로 |
 | `CHESS_ENGINE_DEPTH` | `18` | 분석 깊이 (프론트 `features/puzzle/constants.ts`의 `PUZZLE_EVAL_DEPTH`와 동기 유지) |
@@ -239,6 +242,15 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 2. 승인된 리디렉션 URI에 `http://localhost:5173/api/auth/oauth2/callback/google`을 넣는다. 배포할 때는 앞부분을 `CHESSRIEND_WEB_BASE_URL`과 같게 한다.
 3. 클라이언트 ID와 보안 비밀번호를 `.env`에 적고 백엔드를 다시 띄운다.
 
+### 인증 메일 보내기
+
+가입 코드와 비밀번호 재설정 링크를 SMTP로 보낸다. 지금은 Gmail을 쓰고, 공개 배포할 때 도메인을 사서 Resend 같은 발송 서비스로 `MAIL_*`만 바꾼다.
+
+1. 보낼 구글 계정에 2단계 인증을 켜고 [앱 비밀번호](https://myaccount.google.com/apppasswords) 16자리를 만든다. 계정 비밀번호로는 보낼 수 없다.
+2. `.env`에 `MAIL_USERNAME`(Gmail 주소)과 `MAIL_PASSWORD`(16자리)를 적고 백엔드를 다시 띄운다. 이 주소가 받는 사람에게 보낸 사람으로 보인다.
+
+실제로 보내지 않고 확인하려면 테스트용 메일함을 쓴다([`.claude/rules/playwright.md`](../.claude/rules/playwright.md)).
+
 ### 엔진 풀 크기 정하기
 
 `CHESS_ENGINE_POOL_SIZE = vCPU − 2` (최소 1). 하나는 내 실수 퍼즐 전용 엔진, 하나는 JVM·DB 몫이다. 기본값 2는 4 vCPU 기준이다.
@@ -254,7 +266,7 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 
 ### 프록시 뒤에 배포할 때
 
-nginx·로드밸런서 뒤에서는 모든 요청이 프록시 IP로 보여, 그대로 두면 방문자 전체를 합쳐 동시에 2건만 분석할 수 있다.
+nginx·로드밸런서 뒤에서는 모든 요청이 프록시 IP로 보여, 그대로 두면 방문자 전체를 합쳐 동시에 2건만 분석할 수 있고 인증 메일은 1시간에 20통, 이메일 로그인은 10분에 100번, 가입 코드 확인은 하루 50번에서 막힌다.
 
 1. `SERVER_FORWARD_HEADERS_STRATEGY=framework`로 바꾼다.
 2. 프록시가 클라이언트가 보낸 `X-Forwarded-For`를 **덮어쓰게** 한다(nginx: `proxy_set_header X-Forwarded-For $remote_addr;`). 이어 붙이면 IP를 속여 한도를 피할 수 있다.
@@ -286,7 +298,15 @@ nginx·로드밸런서 뒤에서는 모든 요청이 프록시 IP로 보여, 그
 | `GET` | `/api/auth/oauth2/callback/google` | 구글이 돌려보내는 주소. 성공 302 `/`, 실패 302 `/login?error=google` |
 | `POST` | `/api/auth/refresh` | 액세스 토큰 재발급 → 204. 로그인이 끝났으면 401 |
 | `POST` | `/api/auth/logout` | 로그아웃 → 204 (이미 로그아웃이어도 204) |
+| `POST` | `/api/auth/signup` | 이메일 가입 시작, 코드 메일 발송 `{email, password}` → 201 `{signupId, resendAfterSeconds}`. 메일 발송 실패 503 |
+| `POST` | `/api/auth/signup/resend` | 코드 다시 받기 `{signupId}` → `{resendAfterSeconds}`. 없는 가입 410 |
+| `POST` | `/api/auth/signup/verify` | 코드 확인 후 로그인 `{signupId, code}` → 204. 틀림 400, 만료·5번 틀림 410, 새 코드를 받아 가며 너무 많이 틀림 429 |
+| `POST` | `/api/auth/login` | 이메일 로그인 `{email, password}` → 204. 틀림 401, 너무 많이 틀림 429 |
+| `POST` | `/api/auth/password-reset` | 재설정 메일 요청 `{email}` → 204 (가입되지 않은 이메일이어도 같다) |
+| `POST` | `/api/auth/password-reset/confirm` | 새 비밀번호 `{token, password}` → 204, 모든 기기 로그아웃. 만료됐거나 쓴 링크 410 |
 | `GET` | `/api/users/me` | 로그인한 사용자 `{id, email, nickname}` |
+
+메일을 보내는 세 주소는 너무 자주 부르면 429와 `Retry-After`를 준다. 횟수는 [`user/README.md`](main/kotlin/org/raonpark/chessriend/user/README.md)에 있다.
 
 ### 게임
 

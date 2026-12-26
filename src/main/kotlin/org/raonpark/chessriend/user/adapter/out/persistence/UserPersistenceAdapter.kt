@@ -8,6 +8,7 @@ import org.raonpark.chessriend.jooq.tables.references.USERS
 import org.raonpark.chessriend.jooq.tables.references.USER_IDENTITIES
 import org.raonpark.chessriend.shared.id.SnowflakeIdGenerator
 import org.raonpark.chessriend.user.domain.AuthProvider
+import org.raonpark.chessriend.user.domain.LoginCredential
 import org.raonpark.chessriend.user.domain.User
 import org.raonpark.chessriend.user.port.out.UserRepository
 import org.springframework.r2dbc.core.DatabaseClient
@@ -34,6 +35,17 @@ class UserPersistenceAdapter(
                 .and(USER_IDENTITIES.PROVIDER_USER_ID.eq(providerUserId)),
         )
 
+    override suspend fun findCredential(email: String): LoginCredential? =
+        bindQuery(dsl.select(USERS.ID, USERS.PASSWORD_HASH).from(USERS).where(USERS.EMAIL.eq(email)))
+            .map { row, _ ->
+                LoginCredential(
+                    userId = requireNotNull(row.get("id", Long::class.java)),
+                    passwordHash = row.get("password_hash", String::class.java),
+                )
+            }
+            .first()
+            .awaitSingleOrNull()
+
     override suspend fun insertIfEmailFree(email: String, nickname: String): User? {
         val id = snowflakeIdGenerator.nextId()
         val now = OffsetDateTime.now(ZoneOffset.UTC)
@@ -49,15 +61,32 @@ class UserPersistenceAdapter(
         return if (inserted == 1L) User(id, email, nickname) else null
     }
 
-    override suspend fun addIdentity(userId: Long, provider: AuthProvider, providerUserId: String) {
+    override suspend fun addIdentityIfFree(userId: Long, provider: AuthProvider, providerUserId: String): Boolean =
         executeUpdate(
             dsl.insertInto(USER_IDENTITIES)
                 .set(USER_IDENTITIES.PROVIDER, provider.name)
                 .set(USER_IDENTITIES.PROVIDER_USER_ID, providerUserId)
                 .set(USER_IDENTITIES.USER_ID, userId)
-                .set(USER_IDENTITIES.CREATED_AT, OffsetDateTime.now(ZoneOffset.UTC)),
+                .set(USER_IDENTITIES.CREATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                // 기본 키(외부 계정)와 유니크(사용자마다 서비스 하나) 둘 다 본다
+                .onConflictDoNothing(),
+        ) == 1L
+
+    override suspend fun setPassword(userId: Long, passwordHash: String) {
+        executeUpdate(
+            dsl.update(USERS)
+                .set(USERS.PASSWORD_HASH, passwordHash)
+                .set(USERS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                .where(USERS.ID.eq(userId)),
         )
     }
+
+    override suspend fun lockIfPasswordIs(userId: Long, passwordHash: String): Boolean =
+        bindQuery(
+            dsl.select(USERS.ID).from(USERS)
+                .where(USERS.ID.eq(userId)).and(USERS.PASSWORD_HASH.eq(passwordHash))
+                .forShare(),
+        ).map { _, _ -> true }.first().awaitSingleOrNull() ?: false
 
     private suspend fun findOne(query: org.jooq.Query): User? =
         bindQuery(query)

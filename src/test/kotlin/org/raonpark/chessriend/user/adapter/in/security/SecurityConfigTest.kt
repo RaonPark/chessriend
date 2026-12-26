@@ -4,11 +4,14 @@ import io.kotest.core.extensions.ApplyExtension
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.extensions.spring.SpringExtension
 import io.kotest.matchers.maps.shouldNotContainKey
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 import org.raonpark.chessriend.support.FakeGoogle
+import org.raonpark.chessriend.user.domain.AuthProvider
 import org.raonpark.chessriend.user.port.out.AccessTokenIssuer
+import org.raonpark.chessriend.user.port.out.UserRepository
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient
@@ -41,6 +44,7 @@ import java.util.UUID
 class SecurityConfigTest(
     client: WebTestClient,
     accessTokens: AccessTokenIssuer,
+    users: UserRepository,
 ) : DescribeSpec({
 
     val csrf = "csrf-value"
@@ -221,6 +225,28 @@ class SecurityConfigTest(
             val first = newAccount()
             loginWithGoogle(first).location shouldBe "http://localhost:5173/"
             loginWithGoogle(first.copy(sub = "other-${first.sub}")).location shouldBe failed
+        }
+
+        // 회사·학교 메일처럼 주인이 바뀌는 주소는, 옛 주인의 구글 계정에도 email_verified 가 true 로 남아 있다
+        it("같은 이메일의 사용자가 있어도 구글이 지금 주인임을 보장하지 않는 주소면 잇지 않는다") {
+            val account = newAccount()
+            users.insertIfEmailFree(account.email.lowercase(), "Bob").shouldNotBeNull()
+
+            val callback = loginWithGoogle(account)
+
+            callback.location shouldBe failed
+            callback.cookies shouldNotContainKey "access_token"
+            users.findByIdentity(AuthProvider.GOOGLE, account.sub).shouldBeNull()
+        }
+
+        it("Gmail 이나 Workspace 주소면 같은 이메일의 사용자에 잇는다") {
+            val gmail = newAccount().let { it.copy(email = "${it.sub}@Gmail.com") }
+            val workspace = newAccount().copy(hostedDomain = "example.com")
+            listOf(gmail, workspace).forEach { account ->
+                val user = users.insertIfEmailFree(account.email.lowercase(), "Bob").shouldNotBeNull()
+                loginWithGoogle(account).location shouldBe "http://localhost:5173/"
+                users.findByIdentity(AuthProvider.GOOGLE, account.sub) shouldBe user
+            }
         }
     }
 

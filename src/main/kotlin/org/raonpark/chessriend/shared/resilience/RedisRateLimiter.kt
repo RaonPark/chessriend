@@ -53,6 +53,16 @@ class RedisRateLimiter(
         }
     }
 
+    override suspend fun reset(key: String) {
+        try {
+            redisTemplate.delete("$KEY_PREFIX$key").awaitFirstOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn(e) { "Redis rate limiter reset failed: key=$key" }
+        }
+    }
+
     companion object {
         private const val KEY_PREFIX = "chessriend:ratelimit:"
 

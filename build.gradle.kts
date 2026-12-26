@@ -39,6 +39,9 @@ dependencies {
     // ── Security (구글 로그인 OIDC + JWT 쿠키) ──
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
 
+    // ── Mail (가입 코드 · 비밀번호 재설정, SMTP) ──
+    implementation("org.springframework.boot:spring-boot-starter-mail")
+
     // ── Monitoring (Prometheus) ──
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
 
@@ -63,6 +66,9 @@ dependencies {
     implementation("org.jooq:jooq-kotlin")
     implementation("org.jooq:jooq-kotlin-coroutines")
     jooqGenerator("org.postgresql:postgresql")
+
+    // ── Password hashing (Argon2PasswordEncoder 가 쓴다. Spring 이 버전을 관리하지 않는다) ──
+    runtimeOnly("org.bouncycastle:bcprov-jdk18on:1.87")
 
     // ── Environment ──
     // Boot 4 전용 모듈. spring-dotenv 4.x 는 Boot 3 용이라 오류 없이 .env 를 안 읽는다

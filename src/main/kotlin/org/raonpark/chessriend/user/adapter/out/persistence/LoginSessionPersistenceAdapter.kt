@@ -47,6 +47,10 @@ class LoginSessionPersistenceAdapter(
         executeUpdate(dsl.deleteFrom(LOGIN_SESSIONS).where(LOGIN_SESSIONS.TOKEN_HASH.eq(tokenHash)))
     }
 
+    override suspend fun deleteByUser(userId: Long) {
+        executeUpdate(dsl.deleteFrom(LOGIN_SESSIONS).where(LOGIN_SESSIONS.USER_ID.eq(userId)))
+    }
+
     override suspend fun deleteExpired(userId: Long, now: Instant) {
         executeUpdate(
             dsl.deleteFrom(LOGIN_SESSIONS)

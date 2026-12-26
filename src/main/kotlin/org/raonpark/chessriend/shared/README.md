@@ -12,6 +12,7 @@
 | `config/IdGeneratorConfig.kt` | `SnowflakeIdGenerator` 빈 등록 |
 | `id/SnowflakeIdGenerator.kt` | 64비트 Snowflake ID(timestamp + machineId + sequence). 커스텀 epoch, `@Synchronized`로 스레드 안전 |
 | `domain/PagedResult.kt` | 페이징 결과(`content`, `page`, `size`, `totalElements`, `totalPages`) + `hasNext`/`hasPrevious` 계산 |
+| `domain/ClientNetwork.kt`, `web/ClientNetworks.kt` | 요청 IP를 한 사용자로 볼 네트워크로 묶는다(IPv6는 /64). 분석 한도와 로그인·메일 제한이 함께 쓴다 |
 | `exception/Exceptions.kt` | 커스텀 예외 계층 정의 |
 | `exception/ErrorResponse.kt` | 에러 응답 DTO(`status`, `error`, `message`, `timestamp`) |
 | `exception/GlobalExceptionHandler.kt` | `@RestControllerAdvice` — 예외 → HTTP 상태 + `ErrorResponse` 매핑 |
@@ -29,16 +30,19 @@
 | 예외 | HTTP | 로그 레벨 |
 | --- | --- | --- |
 | `NotFoundException`(↳ `GameNotFoundException`, `GameAnalysisNotFoundException`, `FolderNotFoundException`, `PuzzleNotFoundException`, `PatchNoteNotFoundException`) | 404 | debug |
-| `IllegalArgumentException` | 400 | debug |
-| `UnauthorizedException`(↳ `SocialLoginRejectedException`) | 401 | debug |
+| `IllegalArgumentException`(↳ `SignupCodeMismatchException`) | 400 | debug |
+| `ServerWebInputException`(본문이 비었거나 필수 값이 빠짐) | 400 | debug |
+| `UnauthorizedException`(↳ `SocialLoginRejectedException`, `InvalidCredentialsException`) | 401 | debug |
 | `ConflictException`(↳ `DuplicateFolderNameException`, `ImportAlreadyInProgressException`) | 409 | warn |
-| `TooManyRequestsException`(↳ `ImportCooldownException`, `AnalysisLimitExceededException`) | 429 + `Retry-After` | info |
+| `GoneException`(↳ `SignupUnavailableException`, `PasswordResetUnavailableException`) | 410 | debug |
+| `TooManyRequestsException`(↳ `ImportCooldownException`, `AnalysisLimitExceededException`, `LoginBlockedException`, `MailRequestLimitException`, `SignupCodeLimitException`) | 429 + `Retry-After` | info |
 | `ExternalApiRateLimitException` | 429 | warn |
 | `ExternalApiUserNotFoundException` | 404 | — |
 | `ExternalApiException`(↳ `ExternalApiCircuitOpenException`) | 502 | error |
 | `UnsupportedGameSourceException` | 400 | — |
 | `EngineTimeoutException` | 504 | warn |
 | `EngineException`(↳ `EngineUnavailableException`, `EngineBusyException`) | 503 | error |
+| `MailDeliveryException` | 503 | error |
 | `Exception`(catch-all) | 500 | error |
 
 로그인하지 않은 요청의 401과 CSRF 403은 컨트롤러에 닿기 전에 `user/adapter/in/security/SecurityErrorResponder`가 같은 `ErrorResponse` 모양으로 보낸다. 구글 콜백에서 난 `SocialLoginRejectedException`은 `/login?error=google`로 돌려보낸다.

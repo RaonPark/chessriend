@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { createUser } from '@/test/mocks/fixtures'
 import { loggedOutHandlers } from '@/test/mocks/handlers'
 import { server } from '@/test/mocks/server'
 import { createAppQueryClient } from '../queryClient'
@@ -112,5 +113,57 @@ describe('접근 규칙', () => {
     server.resetHandlers()
     await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
     expect(await header().findByRole('button', { name: '계정' })).toBeInTheDocument()
+  })
+
+  describe('이메일 로그인과 재설정', () => {
+    const noContent = () => new HttpResponse(null, { status: 204 })
+
+    /** 로그인하면 그때부터 내 정보가 읽히는 서버 */
+    function serverThatLogsInBy(path: string) {
+      server.use(
+        ...loggedOutHandlers,
+        http.post(path, () => {
+          server.use(http.get('/api/users/me', () => HttpResponse.json(createUser())))
+          return noContent()
+        }),
+      )
+    }
+
+    it('로그인하면 가려던 화면으로 간다', async () => {
+      serverThatLogsInBy('/api/auth/login')
+      const app = renderApp('/import')
+      await userEvent.type(await screen.findByLabelText('이메일'), 'alice@example.com')
+      await userEvent.type(screen.getByLabelText('비밀번호'), 'password-1{Enter}')
+
+      await waitFor(() => expect(app.path()).toBe('/import'))
+      expect(await header().findByRole('button', { name: '계정' })).toBeInTheDocument()
+    })
+
+    it('가입 코드가 맞으면 바로 로그인되어 내 게임으로 간다', async () => {
+      serverThatLogsInBy('/api/auth/signup/verify')
+      sessionStorage.setItem('chessriend-signup', JSON.stringify({ signupId: 's', email: 'alice@example.com', resendAt: 0 }))
+      const app = renderApp('/signup')
+      await userEvent.type(await screen.findByLabelText('인증 코드 6자리'), '418203{Enter}')
+      await waitFor(() => expect(app.path()).toBe('/games'))
+    })
+
+    it('로그인한 채로 비밀번호를 바꿔도 로그인 페이지로 가서 새 비밀번호로 로그인하라고 알린다', async () => {
+      server.use(http.post('/api/auth/password-reset/confirm', noContent))
+      const app = renderApp('/reset-password#token=abc')
+      await header().findByRole('button', { name: '계정' })
+      server.use(...loggedOutHandlers)
+
+      await userEvent.type(screen.getByLabelText('비밀번호'), 'password-2{Enter}')
+
+      await waitFor(() => expect(app.path()).toBe('/login'))
+      expect(await screen.findByRole('status')).toHaveTextContent('비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.')
+    })
+
+    it('로그인했어도 재설정 메일을 다시 받을 수 있다', async () => {
+      const app = renderApp('/reset-password')
+      await userEvent.click(await screen.findByRole('link', { name: '재설정 메일 받기' }))
+      expect(await screen.findByRole('heading', { name: '비밀번호 찾기' })).toBeInTheDocument()
+      expect(app.path()).toBe('/forgot-password')
+    })
   })
 })

@@ -8,11 +8,13 @@ import java.net.URI
  *
  * @property webBaseUrl 브라우저가 여는 웹 주소. 구글 리디렉션 주소와 쿠키의 `Secure` 를 정한다
  * @property jwtSecret 액세스 토큰 서명 키. 비면 시작할 때 무작위로 만든다
+ * @property mailFrom 인증 메일을 보내는 주소. 비면 메일 발송이 실패한다
  */
 @ConfigurationProperties(prefix = "chessriend.auth")
 class AuthProperties(
     val webBaseUrl: URI = URI.create("http://localhost:5173"),
     val jwtSecret: String = "",
+    val mailFrom: String = "",
     val google: Google = Google(),
 ) {
     init {

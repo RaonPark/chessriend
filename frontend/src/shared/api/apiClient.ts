@@ -2,16 +2,21 @@ const API_BASE = import.meta.env.VITE_API_BASE ?? ''
 
 const CSRF_COOKIE = 'XSRF-TOKEN'
 const CSRF_HEADER = 'X-XSRF-TOKEN'
+/** 로그인 자체를 다루는 API. 여기서 401은 비밀번호가 틀렸다는 뜻이라, 재발급하고 다시 보내면 틀린 횟수가 두 번 오른다 */
+const AUTH_PATH = '/api/auth/'
 /** 서버가 CSRF 토큰을 확인하지 않는 메서드 */
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE'])
 
 export class ApiError extends Error {
   status: number
+  /** 429일 때 다시 시도할 수 있을 때까지 남은 초 (`Retry-After`) */
+  retryAfterSeconds?: number
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, retryAfterSeconds?: number) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.retryAfterSeconds = retryAfterSeconds
   }
 }
 
@@ -26,7 +31,7 @@ export function isUnauthorized(error: unknown): boolean {
  */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   let res = await send(path, init)
-  if (res.status === 401 && (await refreshSession())) res = await send(path, init)
+  if (res.status === 401 && !path.startsWith(AUTH_PATH) && (await refreshSession())) res = await send(path, init)
   if (!res.ok) throw await toApiError(res)
 
   if (res.status === 204 || res.headers.get('content-length') === '0') {
@@ -85,5 +90,6 @@ function csrfHeader(method = 'GET'): Record<string, string> {
 
 async function toApiError(res: Response): Promise<ApiError> {
   const body = await res.json().catch(() => null)
-  return new ApiError(res.status, body?.message ?? res.statusText)
+  const retryAfter = Number(res.headers.get('Retry-After'))
+  return new ApiError(res.status, body?.message ?? res.statusText, retryAfter > 0 ? retryAfter : undefined)
 }

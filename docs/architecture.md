@@ -132,6 +132,9 @@ GET /api/patch-notes/{version}  → 그 버전 글 + 마크다운 본문
 401이면 프론트가 POST /api/auth/refresh (refresh_token 쿠키 → login_sessions 확인) → 같은 요청을 다시 보낸다
 ```
 
+이메일 가입은 `email_signups`에 잠시 두었다가 메일로 보낸 코드를 확인한 뒤에만 `users`에 넣는다. 확인이 끝난 다음(쿠키, 재발급)은 구글 로그인과 같다.
+
+- **같은 이메일은 한 계정이다.** 지금 그 이메일의 주인임이 확인된 경우(Gmail·Workspace 구글 계정, 우리가 보낸 코드나 링크)에만 잇는다. 그 밖의 구글 계정은 주소의 옛 주인일 수 있어 잇지 않는다.
 - **토큰을 헤더가 아니라 쿠키에 담는다.** 가져오기·분석이 `EventSource`라 헤더를 붙일 수 없고, HttpOnly 쿠키는 스크립트가 읽지 못한다. 대신 CSRF 검사가 필요하다(`XSRF-TOKEN` 쿠키 → `X-XSRF-TOKEN` 헤더).
 - **짧은 JWT + DB에 저장한 리프레시 토큰.** JWT만 쓰면 로그아웃해도 만료 전까지 살아 있다. 재발급 때 DB를 확인하므로 늦어도 15분 안에 끊긴다.
 - **`oauth2ResourceServer()` 대신 `ServerSecurityContextRepository`를 직접 둔다.** 그 설정은 토큰이 있는 요청의 CSRF 검사를 끄고, 만료된 토큰이 오면 공개 경로와 재발급까지 401로 막는다.

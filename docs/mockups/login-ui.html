@@ -17,7 +17,7 @@
     --color-brand-dark-hover: #e6bb8f;
     --color-board-light: #f0d9b5;
     --color-board-dark: #b58863;
-    --color-loss: #ae5142;
+    --color-win: #487261; --color-win-dark: #86b39d; --color-loss: #ae5142;
     --color-loss-dark: #e38d7b;
     --color-page-dark: #1b1917;
     --color-header-dark: #211f1d;
@@ -26,6 +26,12 @@
 </style>
 <style>
   button { cursor: pointer; }
+  /* 지금 칠 자리: 밑줄이 브랜드색이 되고 커서가 깜박인다 */
+  #code:focus + div > [data-next] { border-color: #7a4a24; }
+  .dark #code:focus + div > [data-next] { border-color: #d9a877; }
+  #code:focus + div > [data-next]:empty::after { content: ''; width: 2px; height: 26px; background: currentColor; animation: caret 1s steps(1) infinite; }
+  @keyframes caret { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #code:focus + div > [data-next]:empty::after { animation: none; } }
   .mb { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: 100%; aspect-ratio: 1; user-select: none; border-radius: 6px; overflow: hidden; }
   .mb > i { position: relative; display: block; }
   .mb > i.l { background: #f0d9b5; }
@@ -57,11 +63,12 @@ const VARIANTS = { A: 'A안 · 가운데 카드', B: 'B안 · 보드 + 폼' };
 /* 1차 PR = 구글만, 2차 PR = 이메일/비밀번호 */
 const STATES = {
   google: '1차 · 로그인', failed: '1차 · 구글 실패', account: '1차 · 계정 메뉴',
-  email: '2차 · 로그인', wrong: '2차 · 틀림', signup: '2차 · 회원가입',
+  email: '2차 · 로그인', wrong: '2차 · 틀림', locked: '2차 · 너무 많이 틀림',
+  signup: '2차 · 회원가입', signupbad: '2차 · 입력 오류', sendfail: '2차 · 메일 발송 실패',
   // 가입 인증: 메일의 6자리 코드를 가입하던 화면에 입력한다. 맞으면 바로 로그인된다
-  code: '2차 · 인증 코드', codebad: '2차 · 코드 틀림', codeexpired: '2차 · 코드 못 씀', codewait: '2차 · 다시 받는 중',
+  code: '2차 · 인증 코드', codetyping: '2차 · 코드 입력 중', codebad: '2차 · 코드 틀림', codeexpired: '2차 · 코드 못 씀', codewait: '2차 · 다시 받는 중',
   // 비밀번호 재설정: 코드 없이 메일의 링크를 연다 (sent → reset)
-  forgot: '2차 · 비밀번호 찾기', sent: '2차 · 재설정 메일', reset: '2차 · 새 비밀번호',
+  forgot: '2차 · 비밀번호 찾기', sent: '2차 · 재설정 메일', reset: '2차 · 새 비밀번호', linkbad: '2차 · 링크 못 씀', resetdone: '2차 · 바꾼 직후',
 };
 const S = { v: 'A', st: 'google' };
 
@@ -72,42 +79,56 @@ const G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><p
 
 const google = (label = 'Google로 로그인') => `<button type="button" data-go="account" class="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-md border border-[#747775] bg-white text-[14px] font-semibold text-[#1f1f1f] transition hover:bg-stone-50 dark:border-[#8e918f] dark:bg-[#131314] dark:text-[#e3e3e3] dark:hover:bg-white/[0.06]">${G}${label}</button>`;
 const or = '<div class="flex items-center gap-3 text-[13px] text-stone-500 dark:text-stone-400"><span class="h-px flex-1 bg-stone-200 dark:bg-stone-800"></span>또는<span class="h-px flex-1 bg-stone-200 dark:bg-stone-800"></span></div>';
-const field = (id, label, type, value = '', { bad = false, auto = '', hint = '' } = {}) => `
+const field = (id, label, type, value = '', { bad = false, auto = '', hint = '', error = '' } = {}) => `
   <div><label for="${id}" class="mb-1.5 block text-[13px] font-bold text-stone-800 dark:text-stone-100">${label}</label>
-  <input id="${id}" type="${type}" value="${value}" autocomplete="${auto}" placeholder="${hint}" ${bad ? 'aria-invalid="true"' : ''} class="h-11 w-full rounded-md border bg-white px-3 text-[14px] text-stone-900 outline-none placeholder:text-stone-400 focus:border-brand focus:ring-2 focus:ring-brand/20 dark:bg-page-dark dark:text-stone-100 dark:placeholder:text-stone-500 dark:focus:border-brand-dark dark:focus:ring-brand-dark/20 ${bad ? 'border-loss dark:border-loss-dark' : 'border-stone-300 dark:border-stone-700'}" /></div>`;
-/* 인증 코드: 칸 하나. 붙여넣기·자동 완성(one-time-code)이 그대로 되고, 숫자 아닌 글자는 입력 때 걸러 낸다(아래 input 핸들러) */
+  <input id="${id}" type="${type}" value="${value}" autocomplete="${auto}" placeholder="${hint}" ${bad ? 'aria-invalid="true"' : ''} class="h-11 w-full rounded-md border bg-white px-3 text-[14px] text-stone-900 outline-none placeholder:text-stone-400 focus:border-brand focus:ring-2 focus:ring-brand/20 dark:bg-page-dark dark:text-stone-100 dark:placeholder:text-stone-500 dark:focus:border-brand-dark dark:focus:ring-brand-dark/20 ${bad ? 'border-loss dark:border-loss-dark' : 'border-stone-300 dark:border-stone-700'}" />${error ? `<p class="mt-1.5 text-[13px] font-semibold text-loss dark:text-loss-dark">${error}</p>` : ''}</div>`;
+/* 인증 코드: 밑줄 여섯 개로 보이지만 실제 입력칸은 그 위에 투명하게 겹친 하나다.
+   그래서 붙여넣기·지우기·문자 자동 완성(one-time-code)·화면 읽기 프로그램이 보통 입력칸처럼 동작한다 */
+const codeSlots = (value) => Array.from({ length: 6 }, (_, i) => `<span ${i === value.length ? 'data-next' : ''} class="flex h-14 items-center justify-center border-b-2 text-[28px] font-bold leading-none tabular-nums">${value[i] ?? ''}</span>`).join('');
 const codeField = (value = '', bad = false) => `
-  <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" value="${value}" aria-label="인증 코드 6자리" placeholder="6자리 숫자" ${bad ? 'aria-invalid="true"' : ''} class="h-14 w-full rounded-md border bg-white pl-[0.4em] text-center text-[24px] font-bold tabular-nums tracking-[0.4em] text-stone-900 outline-none placeholder:pr-[0.4em] placeholder:text-[14px] placeholder:font-normal placeholder:tracking-normal placeholder:text-stone-400 focus:border-brand focus:ring-2 focus:ring-brand/20 dark:bg-page-dark dark:text-stone-100 dark:placeholder:text-stone-500 dark:focus:border-brand-dark dark:focus:ring-brand-dark/20 ${bad ? 'border-loss dark:border-loss-dark' : 'border-stone-300 dark:border-stone-700'}" />`;
+  <div class="relative">
+    <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" value="${value}" aria-label="인증 코드 6자리" ${bad ? 'aria-invalid="true"' : ''} class="absolute inset-0 z-10 h-full w-full cursor-text opacity-0" />
+    <div id="codeSlots" aria-hidden="true" class="grid grid-cols-6 gap-2.5 ${bad ? 'text-loss dark:text-loss-dark [&>span]:border-loss dark:[&>span]:border-loss-dark' : 'text-stone-900 dark:text-stone-50 [&>span]:border-stone-300 dark:[&>span]:border-stone-600'}">${codeSlots(value)}</div>
+  </div>`;
 const sentTo = '<p class="text-[16px] font-semibold text-stone-700 dark:text-stone-200">alice@example.com</p>';
 const BTN_WAIT = 'inline-flex h-11 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-md border border-stone-200 bg-stone-50 text-[14px] font-semibold text-stone-400 dark:border-stone-800 dark:bg-white/[0.03] dark:text-stone-500';
-const alertBox = (text) => `<p role="alert" class="rounded-md bg-loss/[0.08] px-3 py-2.5 text-[13px] font-semibold text-loss dark:bg-loss-dark/[0.12] dark:text-loss-dark">${text}</p>`;
+const alertBox = (text) => `<p role="alert" class="break-keep rounded-md bg-loss/[0.08] px-3 py-2.5 text-[13px] font-semibold text-loss dark:bg-loss-dark/[0.12] dark:text-loss-dark">${text}</p>`;
+const doneBox = (text) => `<p role="status" class="break-keep rounded-md bg-win/[0.08] px-3 py-2.5 text-[13px] font-semibold text-win dark:bg-win-dark/[0.12] dark:text-win-dark">${text}</p>`;
 const title = (t) => `<h1 class="text-[24px] font-extrabold tracking-tight text-stone-900 dark:text-stone-50">${t}</h1>`;
 const go = (state, label, cls = LINK) => `<button type="button" data-go="${state}" class="${cls}">${label}</button>`;
 
 const FORMS = {
   google: () => `${title('로그인')}${google()}`,
   failed: () => `${title('로그인')}${alertBox('구글 로그인에 실패했습니다. 다시 시도해 주세요.')}${google()}`,
-  email: (bad) => `${title('로그인')}${google()}${or}
-    ${bad ? alertBox('이메일 또는 비밀번호가 맞지 않습니다.') : ''}
+  email: (bad, notice = bad ? alertBox('이메일 또는 비밀번호가 맞지 않습니다.') : '') => `${title('로그인')}${google()}${or}
+    ${notice}
     ${field('email', '이메일', 'email', bad ? 'alice@example.com' : '', { bad, auto: 'email' })}
     ${field('password', '비밀번호', 'password', '', { bad, auto: 'current-password' })}
     ${go('account', '로그인', BTN_PRIMARY)}
     <div class="flex justify-between">${go('signup', '회원가입')}${go('forgot', '비밀번호 찾기')}</div>`,
   wrong: () => FORMS.email(true),
-  signup: () => `${title('회원가입')}${google('Google로 계속하기')}${or}
-    ${field('email', '이메일', 'email', '', { auto: 'email' })}
-    ${field('password', '비밀번호', 'password', '', { auto: 'new-password', hint: '8자 이상' })}
+  // 같은 이메일로 여러 번 틀리면 잠깐 막는다
+  locked: () => FORMS.email(true, alertBox('로그인을 너무 많이 시도했습니다. 10분 뒤에 다시 시도해 주세요.')),
+  // 새 비밀번호를 정하면 로그인 페이지로 온다
+  resetdone: () => FORMS.email(false, doneBox('비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.')),
+  signup: ({ mail = '', bad = false, notice = '' } = {}) => `${title('회원가입')}${google('Google로 계속하기')}${or}
+    ${notice}
+    ${field('email', '이메일', 'email', mail, { auto: 'email' })}
+    ${field('password', '비밀번호', 'password', bad ? '12345' : '', { bad, auto: 'new-password', hint: '8자 이상', error: bad ? '비밀번호는 8자 이상이어야 합니다.' : '' })}
     ${go('code', '가입하기', BTN_PRIMARY)}
     <div class="text-center">${go('email', '로그인으로')}</div>`,
+  signupbad: () => FORMS.signup({ mail: 'alice@example.com', bad: true }),
+  sendfail: () => FORMS.signup({ mail: 'alice@example.com', notice: alertBox('메일 발송에 실패했습니다. 다시 시도해 주세요.') }),
   // 가입 인증 코드 — 입력 전 / 틀림 / 다시 받은 직후(60초 동안 다시 받기 꺼짐)
-  code: (bad = false, wait = 0) => `${title('인증 코드 입력')}${sentTo}
+  code: (bad = false, wait = 0, value = bad ? '418203' : '') => `${title('인증 코드 입력')}${sentTo}
     ${bad ? alertBox('코드가 맞지 않습니다.') : ''}
-    ${codeField(bad ? '418203' : '', bad)}
+    ${codeField(value, bad)}
     ${go('account', '확인', BTN_PRIMARY)}
     ${wait
       ? `<button type="button" disabled class="${BTN_WAIT}">코드 다시 받기<span class="tabular-nums">${wait}초</span></button>`
       : go('codewait', '코드 다시 받기', BTN_SECONDARY)}
     <div class="text-center">${go('signup', '이메일 바꾸기')}</div>`,
+  codetyping: () => FORMS.code(false, 0, '418'),
   codebad: () => FORMS.code(true),
   codewait: () => FORMS.code(false, 52),
   // 10분이 지났거나 5번 틀려서 이 코드를 더 쓸 수 없다 — 할 수 있는 일은 다시 받기뿐이라 입력칸을 두지 않는다
@@ -125,7 +146,11 @@ const FORMS = {
     <div class="text-center">${go('email', '로그인으로')}</div>`,
   reset: () => `${title('새 비밀번호')}
     ${field('password', '비밀번호', 'password', '', { auto: 'new-password', hint: '8자 이상' })}
-    ${go('email', '바꾸기', BTN_PRIMARY)}`,
+    ${go('resetdone', '바꾸기', BTN_PRIMARY)}`,
+  // 30분이 지났거나 이미 쓴 링크
+  linkbad: () => `${title('새 비밀번호')}
+    ${alertBox('이 링크는 더 쓸 수 없습니다. 재설정 메일을 다시 받아 주세요.')}
+    ${go('forgot', '재설정 메일 받기', BTN_PRIMARY)}`,
 };
 
 /* Evergreen Game (Anderssen–Dufresne, 1852) 마지막 장면 24.Bxe7# */
@@ -174,6 +199,7 @@ function render() {
   document.getElementById('variantTabs').innerHTML = Object.entries(VARIANTS).map(([k, l]) => `<button type="button" data-v="${k}" class="${tab(S.v === k)}">${l}</button>`).join('');
   document.getElementById('stateTabs').innerHTML = Object.entries(STATES).map(([k, l]) => `<button type="button" data-go="${k}" class="${tab(S.st === k)}">${l}</button>`).join('');
   document.getElementById('stage').innerHTML = page();
+  document.getElementById('code')?.focus({ preventScroll: true }); // 메일에서 돌아오면 바로 칠 수 있게
   history.replaceState(null, '', `#${S.v}-${S.st}`);
 }
 function fromHash() {
@@ -190,7 +216,9 @@ document.addEventListener('click', (e) => {
   render();
 });
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'code') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); // "418 203"·"418-203"을 붙여 넣어도 들어간다
+  if (e.target.id !== 'code') return;
+  e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); // "418 203"·"418-203"을 붙여 넣어도 들어간다
+  document.getElementById('codeSlots').innerHTML = codeSlots(e.target.value);
 });
 document.addEventListener('keydown', (e) => {
   if (e.target.matches('input')) return;

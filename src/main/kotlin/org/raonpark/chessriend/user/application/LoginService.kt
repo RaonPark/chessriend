@@ -5,7 +5,6 @@ import org.raonpark.chessriend.shared.exception.SocialLoginRejectedException
 import org.raonpark.chessriend.user.domain.LoginTokens
 import org.raonpark.chessriend.user.domain.RefreshToken
 import org.raonpark.chessriend.user.domain.SocialProfile
-import org.raonpark.chessriend.user.domain.User
 import org.raonpark.chessriend.user.port.`in`.LoginWithSocialUseCase
 import org.raonpark.chessriend.user.port.`in`.ManageLoginSessionUseCase
 import org.raonpark.chessriend.user.port.out.AccessTokenIssuer
@@ -22,21 +21,18 @@ class LoginService(
     private val userRepository: UserRepository,
     private val loginSessionRepository: LoginSessionRepository,
     private val accessTokenIssuer: AccessTokenIssuer,
+    private val loginSessionOpener: LoginSessionOpener,
     private val clock: Clock,
 ) : LoginWithSocialUseCase, ManageLoginSessionUseCase {
 
     @Transactional
     override suspend fun login(profile: SocialProfile): LoginTokens {
-        // 확인되지 않은 이메일로 계정을 만들면 남의 주소를 먼저 차지할 수 있다
+        // 확인되지 않은 이메일을 받으면 남의 주소를 먼저 차지하거나 남의 계정에 이어질 수 있다
         if (!profile.emailVerified) throw SocialLoginRejectedException("email is not verified")
 
-        val user = findUser(profile) ?: register(profile)
-        val now = clock.instant()
-        loginSessionRepository.deleteExpired(user.id, now)
-        val refreshToken = RefreshToken.generate()
-        loginSessionRepository.insert(user.id, refreshToken.hash(), now + RefreshToken.TTL)
-        log.info { "Login: userId=${user.id}, provider=${profile.provider}" }
-        return LoginTokens(accessTokenIssuer.issue(user.id), refreshToken)
+        val userId = findUserId(profile) ?: register(profile)
+        log.info { "Login: userId=$userId, provider=${profile.provider}" }
+        return loginSessionOpener.open(userId)
     }
 
     override suspend fun refresh(refreshToken: RefreshToken): LoginTokens? {
@@ -49,16 +45,29 @@ class LoginService(
         loginSessionRepository.deleteByTokenHash(refreshToken.hash())
     }
 
-    private suspend fun findUser(profile: SocialProfile): User? =
-        userRepository.findByIdentity(profile.provider, profile.providerUserId)
+    private suspend fun findUserId(profile: SocialProfile): Long? =
+        userRepository.findByIdentity(profile.provider, profile.providerUserId)?.id
 
-    private suspend fun register(profile: SocialProfile): User {
-        val created = userRepository.insertIfEmailFree(profile.normalizedEmail, profile.initialNickname)
-            // 이메일이 이미 있다 — 같은 계정의 첫 로그인이 동시에 두 번 들어왔으면 먼저 만든 쪽을 쓴다.
-            // 다른 계정이면 자동으로 잇지 않는다(주소가 다른 사람에게 다시 배정됐을 수 있다)
-            ?: return findUser(profile) ?: throw SocialLoginRejectedException("email is used by another account")
-        userRepository.addIdentity(created.id, profile.provider, profile.providerUserId)
-        log.info { "User registered: userId=${created.id}, provider=${profile.provider}" }
-        return created
+    /**
+     * 처음 온 외부 계정. 같은 이메일의 사용자가 없으면 새로 만들고, 있으면 그 사용자에 잇는다.
+     * 단, 지금도 그 이메일의 주인임이 보장될 때만 잇는다 — 주소의 옛 주인이 지금 주인의 계정에 들어올 수 있다
+     */
+    private suspend fun register(profile: SocialProfile): Long {
+        val email = profile.normalizedEmail
+        val userId = userRepository.insertIfEmailFree(email, profile.initialNickname)?.id
+            ?: if (profile.emailOwnerGuaranteed) existingUserId(email) else return concurrentlyRegistered(profile)
+        if (userRepository.addIdentityIfFree(userId, profile.provider, profile.providerUserId)) {
+            log.info { "Identity linked: userId=$userId, provider=${profile.provider}" }
+            return userId
+        }
+        return concurrentlyRegistered(profile)
     }
+
+    private suspend fun existingUserId(email: String): Long =
+        userRepository.findCredential(email)?.userId
+            ?: throw SocialLoginRejectedException("user disappeared while logging in")
+
+    /** 같은 외부 계정의 첫 로그인이 동시에 두 번 들어왔으면 먼저 이은 쪽을 쓴다. 아니면 그 이메일은 다른 계정이 쓰고 있다 */
+    private suspend fun concurrentlyRegistered(profile: SocialProfile): Long =
+        findUserId(profile) ?: throw SocialLoginRejectedException("email is used by another account")
 }

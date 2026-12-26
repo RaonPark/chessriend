@@ -11,5 +11,8 @@ interface LoginSessionRepository {
 
     suspend fun deleteByTokenHash(tokenHash: String)
 
+    /** 그 사용자를 모든 기기에서 로그아웃시킨다 */
+    suspend fun deleteByUser(userId: Long)
+
     suspend fun deleteExpired(userId: Long, now: Instant)
 }
