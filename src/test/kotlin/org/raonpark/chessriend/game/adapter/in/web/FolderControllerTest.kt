@@ -1,9 +1,11 @@
 package org.raonpark.chessriend.game.adapter.`in`.web
 
 import org.junit.jupiter.api.Test
+import org.raonpark.chessriend.support.LoggedInWebTestClientConfig
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient
+import org.springframework.context.annotation.Import
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.reactive.server.WebTestClient
@@ -14,6 +16,7 @@ import java.util.UUID
 /** 폴더 API 통합 테스트 (실제 서비스 + Testcontainers DB) */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
+@Import(LoggedInWebTestClientConfig::class)
 class FolderControllerTest {
 
     companion object {

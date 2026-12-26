@@ -11,6 +11,7 @@ import org.raonpark.chessriend.game.port.`in`.GetOpeningSummaryUseCase
 import org.raonpark.chessriend.game.port.`in`.ImportGameUseCase
 import org.raonpark.chessriend.game.port.out.GameFetchCriteria
 import org.raonpark.chessriend.shared.domain.PagedResult
+import org.raonpark.chessriend.support.LoggedInWebTestClientConfig
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient
@@ -30,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
-@Import(GameControllerTest.TestConfig::class)
+@Import(GameControllerTest.TestConfig::class, LoggedInWebTestClientConfig::class)
 class GameControllerTest {
 
     companion object {

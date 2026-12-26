@@ -36,6 +36,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
 
+    // ── Security (구글 로그인 OIDC + JWT 쿠키) ──
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
+
     // ── Monitoring (Prometheus) ──
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
 
@@ -62,7 +65,8 @@ dependencies {
     jooqGenerator("org.postgresql:postgresql")
 
     // ── Environment ──
-    implementation("me.paulschwarz:spring-dotenv:4.0.0")
+    // Boot 4 전용 모듈. spring-dotenv 4.x 는 Boot 3 용이라 오류 없이 .env 를 안 읽는다
+    implementation("me.paulschwarz:springboot4-dotenv:5.1.0")
 
     // ── Netty (macOS DNS resolver) ──
     runtimeOnly("io.netty:netty-resolver-dns-native-macos::osx-aarch_64")

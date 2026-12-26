@@ -18,6 +18,12 @@ class GlobalExceptionHandler {
         return buildResponse(HttpStatus.NOT_FOUND, ex)
     }
 
+    @ExceptionHandler(UnauthorizedException::class)
+    fun handleUnauthorized(ex: UnauthorizedException): ResponseEntity<ErrorResponse> {
+        log.debug { "Unauthorized: ${ex.message}" }
+        return buildResponse(HttpStatus.UNAUTHORIZED, ex)
+    }
+
     @ExceptionHandler(ConflictException::class)
     fun handleConflict(ex: ConflictException): ResponseEntity<ErrorResponse> {
         log.warn { "Conflict: ${ex.message}" }

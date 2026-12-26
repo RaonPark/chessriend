@@ -119,3 +119,14 @@ class PuzzleNotFoundException(puzzleId: Long) :
 
 class PatchNoteNotFoundException(version: String) :
     NotFoundException("Patch note not found: $version")
+
+/**
+ * 로그인하지 않았거나 로그인이 끝남 (HTTP 401)
+ */
+open class UnauthorizedException(message: String) : RuntimeException(message)
+
+/**
+ * 외부 로그인은 성공했지만 우리 쪽에서 받지 않음 (HTTP 401). 콜백에서는 로그인 페이지로 돌려보낸다
+ */
+class SocialLoginRejectedException(reason: String) :
+    UnauthorizedException("Social login rejected: $reason")

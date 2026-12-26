@@ -32,6 +32,7 @@ import org.raonpark.chessriend.game.domain.puzzle.PuzzleWithGame
 import org.raonpark.chessriend.game.port.`in`.GetPuzzleUseCase
 import org.raonpark.chessriend.game.port.`in`.RecordPuzzleAttemptUseCase
 import org.raonpark.chessriend.shared.exception.PuzzleNotFoundException
+import org.raonpark.chessriend.support.LoggedInWebTestClientConfig
 import org.springframework.http.MediaType
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -52,7 +53,7 @@ import kotlin.time.Duration.Companion.seconds
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
 @ActiveProfiles("test")
-@Import(PuzzleControllerTest.TestConfig::class)
+@Import(PuzzleControllerTest.TestConfig::class, LoggedInWebTestClientConfig::class)
 class PuzzleControllerTest {
 
     companion object {
