@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { AppIcon } from './AppIcon'
 
 interface ConfirmDialogProps {
   open: boolean
@@ -44,7 +45,7 @@ export function ConfirmDialog({
     >
       <div className="p-6">
         <div className="mb-1 flex items-center gap-2">
-          <span className="text-lg">&#9822;</span>
+          <AppIcon size={22} />
           <h3 className="text-lg font-semibold text-stone-900 dark:text-stone-100">{title}</h3>
         </div>
         <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">{message}</p>

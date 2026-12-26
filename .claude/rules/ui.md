@@ -20,6 +20,7 @@ paths:
 | `confirm()` / `alert()` | `<ConfirmDialog>` from `@/shared/components/ConfirmDialog` + `useConfirm()` from `@/shared/hooks/useConfirm` |
 | Loading state | `<LoadingSpinner>` from `@/shared/components/LoadingSpinner` |
 | Error state | `<ErrorMessage>` from `@/shared/components/ErrorMessage` |
+| 앱 아이콘·로고 (`♞` 글자 대신) | `<AppIcon>` from `@/shared/components/AppIcon` |
 | Chess piece icon | `<ChessKing>` from `@/shared/components/ChessKing` |
 | 우클릭 메뉴 (게임 목록·LNB 등) | `<ContextMenu>` from `@/shared/components/ContextMenu` (항목: 액션 / `separator` / `heading`) |
 | 삭제 아이콘 버튼 | `<TrashIcon>` from `@/shared/components/TrashIcon` |
