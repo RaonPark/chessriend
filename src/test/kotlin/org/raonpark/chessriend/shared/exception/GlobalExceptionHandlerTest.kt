@@ -3,6 +3,7 @@ package org.raonpark.chessriend.shared.exception
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import org.springframework.http.HttpStatus
+import org.springframework.web.server.ServerWebInputException
 
 class GlobalExceptionHandlerTest : DescribeSpec({
 
@@ -15,6 +16,30 @@ class GlobalExceptionHandlerTest : DescribeSpec({
             response.body!!.status shouldBe 404
             response.body!!.error shouldBe "Not Found"
             response.body!!.message shouldBe "Game not found: 123"
+        }
+    }
+
+    describe("handleGone") {
+        it("GoneException → 410") {
+            listOf(SignupUnavailableException(), PasswordResetUnavailableException()).forEach {
+                handler.handleGone(it).statusCode shouldBe HttpStatus.GONE
+            }
+        }
+    }
+
+    describe("handleMailDelivery") {
+        it("MailDeliveryException → 503, SMTP 사정은 응답에 넣지 않는다") {
+            val response = handler.handleMailDelivery(MailDeliveryException("SMTP delivery failed (MailAuthenticationException)"))
+            response.statusCode shouldBe HttpStatus.SERVICE_UNAVAILABLE
+            response.body!!.message shouldBe "Mail delivery failed"
+        }
+    }
+
+    describe("handleMalformedRequest") {
+        it("읽을 수 없는 본문 → 400") {
+            val response = handler.handleMalformedRequest(ServerWebInputException("Failed to read HTTP message"))
+            response.statusCode shouldBe HttpStatus.BAD_REQUEST
+            response.body!!.message shouldBe "Request is malformed"
         }
     }
 

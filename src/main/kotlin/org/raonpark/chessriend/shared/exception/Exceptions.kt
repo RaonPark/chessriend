@@ -130,3 +130,44 @@ open class UnauthorizedException(message: String) : RuntimeException(message)
  */
 class SocialLoginRejectedException(reason: String) :
     UnauthorizedException("Social login rejected: $reason")
+
+/**
+ * 이메일 또는 비밀번호가 맞지 않음 (HTTP 401). 가입된 이메일인지 알 수 없게 둘을 구분하지 않는다
+ */
+class InvalidCredentialsException :
+    UnauthorizedException("Email or password does not match")
+
+/**
+ * 같은 이메일·네트워크에서 로그인을 너무 많이 틀림 (HTTP 429)
+ */
+class LoginBlockedException(retryAfterSeconds: Long) :
+    TooManyRequestsException("Too many failed logins. Retry after ${retryAfterSeconds}s", retryAfterSeconds)
+
+/**
+ * 인증 메일을 너무 자주 요청함 (HTTP 429)
+ */
+class MailRequestLimitException(retryAfterSeconds: Long) :
+    TooManyRequestsException("Too many mail requests. Retry after ${retryAfterSeconds}s", retryAfterSeconds)
+
+/**
+ * 메일을 보내지 못함 (HTTP 503)
+ */
+class MailDeliveryException(message: String, cause: Throwable? = null) :
+    RuntimeException(message, cause)
+
+/**
+ * 가입 인증 코드가 맞지 않음 (HTTP 400). 아직 더 시도할 수 있다
+ */
+class SignupCodeMismatchException :
+    IllegalArgumentException("Signup code does not match")
+
+/**
+ * 한때 유효했을 수 있지만 더는 쓸 수 없음 — 만료·사용됨·횟수 초과 (HTTP 410)
+ */
+open class GoneException(message: String) : RuntimeException(message)
+
+class SignupUnavailableException :
+    GoneException("Signup or its code is no longer usable")
+
+class PasswordResetUnavailableException :
+    GoneException("Password reset link is no longer usable")

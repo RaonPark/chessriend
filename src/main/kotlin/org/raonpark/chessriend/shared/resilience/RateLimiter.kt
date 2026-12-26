@@ -21,4 +21,7 @@ data class RateLimitDecision(
  */
 interface RateLimiter {
     suspend fun tryAcquire(key: String, maxPermits: Int, window: Duration): RateLimitDecision
+
+    /** 센 횟수를 버리고 처음부터 다시 센다 (예: 로그인에 성공하면 그동안 틀린 횟수를 지운다) */
+    suspend fun reset(key: String)
 }

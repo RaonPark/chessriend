@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.server.ServerWebInputException
 
 private val log = KotlinLogging.logger {}
 
@@ -67,6 +68,25 @@ class GlobalExceptionHandler {
     fun handleBadRequest(ex: IllegalArgumentException): ResponseEntity<ErrorResponse> {
         log.debug { "Bad request: ${ex.message}" }
         return buildResponse(HttpStatus.BAD_REQUEST, ex)
+    }
+
+    /** 본문이 비었거나, JSON 이 아니거나, 필수 값이 빠짐. 원인 메시지에는 보낸 값이 섞일 수 있어 남기지 않는다 */
+    @ExceptionHandler(ServerWebInputException::class)
+    fun handleMalformedRequest(ex: ServerWebInputException): ResponseEntity<ErrorResponse> {
+        log.debug { "Malformed request: ${ex.reason}" }
+        return buildResponse(HttpStatus.BAD_REQUEST, ex, "Request is malformed")
+    }
+
+    @ExceptionHandler(GoneException::class)
+    fun handleGone(ex: GoneException): ResponseEntity<ErrorResponse> {
+        log.debug { "Gone: ${ex.message}" }
+        return buildResponse(HttpStatus.GONE, ex)
+    }
+
+    @ExceptionHandler(MailDeliveryException::class)
+    fun handleMailDelivery(ex: MailDeliveryException): ResponseEntity<ErrorResponse> {
+        log.error(ex.cause) { "Mail delivery failed: ${ex.message}" }
+        return buildResponse(HttpStatus.SERVICE_UNAVAILABLE, ex, "Mail delivery failed")
     }
 
     @ExceptionHandler(EngineTimeoutException::class)

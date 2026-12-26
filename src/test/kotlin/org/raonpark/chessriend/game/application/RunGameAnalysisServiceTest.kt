@@ -33,7 +33,7 @@ import org.raonpark.chessriend.game.domain.*
 import org.raonpark.chessriend.game.domain.analysis.AnalysisBlockReason
 import org.raonpark.chessriend.game.domain.analysis.AnalysisProgress
 import org.raonpark.chessriend.game.domain.analysis.AnalysisRequester
-import org.raonpark.chessriend.game.domain.analysis.ClientNetwork
+import org.raonpark.chessriend.shared.domain.ClientNetwork
 import org.raonpark.chessriend.game.domain.analysis.PositionEval
 import org.raonpark.chessriend.game.port.`in`.SchedulePuzzleGenerationUseCase
 import org.raonpark.chessriend.game.port.out.ChessEngine

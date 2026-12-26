@@ -1,4 +1,4 @@
-package org.raonpark.chessriend.game.domain.analysis
+package org.raonpark.chessriend.shared.domain
 
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

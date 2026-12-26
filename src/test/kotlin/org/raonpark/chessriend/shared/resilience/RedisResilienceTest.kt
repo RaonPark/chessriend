@@ -44,6 +44,16 @@ class RedisResilienceTest : DescribeSpec({
             val limiter = RedisRateLimiter(template)
             limiter.tryAcquire("k1", 2, 1.seconds).allowed shouldBe true
         }
+
+        it("초기화는 키를 지우고, Redis 장애여도 예외를 던지지 않는다") {
+            val template = mockk<ReactiveStringRedisTemplate>()
+            every { template.delete("chessriend:ratelimit:k1") } returnsMany
+                listOf(Mono.just(1L), Mono.error(RuntimeException("redis connection refused")))
+
+            repeat(2) { RedisRateLimiter(template).reset("k1") }
+
+            verify(exactly = 2) { template.delete("chessriend:ratelimit:k1") }
+        }
     }
 
     describe("RedisDistributedLock") {

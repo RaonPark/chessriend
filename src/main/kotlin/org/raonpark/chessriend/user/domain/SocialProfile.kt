@@ -30,6 +30,6 @@ data class SocialProfile(
 
     /** 처음 가입할 때 쓸 닉네임 — 이름이 없으면 이메일 앞부분 */
     val initialNickname: String
-        get() = (name?.trim()?.takeIf { it.isNotEmpty() } ?: normalizedEmail.substringBefore('@'))
-            .take(User.MAX_NICKNAME_LENGTH)
+        get() = name?.trim()?.takeIf { it.isNotEmpty() }?.take(User.MAX_NICKNAME_LENGTH)
+            ?: User.defaultNickname(normalizedEmail)
 }

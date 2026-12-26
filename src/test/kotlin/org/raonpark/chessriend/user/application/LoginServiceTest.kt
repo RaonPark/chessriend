@@ -13,6 +13,7 @@ import io.mockk.mockk
 import org.raonpark.chessriend.shared.exception.SocialLoginRejectedException
 import org.raonpark.chessriend.user.domain.AccessToken
 import org.raonpark.chessriend.user.domain.AuthProvider
+import org.raonpark.chessriend.user.domain.LoginCredential
 import org.raonpark.chessriend.user.domain.RefreshToken
 import org.raonpark.chessriend.user.domain.SocialProfile
 import org.raonpark.chessriend.user.domain.User
@@ -29,7 +30,8 @@ class LoginServiceTest : DescribeSpec({
     val users = mockk<UserRepository>(relaxUnitFun = true)
     val sessions = mockk<LoginSessionRepository>(relaxUnitFun = true)
     val accessTokens = mockk<AccessTokenIssuer>()
-    val service = LoginService(users, sessions, accessTokens, Clock.fixed(now, ZoneOffset.UTC))
+    val clock = Clock.fixed(now, ZoneOffset.UTC)
+    val service = LoginService(users, sessions, accessTokens, LoginSessionOpener(sessions, accessTokens, clock), clock)
 
     val alice = User(7L, "alice@example.com", "Alice")
     val profile = SocialProfile(AuthProvider.GOOGLE, "sub-1", "Alice@Example.com", emailVerified = true, name = "Alice")
@@ -64,10 +66,11 @@ class LoginServiceTest : DescribeSpec({
         it("처음 온 계정이면 소문자 이메일로 사용자와 연결을 만든다") {
             coEvery { users.findByIdentity(any(), any()) } returns null
             coEvery { users.insertIfEmailFree("alice@example.com", "Alice") } returns alice
+            coEvery { users.addIdentityIfFree(7L, AuthProvider.GOOGLE, "sub-1") } returns true
 
             service.login(profile).accessToken shouldBe AccessToken("access-7")
 
-            coVerify(exactly = 1) { users.addIdentity(7L, AuthProvider.GOOGLE, "sub-1") }
+            coVerify(exactly = 1) { users.addIdentityIfFree(7L, AuthProvider.GOOGLE, "sub-1") }
         }
 
         it("이메일이 확인되지 않은 계정은 아무것도 읽거나 만들지 않고 거절한다") {
@@ -80,25 +83,39 @@ class LoginServiceTest : DescribeSpec({
             }
         }
 
-        it("같은 이메일을 다른 계정이 쓰고 있으면 잇지 않고 거절한다") {
+        it("같은 이메일로 가입한 사용자가 있으면 새로 만들지 않고 그 사용자에 잇는다") {
             coEvery { users.findByIdentity(any(), any()) } returns null
             coEvery { users.insertIfEmailFree(any(), any()) } returns null
+            coEvery { users.findCredential("alice@example.com") } returns LoginCredential(7L, "hash")
+            coEvery { users.addIdentityIfFree(7L, AuthProvider.GOOGLE, "sub-1") } returns true
+
+            service.login(profile).accessToken shouldBe AccessToken("access-7")
+
+            // 비밀번호와 다른 기기의 로그인은 그대로 둔다
+            coVerify(exactly = 0) {
+                users.setPassword(any(), any())
+                sessions.deleteByUser(any())
+            }
+        }
+
+        it("그 이메일의 사용자에 다른 구글 계정이 이미 이어져 있으면 거절한다") {
+            coEvery { users.findByIdentity(any(), any()) } returns null
+            coEvery { users.insertIfEmailFree(any(), any()) } returns null
+            coEvery { users.findCredential(any()) } returns LoginCredential(7L, null)
+            coEvery { users.addIdentityIfFree(any(), any(), any()) } returns false
 
             shouldThrow<SocialLoginRejectedException> { service.login(profile) }
 
-            coVerify(exactly = 0) {
-                users.addIdentity(any(), any(), any())
-                sessions.insert(any(), any(), any())
-            }
+            coVerify(exactly = 0) { sessions.insert(any(), any(), any()) }
         }
 
         it("같은 계정의 첫 로그인이 동시에 두 번 들어오면 먼저 만든 사용자로 로그인한다") {
             coEvery { users.findByIdentity(any(), any()) } returnsMany listOf(null, alice)
             coEvery { users.insertIfEmailFree(any(), any()) } returns null
+            coEvery { users.findCredential(any()) } returns LoginCredential(7L, null)
+            coEvery { users.addIdentityIfFree(any(), any(), any()) } returns false
 
             service.login(profile).accessToken shouldBe AccessToken("access-7")
-
-            coVerify(exactly = 0) { users.addIdentity(any(), any(), any()) }
         }
     }
 

@@ -7,7 +7,7 @@ import io.kotest.matchers.shouldBe
 import org.raonpark.chessriend.game.domain.VisitorId
 import org.raonpark.chessriend.game.domain.analysis.AnalysisBlockReason
 import org.raonpark.chessriend.game.domain.analysis.AnalysisRequester
-import org.raonpark.chessriend.game.domain.analysis.ClientNetwork
+import org.raonpark.chessriend.shared.domain.ClientNetwork
 import org.raonpark.chessriend.shared.exception.AnalysisLimitExceededException
 import java.util.UUID
 

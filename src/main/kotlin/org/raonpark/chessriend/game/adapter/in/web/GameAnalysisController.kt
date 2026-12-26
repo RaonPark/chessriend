@@ -7,6 +7,7 @@ import org.raonpark.chessriend.game.domain.analysis.AnalysisProgress
 import org.raonpark.chessriend.game.domain.analysis.AnalysisRequester
 import org.raonpark.chessriend.game.port.`in`.GetGameAnalysisUseCase
 import org.raonpark.chessriend.game.port.`in`.RunGameAnalysisUseCase
+import org.raonpark.chessriend.shared.web.clientNetwork
 import org.springframework.http.MediaType
 import org.springframework.http.codec.ServerSentEvent
 import org.springframework.http.server.reactive.ServerHttpRequest

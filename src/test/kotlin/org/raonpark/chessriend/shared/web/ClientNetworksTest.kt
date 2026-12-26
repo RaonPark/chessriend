@@ -1,10 +1,10 @@
-package org.raonpark.chessriend.game.adapter.`in`.web
+package org.raonpark.chessriend.shared.web
 
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
-import org.raonpark.chessriend.game.domain.analysis.ClientNetwork
+import org.raonpark.chessriend.shared.domain.ClientNetwork
 import org.springframework.http.server.reactive.ServerHttpRequest
 import java.net.InetAddress
 import java.net.InetSocketAddress
