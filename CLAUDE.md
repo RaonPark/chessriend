@@ -31,7 +31,7 @@ chess.com / lichess.org에서 자신의 게임을 PGN으로 가져와 분석하�
 
 ## Architecture: Hexagonal (Ports & Adapters)
 
-Domain은 외부 의존성 zero. 의존 방향은 항상 바깥 → 안쪽. 바운디드 컨텍스트는 `game/`(게임·분석·폴더·퍼즐)과 `patchnote/`(앱 안 패치 노트 — DB 없이 `docs/patch-notes`의 마크다운을 리소스로 읽는다). 아래 트리는 `game/`. 새 기능을 둘 곳과 컨텍스트 간 참조 규칙은 `.claude/rules/architecture.md`.
+Domain은 외부 의존성 zero. 의존 방향은 항상 바깥 → 안쪽. 바운디드 컨텍스트는 `game/`(게임·분석·폴더·퍼즐), `user/`(사용자·로그인·경로별 접근 규칙), `patchnote/`(앱 안 패치 노트 — DB 없이 `docs/patch-notes`의 마크다운을 리소스로 읽는다). 아래 트리는 `game/`. 새 기능을 둘 곳과 컨텍스트 간 참조 규칙은 `.claude/rules/architecture.md`.
 
 ```
 game/
@@ -131,5 +131,5 @@ cd frontend && pnpm build                # tsc -b && vite build
 - **MultiPV**: 엔진이 최선 후보 여러 개를 함께 계산 — Only move 판정에 2개 사용
 - **SEE**: Static Exchange Evaluation — 탁월수의 기물 희생 판정에 쓰는 교환 계산
 - **Puzzle / Theme**: 분석한 내 게임에서 상대 실수 직후 장면으로 만든 전술 퍼즐. 테마는 포크·핀 등 18종(`docs/puzzle-themes.md`)
-- **VisitorId**: 로그인이 없어 브라우저가 만든 익명 UUID. 인증이 아니라 방문자별 기록(푼 퍼즐) 구분용
+- **VisitorId**: 브라우저가 만든 익명 UUID. 인증이 아니라 방문자별 기록(푼 퍼즐)·분석 한도 구분용. 아직 로그인한 사용자와 이어져 있지 않다
 - **Annotation / GameNote**: 수별 메모·화살표·변형선·!? 표시 / 게임 전체 메모·애칭

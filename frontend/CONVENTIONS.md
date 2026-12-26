@@ -25,7 +25,7 @@
 frontend/src/
 ├── main.tsx                   # ReactDOM 렌더링 진입점
 ├── App.tsx
-├── app/                       # Layout.tsx, router.tsx, providers.tsx
+├── app/                       # Layout.tsx, router.tsx, providers.tsx, queryClient.ts
 ├── assets/                    # 이미지 등 정적 자원
 ├── shared/                    # 2개 이상 feature가 공유하는 코드만
 │   ├── api/                   # apiClient, visitorId
@@ -33,7 +33,7 @@ frontend/src/
 │   ├── hooks/                 # 공용 훅 (useConfirm)
 │   └── types/                 # 공용 API 타입 (PagedResult 등)
 ├── features/
-│   └── {feature}/             # game/, puzzle/, patchnote/, settings/
+│   └── {feature}/             # game/, puzzle/, auth/, openpage/, patchnote/, settings/
 │       ├── index.ts           # 외부 공개 API (다른 feature는 여기만 import)
 │       ├── constants.ts       # feature 여러 곳에서 쓰는 설정값만 (필요할 때)
 │       ├── api/               # {feature}Api.ts, queries.ts, mutations.ts, queryKeys.ts
@@ -260,20 +260,26 @@ function Badge({ children, variant }: BadgeProps) {
 
 ```typescript
 // app/router.tsx
-const router = createBrowserRouter([
+export const routes: RouteObject[] = [
   {
     path: '/',
     element: <Layout />,
     children: [
-      { index: true, element: <Navigate to="/games" replace /> },
-      { path: 'games', element: <GameListPage /> },
-      { path: 'games/:id', element: <GameDetailPage /> },
-      { path: 'puzzles', element: <PuzzlePage /> },
-      { path: 'import', element: <ImportPage /> },
+      { index: true, element: <GuestOnly><OpenPage /></GuestOnly> },
+      { path: 'login', element: <GuestOnly><LoginPage /></GuestOnly> },
       { path: 'patch-notes', element: <PatchNotePage /> },
+      {
+        element: <RequireAuth />, // 로그인해야 열리는 화면은 이 아래에
+        children: [
+          { path: 'games', element: <GameListPage /> },
+          { path: 'games/:id', element: <GameDetailPage /> },
+          { path: 'puzzles', element: <PuzzlePage /> },
+          { path: 'import', element: <ImportPage /> },
+        ],
+      },
     ],
   },
-])
+]
 ```
 
 ### 규칙
@@ -290,25 +296,18 @@ const router = createBrowserRouter([
 
 - **base URL은 Vite proxy 또는 환경변수로 관리** — 하드코딩 금지
 - **에러 응답은 공통 타입으로 파싱** — 백엔드 `ErrorResponse`와 일치
+- **서버 호출은 `apiFetch`로만** — CSRF 헤더와 401 뒤 토큰 재발급을 여기서 한다. `fetch`를 직접 쓰지 않는다
+- **`EventSource`는 `ensureSession()` 다음에 연다** — 401을 읽지 못해 스스로 재발급할 수 없다
 
 ```typescript
 // shared/api/apiClient.ts
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...init?.headers,
-    },
-  })
-
-  if (!res.ok) {
-    const error = await res.json().catch(() => null)
-    throw new ApiError(res.status, error?.message ?? res.statusText)
-  }
-
+  let res = await send(path, init) // GET이 아니면 X-XSRF-TOKEN 헤더를 붙인다
+  if (res.status === 401 && (await refreshSession())) res = await send(path, init)
+  if (!res.ok) throw await toApiError(res)
+  // 204·빈 응답은 undefined
   return res.json()
 }
 ```

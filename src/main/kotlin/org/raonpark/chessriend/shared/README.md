@@ -30,6 +30,7 @@
 | --- | --- | --- |
 | `NotFoundException`(↳ `GameNotFoundException`, `GameAnalysisNotFoundException`, `FolderNotFoundException`, `PuzzleNotFoundException`, `PatchNoteNotFoundException`) | 404 | debug |
 | `IllegalArgumentException` | 400 | debug |
+| `UnauthorizedException`(↳ `SocialLoginRejectedException`) | 401 | debug |
 | `ConflictException`(↳ `DuplicateFolderNameException`, `ImportAlreadyInProgressException`) | 409 | warn |
 | `TooManyRequestsException`(↳ `ImportCooldownException`, `AnalysisLimitExceededException`) | 429 + `Retry-After` | info |
 | `ExternalApiRateLimitException` | 429 | warn |
@@ -39,6 +40,8 @@
 | `EngineTimeoutException` | 504 | warn |
 | `EngineException`(↳ `EngineUnavailableException`, `EngineBusyException`) | 503 | error |
 | `Exception`(catch-all) | 500 | error |
+
+로그인하지 않은 요청의 401과 CSRF 403은 컨트롤러에 닿기 전에 `user/adapter/in/security/SecurityErrorResponder`가 같은 `ErrorResponse` 모양으로 보낸다. 구글 콜백에서 난 `SocialLoginRejectedException`은 `/login?error=google`로 돌려보낸다.
 
 > 위 표의 HTTP/로그 레벨은 `Exceptions.kt`·`GlobalExceptionHandler.kt`를 변경하면 함께 갱신할 것.
 
