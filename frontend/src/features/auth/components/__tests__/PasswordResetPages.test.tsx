@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { Link } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/mocks/server'
 import { renderWithProviders } from '@/test/test-utils'
@@ -64,6 +65,24 @@ describe('ResetPasswordPage', () => {
     await confirm(() => HttpResponse.json({}, { status: 410 }))
     expect(await screen.findByRole('alert')).toHaveTextContent(LINK_UNUSABLE)
     expect(screen.getByRole('link', { name: '재설정 메일 받기' })).toHaveAttribute('href', '/forgot-password')
+  })
+
+  it('쓸 수 없는 링크를 본 탭에서 새 링크를 열면 새로 시작한다', async () => {
+    server.use(http.post('/api/auth/password-reset/confirm', () => HttpResponse.json({}, { status: 410 })))
+    renderWithProviders(
+      <>
+        <ResetPasswordPage />
+        <Link to="/reset-password#token=new">새 메일의 링크</Link>
+      </>,
+      { initialEntries: ['/reset-password#token=old'] },
+    )
+    await userEvent.type(screen.getByLabelText('비밀번호'), 'password-2{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent(LINK_UNUSABLE)
+
+    await userEvent.click(screen.getByRole('link', { name: '새 메일의 링크' }))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('비밀번호')).toHaveValue('')
   })
 
   it('서버 오류면 링크 탓으로 돌리지 않고 다시 시도하게 한다', async () => {

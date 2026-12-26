@@ -4,7 +4,11 @@ import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/mocks/server'
 import { renderWithProviders } from '@/test/test-utils'
+import { leaveTo } from '../../utils/leaveTo'
+import { GuestOnly } from '../GuestOnly'
 import { SignupPage } from '../SignupPage'
+
+vi.mock('../../utils/leaveTo', () => ({ leaveTo: vi.fn() }))
 
 const STORAGE_KEY = 'chessriend-signup'
 const noContent = () => new HttpResponse(null, { status: 204 })
@@ -96,6 +100,32 @@ describe('SignupPage', () => {
 
       await waitFor(() => expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull())
       expect(received).toHaveBeenCalledExactlyOnceWith({ signupId: 'signup-1', code: '418203' })
+    })
+
+    it('가입은 됐는데 내 정보를 읽지 못하면, 실패라고 하지 않고 페이지를 새로 연다', async () => {
+      let signedUp = false
+      server.use(
+        http.get('/api/users/me', () => HttpResponse.json({}, { status: signedUp ? 503 : 401 })),
+        http.post('/api/auth/refresh', failWith(401)),
+        http.post('/api/auth/signup/verify', () => {
+          signedUp = true
+          return noContent()
+        }),
+      )
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ signupId: 'signup-1', email: 'alice@example.com', resendAt: 0 }))
+      renderWithProviders(<GuestOnly><SignupPage /></GuestOnly>, { initialEntries: ['/signup'] })
+      await userEvent.type(await screen.findByLabelText('인증 코드 6자리'), '418203{Enter}')
+
+      await waitFor(() => expect(leaveTo).toHaveBeenCalledExactlyOnceWith('/'))
+      expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('코드를 너무 많이 틀려 막혔으면 언제 다시 할 수 있는지 알린다', async () => {
+      server.use(http.post('/api/auth/signup/verify', failWith(429, { 'Retry-After': '82801' })))
+      renderCodeForm()
+      await userEvent.type(code(), '000000{Enter}')
+      expect(await screen.findByRole('alert')).toHaveTextContent('코드를 너무 많이 틀렸습니다. 24시간 뒤에 다시 시도해 주세요.')
     })
 
     it('여섯 자리를 채우지 않으면 보내지 않는다', async () => {

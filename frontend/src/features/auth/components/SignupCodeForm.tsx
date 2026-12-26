@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useResendSignupCode, useVerifySignup } from '../api/mutations'
 import { codeErrorMessage, isGone, mailErrorMessage } from '../utils/authErrors'
-import { clearPendingSignup, type PendingSignup } from '../utils/pendingSignup'
+import type { PendingSignup } from '../utils/pendingSignup'
 import { AuthCard } from './AuthCard'
 import { AuthError } from './AuthNotice'
 import { AUTH_BTN_PRIMARY, AUTH_LINK } from './authStyles'
@@ -45,7 +45,6 @@ export function SignupCodeForm({ signup, onResent, onRestart }: SignupCodeFormPr
     verify.mutate(
       { signupId: signup.signupId, code },
       {
-        onSuccess: clearPendingSignup,
         // 틀린 코드를 골라 두어, 다시 치면 여섯 자리가 한 번에 바뀐다
         onError: () => {
           input.current?.focus()

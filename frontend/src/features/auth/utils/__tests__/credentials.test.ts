@@ -7,7 +7,7 @@ describe('emailError', () => {
     expect(emailError(email)).toBeUndefined()
   })
 
-  it.each(['', 'alice', 'alice@', '@example.com', 'alice@example', 'a b@example.com', 'a@example.com, b@example.com', '앨리스@example.com', `${'a'.repeat(243)}@example.com`])(
+  it.each(['', 'alice', 'alice@', '@example.com', 'alice@example', 'a b@example.com', 'a@example.com, b@example.com', '앨리스@example.com', '.alice@example.com', 'alice.@example.com', 'alice..b@example.com', `${'a'.repeat(243)}@example.com`])(
     '받지 않는다: %s',
     (email) => {
       expect(emailError(email)).toBe('이메일 주소를 확인해 주세요.')

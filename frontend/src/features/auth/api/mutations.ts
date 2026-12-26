@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { leaveTo } from '../utils/leaveTo'
+import { clearPendingSignup } from '../utils/pendingSignup'
 import {
   confirmPasswordReset,
   login,
@@ -19,10 +20,14 @@ export function useLogout() {
   })
 }
 
-/** 로그인되면 내 정보를 다시 읽는다. 그러면 GuestOnly가 가려던 화면으로 보낸다 */
+/**
+ * 로그인되면 내 정보를 다시 읽는다. 그러면 GuestOnly가 가려던 화면으로 보낸다.
+ * 읽지 못해도 로그인은 끝났으므로 실패로 만들지 않고 페이지를 새로 연다
+ */
 function useReloadMe() {
   const queryClient = useQueryClient()
-  return () => queryClient.refetchQueries({ queryKey: authKeys.me() }, { throwOnError: true })
+  return () =>
+    queryClient.refetchQueries({ queryKey: authKeys.me() }, { throwOnError: true }).catch(() => leaveTo('/'))
 }
 
 export function useLogin() {
@@ -41,7 +46,13 @@ export function useResendSignupCode() {
 /** 코드가 맞으면 가입이 끝나고 바로 로그인된다 */
 export function useVerifySignup() {
   const reloadMe = useReloadMe()
-  return useMutation({ mutationFn: verifySignup, onSuccess: reloadMe })
+  return useMutation({
+    mutationFn: verifySignup,
+    onSuccess: () => {
+      clearPendingSignup() // 이미 쓴 코드라 남겨 두면 다음에 열었을 때 쓸 수 없는 코드 화면이 나온다
+      return reloadMe()
+    },
+  })
 }
 
 export function useRequestPasswordReset() {

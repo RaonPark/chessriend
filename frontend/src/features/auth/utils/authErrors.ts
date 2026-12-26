@@ -17,12 +17,13 @@ export function mailErrorMessage(error: unknown): string {
 
 export function codeErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 400) return '코드가 맞지 않습니다.'
-  return '가입에 실패했습니다. 다시 시도해 주세요.'
+  return tooMany(error, '코드를 너무 많이 틀렸습니다.') ?? '가입에 실패했습니다. 다시 시도해 주세요.'
 }
 
-/** 429면 언제 다시 할 수 있는지 분으로 올려 알린다 */
+/** 429면 언제 다시 할 수 있는지 올려 알린다 (한 시간부터는 시간으로) */
 function tooMany(error: unknown, reason: string): string | undefined {
   if (!(error instanceof ApiError) || error.status !== 429) return undefined
   const minutes = Math.max(1, Math.ceil((error.retryAfterSeconds ?? 0) / 60))
-  return `${reason} ${minutes}분 뒤에 다시 시도해 주세요.`
+  const wait = minutes < 60 ? `${minutes}분` : `${Math.ceil(minutes / 60)}시간`
+  return `${reason} ${wait} 뒤에 다시 시도해 주세요.`
 }
