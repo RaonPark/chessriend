@@ -4,6 +4,7 @@ import { AccountMenu, useMe } from '@/features/auth'
 import { CurrentVersionLink, PatchNoteNewBadge } from '@/features/patchnote'
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog'
 import { useThemeSync } from '@/features/settings/hooks/useThemeSync'
+import { AppIcon } from '@/shared/components/AppIcon'
 import { Icon } from '@/shared/components/Icon'
 import { BTN_SECONDARY } from '@/shared/styles/buttonStyles'
 
@@ -33,10 +34,8 @@ export function Layout() {
       <header className="border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-header-dark">
         <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-5 px-4 sm:gap-9 sm:px-6">
           <Link to="/" className="flex shrink-0 items-center gap-2 text-[20px] font-extrabold tracking-tight text-stone-900 dark:text-stone-50">
-            <span aria-hidden className="text-[24px] leading-none text-brand dark:text-brand-dark">
-              &#9822;
-            </span>
-            {/* 좁은 화면에서는 말 모양만 — 이름은 읽기 도구용으로 남긴다 */}
+            <AppIcon size={28} />
+            {/* 좁은 화면에서는 아이콘만 — 이름은 읽기 도구용으로 남긴다 */}
             <span className="sr-only sm:not-sr-only">Chessriend</span>
           </Link>
           <nav className="flex h-full min-w-0 gap-4 overflow-x-auto text-[14px] [scrollbar-width:none] sm:gap-6">

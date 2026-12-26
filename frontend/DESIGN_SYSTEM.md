@@ -100,6 +100,7 @@
 | `<Dropdown>` | 네이티브 `<select>` 대신 |
 | `<ConfirmDialog>` + `useConfirm()` | `confirm()`·`alert()` 대신. `variant: 'default'`면 확인 버튼이 `brand`, `'danger'`면 빨강. `confirmLabel`만 주면 버튼 하나 |
 | `<ContextMenu>` | 우클릭 메뉴 (항목: 액션 / `separator` / `heading`) |
+| `<AppIcon size>` | 앱 아이콘(호두나무 타일 + 비숍). 머리글 로고·확인 창 제목 옆. 탭 아이콘은 `public/favicon.svg`, 홈 화면은 `public/apple-touch-icon.png` |
 | `<ChessKing color size>` | 백·흑 킹. 다크 모드의 흑 킹은 `KingIcon`(game)처럼 밝은 윤곽선을 준다 |
 | `<LoadingSpinner>` · `<ErrorMessage message onRetry>` | 로딩·오류 |
 | `<TrashIcon>` | 삭제 아이콘 |
@@ -190,7 +191,7 @@ const ok = await confirm({ title: '게임 삭제', message: '이 게임을 삭�
 ## 상단 메뉴 (`app/Layout.tsx`)
 
 - `h-14`, 흰 바탕 + 아래 `border-stone-200` (다크 `bg-header-dark`)
-- 로고: 나이트 기호 `&#9822;`(♞, `brand`) + 「Chessriend」 20px extrabold. 좁은 화면(`< sm`)에서는 기호만 보이고 이름은 `sr-only`
+- 로고: `<AppIcon size={28}>` + 「Chessriend」 20px extrabold. 좁은 화면(`< sm`)에서는 아이콘만 보이고 이름은 `sr-only`
 - 메뉴: 14px `stone-500`, 지금 화면은 굵은 글자 + 아래 2px `brand` 선. 넘치면 가로로 스크롤(줄바꿈하지 않는다)
 - 오른쪽 끝: 설정(`sliders` 아이콘)
 
