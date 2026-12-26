@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { ensureSession } from '@/shared/api/apiClient'
 import { createImportEventSource } from '../api/gameApi'
 import { gameKeys } from '../api/queryKeys'
 import type { GameResponse, ImportParams } from '../types/game'
@@ -30,54 +31,61 @@ export function useGameImport() {
     setState({ ...INITIAL_STATE, isImporting: true })
     let receivedCount = 0
 
-    const es = createImportEventSource(params)
-    eventSourceRef.current = es
     let completed = false
-
     const isStale = () => generationRef.current !== myGen
 
-    es.onmessage = (event) => {
-      if (isStale()) return
-      const game: GameResponse = JSON.parse(event.data)
-      receivedCount++
-      setState((prev) => ({
-        ...prev,
-        importedGames: [...prev.importedGames, game],
-      }))
-    }
-
-    // 서버에서 스트림 정상 완료 시 전송하는 이벤트
-    es.addEventListener('complete', () => {
-      if (isStale()) return
-      completed = true
-      es.close()
+    const fail = () => {
       setState((prev) => ({
         ...prev,
         isImporting: false,
-        noNewGames: receivedCount === 0,
+        error: receivedCount > 0 ? null : '가져오는 중 오류가 발생했습니다.',
       }))
       queryClient.invalidateQueries({ queryKey: gameKeys.lists() })
-      // 성공하면 서버가 쿨다운을 건다 → 상태(남은 초·마지막 게임 시각)를 다시 받는다
+      // EventSource는 429(쿨다운)를 읽지 못한다 — 상태를 다시 받아 화면이 쿨다운을 보여 주게 한다.
+      // 로그인이 끝난 경우도 이 요청이 401을 받아 로그인 페이지로 넘어간다
       queryClient.invalidateQueries({ queryKey: gameKeys.importStatuses() })
-    })
+    }
 
-    es.onerror = () => {
-      es.close()
-      if (isStale()) return
-      if (completed) return
-      if (receivedCount > 0) {
-        setState((prev) => ({ ...prev, isImporting: false }))
-      } else {
+    const connect = () => {
+      const es = createImportEventSource(params)
+      eventSourceRef.current = es
+
+      es.onmessage = (event) => {
+        if (isStale()) return
+        const game: GameResponse = JSON.parse(event.data)
+        receivedCount++
+        setState((prev) => ({
+          ...prev,
+          importedGames: [...prev.importedGames, game],
+        }))
+      }
+
+      // 서버에서 스트림 정상 완료 시 전송하는 이벤트
+      es.addEventListener('complete', () => {
+        if (isStale()) return
+        completed = true
+        es.close()
         setState((prev) => ({
           ...prev,
           isImporting: false,
-          error: '가져오는 중 오류가 발생했습니다.',
+          noNewGames: receivedCount === 0,
         }))
+        queryClient.invalidateQueries({ queryKey: gameKeys.lists() })
+        // 성공하면 서버가 쿨다운을 건다 → 상태(남은 초·마지막 게임 시각)를 다시 받는다
+        queryClient.invalidateQueries({ queryKey: gameKeys.importStatuses() })
+      })
+
+      es.onerror = () => {
+        es.close()
+        if (isStale() || completed) return
+        fail()
       }
-      queryClient.invalidateQueries({ queryKey: gameKeys.lists() })
-      // EventSource는 429(쿨다운)를 읽지 못한다 — 상태를 다시 받아 화면이 쿨다운을 보여 주게 한다
-      queryClient.invalidateQueries({ queryKey: gameKeys.importStatuses() })
     }
+
+    ensureSession().then(
+      () => { if (!isStale()) connect() },
+      () => { if (!isStale()) fail() },
+    )
   }, [queryClient])
 
   const cancelImport = useCallback(() => {

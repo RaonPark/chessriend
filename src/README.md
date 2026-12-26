@@ -12,6 +12,7 @@
 | Database | PostgreSQL 17, R2DBC(논블로킹) + jOOQ(타입세이프 SQL) + Flyway(마이그레이션) |
 | Cache / Resilience | Caffeine(L1) + PostgreSQL(L2) / Reactive Redis(`chessriend.infra.store=local\|redis`), Outbound Rate Limiter·Circuit Breaker·Engine Bulkhead |
 | Frontend | React 19, TypeScript 6, Vite 8, Tailwind CSS v4, 글꼴 Pretendard |
+| Auth | Spring Security — 구글 OIDC 로그인, JWT 쿠키 + DB 리프레시 토큰, CSRF 쿠키 |
 | Chess | chesslib(백엔드 PGN 파싱·FEN 재구성·희생 판정), chess.js + react-chessboard(프론트), Stockfish(UCI / WASM) |
 | State | React Query(서버 상태), Zustand(보드 상태, 설정 — 설정은 localStorage 저장) |
 | Observability | Micrometer + Prometheus(메트릭), Loki(로그), Tempo(트레이스, OTLP), Grafana |
@@ -29,7 +30,7 @@ Adapter  →  Port  →  Application  →  Domain
 (바깥쪽)                              (안쪽)
 ```
 
-바운디드 컨텍스트는 `game`(게임·분석·폴더·퍼즐)과 `patchnote`(앱 안 패치 노트) 두 개이고, 공통 코드는 `shared`에 있다. 새 기능을 둘 곳은 [`.claude/rules/architecture.md`](../.claude/rules/architecture.md)에 정해 두었다.
+바운디드 컨텍스트는 `game`(게임·분석·폴더·퍼즐), `user`(사용자·로그인), `patchnote`(앱 안 패치 노트) 세 개이고, 공통 코드는 `shared`에 있다. 새 기능을 둘 곳은 [`.claude/rules/architecture.md`](../.claude/rules/architecture.md)에 정해 두었다.
 
 ```
 src/main/kotlin/org/raonpark/chessriend/
@@ -47,6 +48,14 @@ src/main/kotlin/org/raonpark/chessriend/
 │           ├── client/       # Lichess / Chess.com API 클라이언트 (Rate Limit·Retry·CircuitBreaker)
 │           ├── engine/       # Stockfish UCI 프로세스 풀 (Bulkhead·stop 재사용)
 │           └── chess/        # chesslib 어댑터(PGN 파싱·FEN 재구성·퍼즐 테마 판정)·리체스 오프닝 표 → README (adapter/)
+├── user/                  # 사용자·로그인, 경로별 접근 규칙 → README
+│   ├── domain/            # User, SocialProfile, LoginTokens
+│   ├── application/       # LoginService(로그인·재발급·로그아웃), UserService, AuthProperties
+│   ├── port/              # in: 로그인·세션·내 정보 / out: Repository, AccessTokenIssuer
+│   └── adapter/
+│       ├── in/web/        # AuthController, UserController, 쿠키
+│       ├── in/security/   # SecurityConfig, 구글 로그인 처리
+│       └── out/           # persistence/ jOOQ, token/ JWT
 ├── patchnote/             # 앱 안 패치 노트 — DB 없이 docs/patch-notes 마크다운을 읽는다 → README
 │   ├── domain/            # PatchNote, PatchVersion(버전 비교·종류 MAJOR/MINOR/PATCH)
 │   ├── application/       # PatchNoteService (목록·버전별 조회)
@@ -67,6 +76,7 @@ src/main/kotlin/org/raonpark/chessriend/
 | [`game/application`](main/kotlin/org/raonpark/chessriend/game/application/README.md) | UseCase 구현, 분석 오케스트레이션, 퍼즐 생성 워커, 트랜잭션·코루틴 흐름 |
 | [`game/port`](main/kotlin/org/raonpark/chessriend/game/port/README.md) | in/out 포트 인터페이스 목록과 계약 |
 | [`game/adapter`](main/kotlin/org/raonpark/chessriend/game/adapter/README.md) | Controller, 영속성, 외부 API, 엔진, 체스 규칙 어댑터 |
+| [`user`](main/kotlin/org/raonpark/chessriend/user/README.md) | 구글 로그인, 쿠키·토큰 수명, 접근 규칙, CSRF 주의사항 |
 | [`patchnote`](main/kotlin/org/raonpark/chessriend/patchnote/README.md) | 패치 노트 글 형식(front matter)·버전 규칙, 마크다운을 리소스로 읽는 흐름 |
 | [`shared`](main/kotlin/org/raonpark/chessriend/shared/README.md) | 전역 예외 처리, Snowflake ID, jOOQ DSLContext 설정 |
 
@@ -111,6 +121,7 @@ databaseClient.sql(sql).bind(index, value)...
 | V10 | `puzzle_attempts` (방문자별 퍼즐 결과) |
 | V11 | `position_eval_cache` (Stockfish 포지션 FEN 평가 영속 캐시, 로컬 L2) |
 | V12 | `puzzles.mode`(전술·내 실수)와 내 실수 퍼즐 컬럼, 퍼즐 생성 표시를 종류별로 |
+| V13 | `users`, `user_identities`(구글 계정 연결), `login_sessions`(리프레시 토큰 해시) |
 
 이미 병합된 마이그레이션은 수정하지 않는다(훅 `flyway-guard.sh`가 차단). 변경이 필요하면 새 버전을 추가한다.
 
@@ -201,10 +212,13 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 
 ## 환경 설정
 
-루트 `.env`(예시: `.env.example`)와 `application.yml`을 사용한다(`spring-dotenv`로 `.env` 로드).
+루트 `.env`(예시: `.env.example`)와 `application.yml`을 사용한다(`springboot4-dotenv`로 `.env` 로드. 같은 이름의 환경 변수가 있으면 환경 변수가 이긴다).
 
 | 변수 | 기본값 | 용도 |
 |------|--------|------|
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | (없음) | 구글 로그인 키([아래](#구글-로그인-키-만들기)). 없으면 앱은 뜨고 구글 로그인만 실패한다 |
+| `CHESSRIEND_WEB_BASE_URL` | `http://localhost:5173` | 브라우저가 여는 웹 주소. 구글 리디렉션 주소와 쿠키 `Secure`를 정한다 |
+| `CHESSRIEND_JWT_SECRET` | 시작할 때 무작위 | 액세스 토큰 서명 키(32바이트 이상). 서버를 여러 대 띄우면 같은 값을 넣는다 |
 | `LICHESS_API_TOKEN` | (없음) | Lichess API 토큰. 없으면 미인증(분당 20회 제한) |
 | `CHESS_ENGINE_PATH` | `/opt/homebrew/bin/stockfish` | 백엔드 Stockfish 바이너리 경로 |
 | `CHESS_ENGINE_DEPTH` | `18` | 분석 깊이 (프론트 `features/puzzle/constants.ts`의 `PUZZLE_EVAL_DEPTH`와 동기 유지) |
@@ -218,6 +232,12 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 | `POSTGRES_*` | `chessriend` / `localhost:5432` | DB 접속(docker-compose 기본값과 동일) |
 
 > `.env`에는 시크릿이 들어갈 수 있으므로 커밋 금지(`.gitignore` 등록됨). 훅 `bash-guard.sh`가 `.env` 읽기를 차단한다.
+
+### 구글 로그인 키 만들기
+
+1. [Google Cloud Console](https://console.cloud.google.com) → API 및 서비스 → 사용자 인증 정보에서 OAuth 클라이언트 ID(웹 애플리케이션)를 만든다.
+2. 승인된 리디렉션 URI에 `http://localhost:5173/api/auth/oauth2/callback/google`을 넣는다. 배포할 때는 앞부분을 `CHESSRIEND_WEB_BASE_URL`과 같게 한다.
+3. 클라이언트 ID와 보안 비밀번호를 `.env`에 적고 백엔드를 다시 띄운다.
 
 ### 엔진 풀 크기 정하기
 
@@ -255,6 +275,18 @@ nginx·로드밸런서 뒤에서는 모든 요청이 프록시 IP로 보여, 그
 ---
 
 ## REST API 요약
+
+`/api/auth/**`와 `/api/patch-notes/**`, `/actuator/health`·`/actuator/prometheus`만 로그인 없이 열린다. 나머지는 로그인하지 않으면 401이다. GET이 아닌 요청은 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더로 보내야 하고, 없으면 403이다.
+
+### 로그인
+
+| 메서드 | 경로 | 설명 |
+|--------|------|------|
+| `GET` | `/api/auth/oauth2/authorization/google` | 구글 로그인 시작 → 302. 브라우저로 연다(fetch 아님) |
+| `GET` | `/api/auth/oauth2/callback/google` | 구글이 돌려보내는 주소. 성공 302 `/`, 실패 302 `/login?error=google` |
+| `POST` | `/api/auth/refresh` | 액세스 토큰 재발급 → 204. 로그인이 끝났으면 401 |
+| `POST` | `/api/auth/logout` | 로그아웃 → 204 (이미 로그아웃이어도 204) |
+| `GET` | `/api/users/me` | 로그인한 사용자 `{id, email, nickname}` |
 
 ### 게임
 
@@ -299,7 +331,7 @@ nginx·로드밸런서 뒤에서는 모든 요청이 프록시 IP로 보여, 그
 
 ### 퍼즐
 
-퍼즐 API는 `X-Visitor-Id` 헤더(브라우저가 만든 익명 UUID)로 방문자를 구분한다. 로그인이 없어서 인증이 아니라 풀이 기록을 나누는 데 쓴다.
+퍼즐 API는 `X-Visitor-Id` 헤더(브라우저가 만든 익명 UUID)로 방문자를 구분한다. 인증이 아니라 풀이 기록을 나누는 데 쓰고, 아직 로그인한 사용자와 이어져 있지 않다.
 
 | 메서드 | 경로 | 설명 |
 |--------|------|------|
@@ -317,7 +349,7 @@ nginx·로드밸런서 뒤에서는 모든 요청이 프록시 IP로 보여, 그
 | `GET` | `/api/patch-notes` | 목록, 최신 버전부터. `version`, `type`(`MAJOR`\|`MINOR`\|`PATCH`), `date`, `title`, `summary` — 본문은 없다 |
 | `GET` | `/api/patch-notes/{version}` | 그 버전 글. 목록 필드 + `content`(마크다운 본문). 없는 버전 404, `1.2`처럼 틀린 모양 400 |
 
-OpenAPI UI: springdoc(`/swagger-ui.html`).
+OpenAPI UI: springdoc(`/swagger-ui.html`). `http://localhost:5173`에서 로그인한 브라우저로 연다.
 
 ---
 

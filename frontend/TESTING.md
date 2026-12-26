@@ -98,6 +98,8 @@ it('에러 시 에러 메시지를 표시한다', async () => {
 })
 ```
 
+기본 핸들러는 로그인한 상태(`GET /api/users/me` → `createUser()`)다. 로그인하지 않은 화면은 `server.use(...loggedOutHandlers)`로 바꾼다. 라우트별 접근 규칙은 `app/__tests__/router.test.tsx`에 모은다.
+
 ### 3. 테스트 데이터: Fixture Factory
 
 `fixtures.ts`의 팩토리 함수로 테스트 데이터를 생성한다. `overrides`로 필요한 필드만 커스터마이즈한다.

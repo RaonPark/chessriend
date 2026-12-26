@@ -46,6 +46,7 @@ fun getGame(id: Long): ResponseEntity<GameDetailResponse>
 | `NotFoundException` (↳ `GameNotFoundException`, `GameAnalysisNotFoundException`, `FolderNotFoundException`, `PuzzleNotFoundException`, `PatchNoteNotFoundException`) | 404 |
 | `ExternalApiUserNotFoundException` | 404 |
 | `IllegalArgumentException` (`require()` 실패 포함 — 예: `VisitorId.parse`, `PatchVersion.parse`), `UnsupportedGameSourceException` | 400 |
+| `UnauthorizedException` (↳ `SocialLoginRejectedException`) — 로그인 필요. 보안 필터가 막은 401·403은 `user/adapter/in/security/SecurityErrorResponder`가 보낸다 | 401 |
 | `ConflictException` (↳ `DuplicateFolderNameException`, `ImportAlreadyInProgressException`) | 409 |
 | `TooManyRequestsException` (↳ `ImportCooldownException`, `AnalysisLimitExceededException`) — 응답에 `Retry-After` 헤더 | 429 |
 | `ExternalApiRateLimitException` | 429 |

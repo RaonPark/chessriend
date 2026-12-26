@@ -26,7 +26,16 @@ pnpm test:coverage
 
 ```
 src/
-├── app/                    # 앱 셸 (providers, router, Layout)
+├── app/                    # 앱 셸 (providers, router, Layout, queryClient)
+├── features/auth/          # 로그인: 로그인 페이지, 계정 메뉴, 접근 규칙
+│   ├── api/                # authApi, useMe(로그인 상태), useLogout, authKeys
+│   ├── components/         # LoginPage·AccountMenu·RequireAuth·GuestOnly·GoogleLogo
+│   ├── types/user.ts       # User
+│   └── utils/              # returnTo(가려던 주소, sessionStorage)·leaveTo(페이지 새로 열기)
+├── features/openpage/      # 로그인 전 첫 화면
+│   ├── components/         # OpenPage·ExampleBoard·예시 화면 4개(Review·Games·Puzzle·Import)
+│   ├── utils/              # timing(시작 시각)·exampleGames(가상 게임)
+│   └── openpage.css        # 예시 화면의 움직임(ex-*)
 ├── features/game/          # 게임: 목록·가져오기·복기·폴더
 │   ├── api/                # gameApi, folderApi, React Query 훅, queryKeys
 │   ├── components/         # 페이지·복기 UI·목록 LNB·필터·표시 조각
@@ -68,12 +77,15 @@ src/
 
 | 경로 | 컴포넌트 | 설명 |
 |------|----------|------|
-| `/` | → `/games` 리다이렉트 | |
+| `/` | `OpenPage` | 로그인 전 첫 화면. 로그인했으면 가려던 화면, 없으면 `/games` |
+| `/login` | `LoginPage` | 구글 로그인. `?error=google`이면 실패 안내. 로그인했으면 `/`와 같음 |
 | `/games` | `GameListPage` | LNB(폴더·오프닝별) + 필터 + 목록·페이지네이션·일괄 작업 |
 | `/games/:id` | `GameDetailPage` → `GameViewer` | 복기 화면 (`?move=N` 시작 수, `&line=uci,…` 저장 전 변형선) |
 | `/puzzles` | `PuzzlePage` | 퍼즐 — 「전술 \| 내 실수」 탭, 테마·종류·장면 메뉴 + 무작위 풀기 |
 | `/import` | `ImportPage` | 온라인 가져오기 / PGN 붙여넣기 + 가져온 게임 목록 |
 | `/patch-notes` | `PatchNotePage` | 버전 목록 + 마크다운 본문 (화면 상태로 버전 선택) |
+
+`/games`·`/games/:id`·`/puzzles`·`/import`는 `RequireAuth` 아래에 있어 로그인하지 않으면 `/login`으로 간다. 새 화면도 로그인이 필요하면 그 아래에 넣는다.
 
 설정은 페이지가 아니라 헤더의 **"설정" 다이얼로그**(`SettingsDialog`)다 — 복기 중에도 보드 상태를 잃지 않고 열 수 있다.
 
@@ -84,8 +96,9 @@ src/
 ### 서버 상태 — React Query
 
 - 모든 서버 데이터는 `useQuery` / `useMutation`으로 다룬다.
-- 쿼리키는 `queryKeys.ts`에 중앙화(`gameKeys`, `folderKeys`, `puzzleKeys`, `patchNoteKeys`).
+- 쿼리키는 `queryKeys.ts`에 중앙화(`gameKeys`, `folderKeys`, `puzzleKeys`, `patchNoteKeys`, `authKeys`).
 - 뮤테이션 성공 시 관련 키를 무효화한다.
+- 로그인 상태는 `useMe()` 하나로 본다(`null` = 로그인 안 함, `undefined` = 확인 중). 어느 요청이든 401로 끝나면 `app/queryClient.ts`가 `null`로 바꾸고, `RequireAuth`가 로그인 페이지로 보낸다.
 
 ### 클라이언트 상태 — Zustand (`stores/boardStore.ts`)
 
@@ -101,12 +114,16 @@ src/
 
 ## API 호출 (`features/game/api/`, `shared/api/apiClient.ts`)
 
-- `apiClient.ts`: `apiFetch<T>()` 래퍼 — 비2xx 응답을 `ApiError`로 던지고 204를 처리.
+- `apiClient.ts`: `apiFetch<T>()` 래퍼 — 비2xx 응답을 `ApiError`로 던지고 204를 처리. GET이 아니면 CSRF 헤더를 붙이고, 401이면 토큰을 재발급해 한 번 더 보낸다.
 - `gameApi.ts`: REST 함수 + **EventSource(SSE)** 두 종(`/analysis/run`, `/import`) + 누르기 전 확인용 `fetchImportStatus`(`/import/status`)·`fetchAnalysisRunStatus`(`/analysis/run/status`).
 - `folderApi.ts`: 폴더 CRUD와 게임 넣기/빼기.
-- `shared/api/visitorId.ts`: 로그인 전 익명 UUID를 `X-Visitor-Id` 헤더로 보낸다(인증 아님, 퍼즐 풀이 기록·분석 한도 구분용). `EventSource`인 `/analysis/run`만 쿼리 `visitorId`로 보낸다.
+- `shared/api/visitorId.ts`: 익명 UUID를 `X-Visitor-Id` 헤더로 보낸다(인증 아님, 퍼즐 풀이 기록·분석 한도 구분용). `EventSource`인 `/analysis/run`만 쿼리 `visitorId`로 보낸다.
 - `queries.ts` / `mutations.ts`: 조회·변경 훅 모음.
 
+> 서버 호출은 모두 `apiFetch`로 한다. `fetch`를 직접 쓰면 CSRF 헤더가 빠져 403이 되고 토큰도 재발급되지 않는다.
+>
+> `EventSource`는 401을 읽지 못하므로 열기 직전에 `ensureSession()`으로 토큰을 살린다(`useGameImport`, `useBatchAnalysis`).
+>
 > `EventSource`는 429 응답을 읽지 못해 가져오기 쿨다운은 `/import/status`, 분석 한도는 `/analysis/run/status`로 요청 전에 먼저 조회한다.
 
 ---

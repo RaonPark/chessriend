@@ -1,0 +1,15 @@
+package org.raonpark.chessriend.user.port.out
+
+import java.time.Instant
+
+/** 로그인 유지 기록. 토큰 원문은 받지 않고 해시만 다룬다 */
+interface LoginSessionRepository {
+    suspend fun insert(userId: Long, tokenHash: String, expiresAt: Instant)
+
+    /** [now] 에 아직 살아 있는 기록의 만료 시각을 [expiresAt] 으로 늘리고 사용자 ID를 준다. 없으면 null */
+    suspend fun extend(tokenHash: String, now: Instant, expiresAt: Instant): Long?
+
+    suspend fun deleteByTokenHash(tokenHash: String)
+
+    suspend fun deleteExpired(userId: Long, now: Instant)
+}

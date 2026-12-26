@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chessriend — 로그인 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+  @custom-variant dark (&:where(.dark, .dark *));
+  /* frontend/src/index.css 의 토큰과 같은 값 */
+  @theme {
+    --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", sans-serif;
+    --color-brand: #7a4a24;
+    --color-brand-hover: #643b1b;
+    --color-brand-dark: #d9a877;
+    --color-brand-dark-hover: #e6bb8f;
+    --color-board-light: #f0d9b5;
+    --color-board-dark: #b58863;
+    --color-loss: #ae5142;
+    --color-loss-dark: #e38d7b;
+    --color-page-dark: #1b1917;
+    --color-header-dark: #211f1d;
+    --color-surface-dark: #232120;
+  }
+</style>
+<style>
+  button { cursor: pointer; }
+  .mb { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: 100%; aspect-ratio: 1; user-select: none; border-radius: 6px; overflow: hidden; }
+  .mb > i { position: relative; display: block; }
+  .mb > i.l { background: #f0d9b5; }
+  .mb > i.d { background: #b58863; }
+  .mb .hl { position: absolute; inset: 0; background: rgba(245, 158, 11, .35); }
+  .mb svg { position: relative; }
+</style>
+</head>
+<body class="min-h-screen bg-stone-100 font-sans text-stone-900 dark:bg-page-dark dark:text-stone-100">
+
+<!-- 검토용 컨트롤 (실제 화면 아님) -->
+<div id="rev" class="sticky top-0 z-50 border-b-2 border-dashed border-indigo-300 bg-indigo-50/95 backdrop-blur dark:border-indigo-700 dark:bg-indigo-950/95">
+  <div class="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2 sm:px-6">
+    <span class="rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white">시안 검토용 · 로그인</span>
+    <div id="variantTabs" class="flex gap-1"></div>
+    <span class="h-5 w-px bg-indigo-200 dark:bg-indigo-800"></span>
+    <div id="stateTabs" class="flex flex-wrap gap-1"></div>
+    <button id="darkToggle" type="button" class="ml-auto rounded-md border border-indigo-300 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900">다크 모드 (D)</button>
+    <button id="hideRev" type="button" class="rounded-md border border-indigo-300 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900">띠 숨기기 (H)</button>
+  </div>
+</div>
+
+<div id="stage"></div>
+
+<script>
+const PIECES = {"wP":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><path d=\"m 22.5,9 c -2.21,0 -4,1.79 -4,4 0,0.89 0.29,1.71 0.78,2.38 C 17.33,16.5 16,18.59 16,21 c 0,2.03 0.94,3.84 2.41,5.03 C 15.41,27.09 11,31.58 11,39.5 H 34 C 34,31.58 29.59,27.09 26.59,26.03 28.06,24.84 29,23.03 29,21 29,18.59 27.67,16.5 25.72,15.38 26.21,14.71 26.5,13.89 26.5,13 c 0,-2.21 -1.79,-4 -4,-4 z\" style=\"opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path></svg>","wR":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,36 L 12,32 L 33,32 L 33,36 L 12,36 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 11,14 L 11,9 L 15,9 L 15,11 L 20,11 L 20,9 L 25,9 L 25,11 L 30,11 L 30,9 L 34,9 L 34,14\" style=\"stroke-linecap:butt\"></path><path d=\"M 34,14 L 31,17 L 14,17 L 11,14\"></path><path d=\"M 31,17 L 31,29.5 L 14,29.5 L 14,17\" style=\"stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 31,29.5 L 32.5,32 L 12.5,32 L 14,29.5\"></path><path d=\"M 11,14 L 34,14\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path></g></svg>","wN":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 9.5 25.5 A 0.5 0.5 0 1 1 8.5,25.5 A 0.5 0.5 0 1 1 9.5 25.5 z\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 15 15.5 A 0.5 1.5 0 1 1  14,15.5 A 0.5 1.5 0 1 1  15 15.5 z\" transform=\"matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)\" style=\"fill:#000000;stroke:#000000\"></path></g></svg>","wB":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-rule:evenodd;fill-opacity:1;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><g style=\"fill:#ffffff;stroke:#000000;stroke-linecap:butt\"><path d=\"M 9,36 C 12.39,35.03 19.11,36.43 22.5,34 C 25.89,36.43 32.61,35.03 36,36 C 36,36 37.65,36.54 39,38 C 38.32,38.97 37.35,38.99 36,38.5 C 32.61,37.53 25.89,38.96 22.5,37.5 C 19.11,38.96 12.39,37.53 9,38.5 C 7.65,38.99 6.68,38.97 6,38 C 7.35,36.54 9,36 9,36 z\"></path><path d=\"M 15,32 C 17.5,34.5 27.5,34.5 30,32 C 30.5,30.5 30,30 30,30 C 30,27.5 27.5,26 27.5,26 C 33,24.5 33.5,14.5 22.5,10.5 C 11.5,14.5 12,24.5 17.5,26 C 17.5,26 15,27.5 15,30 C 15,30 14.5,30.5 15,32 z\"></path><path d=\"M 25 8 A 2.5 2.5 0 1 1  20,8 A 2.5 2.5 0 1 1  25 8 z\"></path></g><path d=\"M 17.5,26 L 27.5,26 M 15,30 L 30,30 M 22.5,15.5 L 22.5,20.5 M 20,18 L 25,18\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path></g></svg>","wQ":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:#ffffff;stroke:#000000;stroke-width:1.5;stroke-linejoin:round\"><path d=\"M 9,26 C 17.5,24.5 30,24.5 36,26 L 38.5,13.5 L 31,25 L 30.7,10.9 L 25.5,24.5 L 22.5,10 L 19.5,24.5 L 14.3,10.9 L 14,25 L 6.5,13.5 L 9,26 z\"></path><path d=\"M 9,26 C 9,28 10.5,28 11.5,30 C 12.5,31.5 12.5,31 12,33.5 C 10.5,34.5 11,36 11,36 C 9.5,37.5 11,38.5 11,38.5 C 17.5,39.5 27.5,39.5 34,38.5 C 34,38.5 35.5,37.5 34,36 C 34,36 34.5,34.5 33,33.5 C 32.5,31 32.5,31.5 33.5,30 C 34.5,28 36,28 36,26 C 27.5,24.5 17.5,24.5 9,26 z\"></path><path d=\"M 11.5,30 C 15,29 30,29 33.5,30\" style=\"fill:none\"></path><path d=\"M 12,33.5 C 18,32.5 27,32.5 33,33.5\" style=\"fill:none\"></path><circle cx=\"6\" cy=\"12\" r=\"2\"></circle><circle cx=\"14\" cy=\"9\" r=\"2\"></circle><circle cx=\"22.5\" cy=\"8\" r=\"2\"></circle><circle cx=\"31\" cy=\"9\" r=\"2\"></circle><circle cx=\"39\" cy=\"12\" r=\"2\"></circle></g></svg>","wK":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22.5,11.63 L 22.5,6\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 20,8 L 25,8\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 22.5,25 C 22.5,25 27,17.5 25.5,14.5 C 25.5,14.5 24.5,12 22.5,12 C 20.5,12 19.5,14.5 19.5,14.5 C 18,17.5 22.5,25 22.5,25\" style=\"fill:#ffffff;stroke:#000000;stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 12.5,37 C 18,40.5 27,40.5 32.5,37 L 32.5,30 C 32.5,30 41.5,25.5 38.5,19.5 C 34.5,13 25,16 22.5,23.5 L 22.5,27 L 22.5,23.5 C 20,16 10.5,13 6.5,19.5 C 3.5,25.5 12.5,30 12.5,30 L 12.5,37\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 12.5,30 C 18,27 27,27 32.5,30\" style=\"fill:none;stroke:#000000\"></path><path d=\"M 12.5,33.5 C 18,30.5 27,30.5 32.5,33.5\" style=\"fill:none;stroke:#000000\"></path><path d=\"M 12.5,37 C 18,34 27,34 32.5,37\" style=\"fill:none;stroke:#000000\"></path></g></svg>","bP":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><path d=\"m 22.5,9 c -2.21,0 -4,1.79 -4,4 0,0.89 0.29,1.71 0.78,2.38 C 17.33,16.5 16,18.59 16,21 c 0,2.03 0.94,3.84 2.41,5.03 C 15.41,27.09 11,31.58 11,39.5 H 34 C 34,31.58 29.59,27.09 26.59,26.03 28.06,24.84 29,23.03 29,21 29,18.59 27.67,16.5 25.72,15.38 26.21,14.71 26.5,13.89 26.5,13 c 0,-2.21 -1.79,-4 -4,-4 z\" style=\"opacity:1;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path></svg>","bR":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:#000000;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12.5,32 L 14,29.5 L 31,29.5 L 32.5,32 L 12.5,32 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,36 L 12,32 L 33,32 L 33,36 L 12,36 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 14,29.5 L 14,16.5 L 31,16.5 L 31,29.5 L 14,29.5 z \" style=\"stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 14,16.5 L 11,14 L 34,14 L 31,16.5 L 14,16.5 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 11,14 L 11,9 L 15,9 L 15,11 L 20,11 L 20,9 L 25,9 L 25,11 L 30,11 L 30,9 L 34,9 L 34,14 L 11,14 z \" style=\"stroke-linecap:butt\"></path><path d=\"M 12,35.5 L 33,35.5 L 33,35.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 13,31.5 L 32,31.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 14,29.5 L 31,29.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 14,16.5 L 31,16.5\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path><path d=\"M 11,14 L 34,14\" style=\"fill:none;stroke:#ffffff;stroke-width:1;stroke-linejoin:miter\"></path></g></svg>","bN":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 9.5 25.5 A 0.5 0.5 0 1 1 8.5,25.5 A 0.5 0.5 0 1 1 9.5 25.5 z\" style=\"fill:#ffffff;stroke:#ffffff\"></path><path d=\"M 15 15.5 A 0.5 1.5 0 1 1  14,15.5 A 0.5 1.5 0 1 1  15 15.5 z\" transform=\"matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)\" style=\"fill:#ffffff;stroke:#ffffff\"></path><path d=\"M 24.55,10.4 L 24.1,11.85 L 24.6,12 C 27.75,13 30.25,14.49 32.5,18.75 C 34.75,23.01 35.75,29.06 35.25,39 L 35.2,39.5 L 37.45,39.5 L 37.5,39 C 38,28.94 36.62,22.15 34.25,17.66 C 31.88,13.17 28.46,11.02 25.06,10.5 L 24.55,10.4 z \" style=\"fill:#ffffff;stroke:none\"></path></g></svg>","bB":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"opacity:1;fill:none;fill-rule:evenodd;fill-opacity:1;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><g style=\"fill:#000000;stroke:#000000;stroke-linecap:butt\"><path d=\"M 9,36 C 12.39,35.03 19.11,36.43 22.5,34 C 25.89,36.43 32.61,35.03 36,36 C 36,36 37.65,36.54 39,38 C 38.32,38.97 37.35,38.99 36,38.5 C 32.61,37.53 25.89,38.96 22.5,37.5 C 19.11,38.96 12.39,37.53 9,38.5 C 7.65,38.99 6.68,38.97 6,38 C 7.35,36.54 9,36 9,36 z\"></path><path d=\"M 15,32 C 17.5,34.5 27.5,34.5 30,32 C 30.5,30.5 30,30 30,30 C 30,27.5 27.5,26 27.5,26 C 33,24.5 33.5,14.5 22.5,10.5 C 11.5,14.5 12,24.5 17.5,26 C 17.5,26 15,27.5 15,30 C 15,30 14.5,30.5 15,32 z\"></path><path d=\"M 25 8 A 2.5 2.5 0 1 1  20,8 A 2.5 2.5 0 1 1  25 8 z\"></path></g><path d=\"M 17.5,26 L 27.5,26 M 15,30 L 30,30 M 22.5,15.5 L 22.5,20.5 M 20,18 L 25,18\" style=\"fill:none;stroke:#ffffff;stroke-linejoin:miter\"></path></g></svg>","bQ":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:#000000;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round\"><path d=\"M 9,26 C 17.5,24.5 30,24.5 36,26 L 38.5,13.5 L 31,25 L 30.7,10.9 L 25.5,24.5 L 22.5,10 L 19.5,24.5 L 14.3,10.9 L 14,25 L 6.5,13.5 L 9,26 z\" style=\"stroke-linecap:butt;fill:#000000\"></path><path d=\"m 9,26 c 0,2 1.5,2 2.5,4 1,1.5 1,1 0.5,3.5 -1.5,1 -1,2.5 -1,2.5 -1.5,1.5 0,2.5 0,2.5 6.5,1 16.5,1 23,0 0,0 1.5,-1 0,-2.5 0,0 0.5,-1.5 -1,-2.5 -0.5,-2.5 -0.5,-2 0.5,-3.5 1,-2 2.5,-2 2.5,-4 -8.5,-1.5 -18.5,-1.5 -27,0 z\"></path><path d=\"M 11.5,30 C 15,29 30,29 33.5,30\"></path><path d=\"m 12,33.5 c 6,-1 15,-1 21,0\"></path><circle cx=\"6\" cy=\"12\" r=\"2\"></circle><circle cx=\"14\" cy=\"9\" r=\"2\"></circle><circle cx=\"22.5\" cy=\"8\" r=\"2\"></circle><circle cx=\"31\" cy=\"9\" r=\"2\"></circle><circle cx=\"39\" cy=\"12\" r=\"2\"></circle><path d=\"M 11,38.5 A 35,35 1 0 0 34,38.5\" style=\"fill:none;stroke:#000000;stroke-linecap:butt\"></path><g style=\"fill:none;stroke:#ffffff\"><path d=\"M 11,29 A 35,35 1 0 1 34,29\"></path><path d=\"M 12.5,31.5 L 32.5,31.5\"></path><path d=\"M 11.5,34.5 A 35,35 1 0 0 33.5,34.5\"></path><path d=\"M 10.5,37.5 A 35,35 1 0 0 34.5,37.5\"></path></g></g></svg>","bK":"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 45 45\" width=\"100%\" height=\"100%\" style=\"width:100%;height:100%\"><g style=\"fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22.5,11.63 L 22.5,6\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\" id=\"path6570\"></path><path d=\"M 22.5,25 C 22.5,25 27,17.5 25.5,14.5 C 25.5,14.5 24.5,12 22.5,12 C 20.5,12 19.5,14.5 19.5,14.5 C 18,17.5 22.5,25 22.5,25\" style=\"fill:#000000;fill-opacity:1;stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 12.5,37 C 18,40.5 27,40.5 32.5,37 L 32.5,30 C 32.5,30 41.5,25.5 38.5,19.5 C 34.5,13 25,16 22.5,23.5 L 22.5,27 L 22.5,23.5 C 20,16 10.5,13 6.5,19.5 C 3.5,25.5 12.5,30 12.5,30 L 12.5,37\" style=\"fill:#000000;stroke:#000000\"></path><path d=\"M 20,8 L 25,8\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 32,29.5 C 32,29.5 40.5,25.5 38.03,19.85 C 34.15,14 25,18 22.5,24.5 L 22.5,26.6 L 22.5,24.5 C 20,18 10.85,14 6.97,19.85 C 4.5,25.5 13,29.5 13,29.5\" style=\"fill:none;stroke:#ffffff\"></path><path d=\"M 12.5,30 C 18,27 27,27 32.5,30 M 12.5,33.5 C 18,30.5 27,30.5 32.5,33.5 M 12.5,37 C 18,34 27,34 32.5,37\" style=\"fill:none;stroke:#ffffff\"></path></g></svg>"};
+
+const VARIANTS = { A: 'A안 · 가운데 카드', B: 'B안 · 보드 + 폼' };
+/* 1차 PR = 구글만, 2차 PR = 이메일/비밀번호 */
+const STATES = {
+  google: '1차 · 로그인', failed: '1차 · 구글 실패', account: '1차 · 계정 메뉴',
+  email: '2차 · 로그인', wrong: '2차 · 틀림', signup: '2차 · 회원가입',
+  // 가입 인증: 메일의 6자리 코드를 가입하던 화면에 입력한다. 맞으면 바로 로그인된다
+  code: '2차 · 인증 코드', codebad: '2차 · 코드 틀림', codeexpired: '2차 · 코드 못 씀', codewait: '2차 · 다시 받는 중',
+  // 비밀번호 재설정: 코드 없이 메일의 링크를 연다 (sent → reset)
+  forgot: '2차 · 비밀번호 찾기', sent: '2차 · 재설정 메일', reset: '2차 · 새 비밀번호',
+};
+const S = { v: 'A', st: 'google' };
+
+const BTN_PRIMARY = 'inline-flex h-11 w-full items-center justify-center rounded-md bg-brand text-[14px] font-bold text-white transition hover:bg-brand-hover dark:bg-brand-dark dark:text-page-dark dark:hover:bg-brand-dark-hover';
+const BTN_SECONDARY = 'inline-flex h-11 w-full items-center justify-center rounded-md border border-stone-300 bg-white text-[14px] font-semibold text-stone-700 transition hover:bg-stone-50 dark:border-stone-700 dark:bg-transparent dark:text-stone-200 dark:hover:bg-white/[0.06]';
+const LINK = 'text-[13px] font-semibold text-brand hover:underline dark:text-brand-dark';
+const G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+
+const google = (label = 'Google로 로그인') => `<button type="button" data-go="account" class="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-md border border-[#747775] bg-white text-[14px] font-semibold text-[#1f1f1f] transition hover:bg-stone-50 dark:border-[#8e918f] dark:bg-[#131314] dark:text-[#e3e3e3] dark:hover:bg-white/[0.06]">${G}${label}</button>`;
+const or = '<div class="flex items-center gap-3 text-[13px] text-stone-500 dark:text-stone-400"><span class="h-px flex-1 bg-stone-200 dark:bg-stone-800"></span>또는<span class="h-px flex-1 bg-stone-200 dark:bg-stone-800"></span></div>';
+const field = (id, label, type, value = '', { bad = false, auto = '', hint = '' } = {}) => `
+  <div><label for="${id}" class="mb-1.5 block text-[13px] font-bold text-stone-800 dark:text-stone-100">${label}</label>
+  <input id="${id}" type="${type}" value="${value}" autocomplete="${auto}" placeholder="${hint}" ${bad ? 'aria-invalid="true"' : ''} class="h-11 w-full rounded-md border bg-white px-3 text-[14px] text-stone-900 outline-none placeholder:text-stone-400 focus:border-brand focus:ring-2 focus:ring-brand/20 dark:bg-page-dark dark:text-stone-100 dark:placeholder:text-stone-500 dark:focus:border-brand-dark dark:focus:ring-brand-dark/20 ${bad ? 'border-loss dark:border-loss-dark' : 'border-stone-300 dark:border-stone-700'}" /></div>`;
+/* 인증 코드: 칸 하나. 붙여넣기·자동 완성(one-time-code)이 그대로 되고, 숫자 아닌 글자는 입력 때 걸러 낸다(아래 input 핸들러) */
+const codeField = (value = '', bad = false) => `
+  <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" value="${value}" aria-label="인증 코드 6자리" placeholder="6자리 숫자" ${bad ? 'aria-invalid="true"' : ''} class="h-14 w-full rounded-md border bg-white pl-[0.4em] text-center text-[24px] font-bold tabular-nums tracking-[0.4em] text-stone-900 outline-none placeholder:pr-[0.4em] placeholder:text-[14px] placeholder:font-normal placeholder:tracking-normal placeholder:text-stone-400 focus:border-brand focus:ring-2 focus:ring-brand/20 dark:bg-page-dark dark:text-stone-100 dark:placeholder:text-stone-500 dark:focus:border-brand-dark dark:focus:ring-brand-dark/20 ${bad ? 'border-loss dark:border-loss-dark' : 'border-stone-300 dark:border-stone-700'}" />`;
+const sentTo = '<p class="text-[16px] font-semibold text-stone-700 dark:text-stone-200">alice@example.com</p>';
+const BTN_WAIT = 'inline-flex h-11 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-md border border-stone-200 bg-stone-50 text-[14px] font-semibold text-stone-400 dark:border-stone-800 dark:bg-white/[0.03] dark:text-stone-500';
+const alertBox = (text) => `<p role="alert" class="rounded-md bg-loss/[0.08] px-3 py-2.5 text-[13px] font-semibold text-loss dark:bg-loss-dark/[0.12] dark:text-loss-dark">${text}</p>`;
+const title = (t) => `<h1 class="text-[24px] font-extrabold tracking-tight text-stone-900 dark:text-stone-50">${t}</h1>`;
+const go = (state, label, cls = LINK) => `<button type="button" data-go="${state}" class="${cls}">${label}</button>`;
+
+const FORMS = {
+  google: () => `${title('로그인')}${google()}`,
+  failed: () => `${title('로그인')}${alertBox('구글 로그인에 실패했습니다. 다시 시도해 주세요.')}${google()}`,
+  email: (bad) => `${title('로그인')}${google()}${or}
+    ${bad ? alertBox('이메일 또는 비밀번호가 맞지 않습니다.') : ''}
+    ${field('email', '이메일', 'email', bad ? 'alice@example.com' : '', { bad, auto: 'email' })}
+    ${field('password', '비밀번호', 'password', '', { bad, auto: 'current-password' })}
+    ${go('account', '로그인', BTN_PRIMARY)}
+    <div class="flex justify-between">${go('signup', '회원가입')}${go('forgot', '비밀번호 찾기')}</div>`,
+  wrong: () => FORMS.email(true),
+  signup: () => `${title('회원가입')}${google('Google로 계속하기')}${or}
+    ${field('email', '이메일', 'email', '', { auto: 'email' })}
+    ${field('password', '비밀번호', 'password', '', { auto: 'new-password', hint: '8자 이상' })}
+    ${go('code', '가입하기', BTN_PRIMARY)}
+    <div class="text-center">${go('email', '로그인으로')}</div>`,
+  // 가입 인증 코드 — 입력 전 / 틀림 / 다시 받은 직후(60초 동안 다시 받기 꺼짐)
+  code: (bad = false, wait = 0) => `${title('인증 코드 입력')}${sentTo}
+    ${bad ? alertBox('코드가 맞지 않습니다.') : ''}
+    ${codeField(bad ? '418203' : '', bad)}
+    ${go('account', '확인', BTN_PRIMARY)}
+    ${wait
+      ? `<button type="button" disabled class="${BTN_WAIT}">코드 다시 받기<span class="tabular-nums">${wait}초</span></button>`
+      : go('codewait', '코드 다시 받기', BTN_SECONDARY)}
+    <div class="text-center">${go('signup', '이메일 바꾸기')}</div>`,
+  codebad: () => FORMS.code(true),
+  codewait: () => FORMS.code(false, 52),
+  // 10분이 지났거나 5번 틀려서 이 코드를 더 쓸 수 없다 — 할 수 있는 일은 다시 받기뿐이라 입력칸을 두지 않는다
+  codeexpired: () => `${title('인증 코드 입력')}${sentTo}
+    ${alertBox('이 코드는 더 쓸 수 없습니다. 코드를 다시 받아 주세요.')}
+    ${go('codewait', '코드 다시 받기', BTN_PRIMARY)}
+    <div class="text-center">${go('signup', '이메일 바꾸기')}</div>`,
+  // 비밀번호 재설정 메일 — 코드 없이 메일의 링크를 연다
+  sent: () => `${title('메일을 확인해 주세요')}${sentTo}
+    <button type="button" class="${BTN_SECONDARY}">메일 다시 보내기</button>
+    <div class="text-center">${go('email', '로그인으로')}</div>`,
+  forgot: () => `${title('비밀번호 찾기')}
+    ${field('email', '이메일', 'email', '', { auto: 'email' })}
+    ${go('sent', '재설정 메일 받기', BTN_PRIMARY)}
+    <div class="text-center">${go('email', '로그인으로')}</div>`,
+  reset: () => `${title('새 비밀번호')}
+    ${field('password', '비밀번호', 'password', '', { auto: 'new-password', hint: '8자 이상' })}
+    ${go('email', '바꾸기', BTN_PRIMARY)}`,
+};
+
+/* Evergreen Game (Anderssen–Dufresne, 1852) 마지막 장면 24.Bxe7# */
+function board() {
+  const cells = '1r3kr1/pbpBBp1p/1b3P2/8/8/2P2q2/P4PPP/3R2K1'.split('/').flatMap((row, r) => {
+    const out = [];
+    for (const ch of row) {
+      if (/\d/.test(ch)) for (let i = 0; i < +ch; i++) out.push(null);
+      else out.push((ch === ch.toUpperCase() ? 'w' : 'b') + ch.toUpperCase());
+    }
+    return out.map((p, f) => ({ p, dark: (r + f) % 2 === 1, sq: 'abcdefgh'[f] + (8 - r) }));
+  });
+  return `<div class="mb" role="img" aria-label="Evergreen Game 마지막 장면">${cells.map((c) => `<i class="${c.dark ? 'd' : 'l'}">${['a3', 'e7'].includes(c.sq) ? '<span class="hl"></span>' : ''}${c.p ? PIECES[c.p] : ''}</i>`).join('')}</div>`;
+}
+
+const SLIDERS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg>';
+function header(signedIn) {
+  // 비로그인도 메뉴를 모두 보여 준다. 내 게임·퍼즐·가져오기는 로그인 페이지로 보내므로, 로그인 화면에서는 눌러도 그대로 머문다
+  const nav = ['내 게임', '퍼즐', '가져오기', '패치 노트'];
+  return `<header class="border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-header-dark">
+    <div class="mx-auto flex h-14 max-w-[1240px] items-center gap-5 px-4 sm:gap-9 sm:px-6">
+      <span class="flex shrink-0 items-center gap-2 text-[20px] font-extrabold tracking-tight dark:text-stone-50"><span class="text-[24px] leading-none text-brand dark:text-brand-dark">&#9822;</span><span class="sr-only sm:not-sr-only">Chessriend</span></span>
+      <nav class="flex h-full min-w-0 gap-4 overflow-x-auto text-[14px] [scrollbar-width:none] sm:gap-6">${nav.map((n, i) => `<span class="flex h-full shrink-0 items-center border-b-2 ${signedIn && i === 0 ? 'border-brand font-semibold text-stone-900 dark:border-brand-dark dark:text-white' : 'border-transparent text-stone-500 dark:text-stone-400'}">${n}</span>`).join('')}</nav>
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <button type="button" aria-label="설정" class="rounded p-1.5 text-stone-500 dark:text-stone-400">${SLIDERS}</button>
+        ${signedIn ? `<div class="relative"><button type="button" aria-label="계정" aria-expanded="true" class="flex h-8 w-8 items-center justify-center rounded-full bg-board-light text-[13px] font-bold text-[#5b3517] dark:bg-board-dark/40 dark:text-stone-50">A</button>
+          <div role="menu" class="absolute right-0 top-10 z-10 w-56 overflow-hidden rounded-lg bg-white shadow-lg ring-1 ring-stone-200 dark:bg-surface-dark dark:ring-stone-700">
+            <div class="border-b border-stone-200 px-4 py-3 dark:border-stone-700"><p class="truncate text-[14px] font-bold">Alice Kim</p><p class="truncate text-[13px] text-stone-600 dark:text-stone-300">alice@example.com</p></div>
+            <button type="button" role="menuitem" data-go="google" class="block w-full px-4 py-2.5 text-left text-[14px] hover:bg-stone-100 dark:hover:bg-white/[0.06]">로그아웃</button>
+          </div></div>` : ''}
+      </div>
+    </div></header>`;
+}
+
+function page() {
+  if (S.st === 'account') return `${header(true)}<main class="mx-auto max-w-[1240px] px-6 py-6"><h1 class="text-[24px] font-extrabold tracking-tight">내 게임</h1></main>`;
+  const form = `<div class="space-y-5">${FORMS[S.st]()}</div>`;
+  const card = 'rounded-lg bg-white p-6 ring-1 ring-stone-200 sm:p-8 dark:bg-surface-dark dark:ring-stone-800';
+  if (S.v === 'A') return `${header(false)}<main class="mx-auto max-w-[400px] px-4 py-10 sm:py-20"><div class="${card}">${form}</div></main>`;
+  return `${header(false)}<main class="mx-auto grid max-w-[1000px] items-center gap-8 px-4 py-8 md:grid-cols-[minmax(0,1fr)_360px] md:gap-14 md:px-6 md:py-14">
+    <div class="hidden md:block">${board()}</div><div>${form}</div></main>`;
+}
+
+const tab = (on) => `rounded-md px-2.5 py-1 text-xs font-medium ${on ? 'bg-indigo-600 text-white' : 'text-indigo-700 hover:bg-indigo-100 dark:text-indigo-200 dark:hover:bg-indigo-900'}`;
+function render() {
+  document.getElementById('variantTabs').innerHTML = Object.entries(VARIANTS).map(([k, l]) => `<button type="button" data-v="${k}" class="${tab(S.v === k)}">${l}</button>`).join('');
+  document.getElementById('stateTabs').innerHTML = Object.entries(STATES).map(([k, l]) => `<button type="button" data-go="${k}" class="${tab(S.st === k)}">${l}</button>`).join('');
+  document.getElementById('stage').innerHTML = page();
+  history.replaceState(null, '', `#${S.v}-${S.st}`);
+}
+function fromHash() {
+  const [v, st] = location.hash.slice(1).split('-');
+  if (VARIANTS[v]) S.v = v;
+  if (STATES[st]) S.st = st;
+}
+const toggleRev = () => document.getElementById('rev').classList.toggle('hidden');
+const toggleDark = () => document.documentElement.classList.toggle('dark');
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-v],[data-go]');
+  if (!el) return;
+  if (el.dataset.v) S.v = el.dataset.v; else S.st = el.dataset.go;
+  render();
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'code') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); // "418 203"·"418-203"을 붙여 넣어도 들어간다
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('input')) return;
+  if (e.key.toLowerCase() === 'h') toggleRev();
+  if (e.key.toLowerCase() === 'd') toggleDark();
+});
+document.getElementById('hideRev').addEventListener('click', toggleRev);
+document.getElementById('darkToggle').addEventListener('click', toggleDark);
+window.addEventListener('hashchange', () => { fromHash(); render(); });
+fromHash();
+render();
+</script>
+</body>
+</html>

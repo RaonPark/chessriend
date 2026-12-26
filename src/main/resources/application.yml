@@ -32,6 +32,15 @@ chessriend:
       expire-after-access-minutes: ${CHESSRIEND_LOCAL_CACHE_EXPIRE_MIN:120}
     redis-cache:
       eval-ttl-hours: ${CHESSRIEND_REDIS_EVAL_TTL_HOURS:168}
+  # 로그인. 구글 키가 없으면 앱은 뜨고 구글 로그인만 실패한다
+  auth:
+    # 브라우저가 여는 웹 주소 — 구글 리디렉션 URI(<이 주소>/api/auth/oauth2/callback/google)와 쿠키 Secure 를 정한다
+    web-base-url: ${CHESSRIEND_WEB_BASE_URL:http://localhost:5173}
+    # 액세스 토큰 서명 키(32바이트 이상). 비면 시작할 때 무작위. 서버를 여러 대 띄우면 같은 값을 넣어야 한다
+    jwt-secret: ${CHESSRIEND_JWT_SECRET:}
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
   import:
     # 같은 플랫폼·닉네임 가져오기가 성공한 뒤 다시 가져올 수 있을 때까지 (외부 API Rate Limit 보호)
     cooldown-seconds: ${CHESSRIEND_IMPORT_COOLDOWN_SEC:60}
@@ -99,6 +108,16 @@ server:
   # 프록시(nginx·로드밸런서) 뒤에 두면 framework 로 바꾼다. 안 바꾸면 모든 방문자가 프록시 IP 하나로 보인다.
   # 프록시는 클라이언트가 보낸 X-Forwarded-For 를 덮어써야 한다. 이어 붙이면 IP 를 속일 수 있다.
   forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:none}
+  reactive:
+    session:
+      # 서버 세션은 구글 로그인 화면에 다녀오는 동안(state·nonce)만 쓴다. 로그인 유지에는 쓰지 않는다
+      timeout: 10m
+
+springdoc:
+  swagger-ui:
+    # Swagger 의 「Try it out」이 XSRF-TOKEN 쿠키를 X-XSRF-TOKEN 헤더로 보낸다
+    csrf:
+      enabled: true
 
 management:
   endpoints:

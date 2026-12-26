@@ -18,6 +18,7 @@ import org.raonpark.chessriend.game.port.`in`.RunGameAnalysisUseCase
 import org.raonpark.chessriend.shared.exception.AnalysisLimitExceededException
 import org.raonpark.chessriend.shared.exception.GameAnalysisNotFoundException
 import org.raonpark.chessriend.shared.exception.GameNotFoundException
+import org.raonpark.chessriend.support.LoggedInWebTestClientConfig
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
@@ -33,7 +34,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
-@Import(GameAnalysisControllerTest.TestConfig::class)
+@Import(GameAnalysisControllerTest.TestConfig::class, LoggedInWebTestClientConfig::class)
 class GameAnalysisControllerTest {
 
     companion object {

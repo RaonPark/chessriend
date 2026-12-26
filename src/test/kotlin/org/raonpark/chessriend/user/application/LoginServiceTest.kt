@@ -1,0 +1,129 @@
+package org.raonpark.chessriend.user.application
+
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.shouldBe
+import io.mockk.clearMocks
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.coVerifyOrder
+import io.mockk.every
+import io.mockk.mockk
+import org.raonpark.chessriend.shared.exception.SocialLoginRejectedException
+import org.raonpark.chessriend.user.domain.AccessToken
+import org.raonpark.chessriend.user.domain.AuthProvider
+import org.raonpark.chessriend.user.domain.RefreshToken
+import org.raonpark.chessriend.user.domain.SocialProfile
+import org.raonpark.chessriend.user.domain.User
+import org.raonpark.chessriend.user.port.out.AccessTokenIssuer
+import org.raonpark.chessriend.user.port.out.LoginSessionRepository
+import org.raonpark.chessriend.user.port.out.UserRepository
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+
+class LoginServiceTest : DescribeSpec({
+    val now = Instant.parse("2026-12-26T03:00:00Z")
+    val users = mockk<UserRepository>(relaxUnitFun = true)
+    val sessions = mockk<LoginSessionRepository>(relaxUnitFun = true)
+    val accessTokens = mockk<AccessTokenIssuer>()
+    val service = LoginService(users, sessions, accessTokens, Clock.fixed(now, ZoneOffset.UTC))
+
+    val alice = User(7L, "alice@example.com", "Alice")
+    val profile = SocialProfile(AuthProvider.GOOGLE, "sub-1", "Alice@Example.com", emailVerified = true, name = "Alice")
+
+    beforeEach {
+        clearMocks(users, sessions, accessTokens)
+        every { accessTokens.issue(any()) } answers { AccessToken("access-${firstArg<Long>()}") }
+    }
+
+    describe("login") {
+        it("이미 있는 구글 계정이면 사용자를 새로 만들지 않고 토큰을 준다") {
+            coEvery { users.findByIdentity(AuthProvider.GOOGLE, "sub-1") } returns alice
+
+            val tokens = service.login(profile)
+
+            tokens.accessToken shouldBe AccessToken("access-7")
+            coVerify(exactly = 0) { users.insertIfEmailFree(any(), any()) }
+            coVerify { sessions.insert(7L, tokens.refreshToken.hash(), now + Duration.ofDays(30)) }
+        }
+
+        it("그 사용자의 만료된 로그인 기록을 먼저 지운다") {
+            coEvery { users.findByIdentity(any(), any()) } returns alice
+
+            service.login(profile)
+
+            coVerifyOrder {
+                sessions.deleteExpired(7L, now)
+                sessions.insert(7L, any(), any())
+            }
+        }
+
+        it("처음 온 계정이면 소문자 이메일로 사용자와 연결을 만든다") {
+            coEvery { users.findByIdentity(any(), any()) } returns null
+            coEvery { users.insertIfEmailFree("alice@example.com", "Alice") } returns alice
+
+            service.login(profile).accessToken shouldBe AccessToken("access-7")
+
+            coVerify(exactly = 1) { users.addIdentity(7L, AuthProvider.GOOGLE, "sub-1") }
+        }
+
+        it("이메일이 확인되지 않은 계정은 아무것도 읽거나 만들지 않고 거절한다") {
+            shouldThrow<SocialLoginRejectedException> { service.login(profile.copy(emailVerified = false)) }
+
+            coVerify(exactly = 0) {
+                users.findByIdentity(any(), any())
+                users.insertIfEmailFree(any(), any())
+                sessions.insert(any(), any(), any())
+            }
+        }
+
+        it("같은 이메일을 다른 계정이 쓰고 있으면 잇지 않고 거절한다") {
+            coEvery { users.findByIdentity(any(), any()) } returns null
+            coEvery { users.insertIfEmailFree(any(), any()) } returns null
+
+            shouldThrow<SocialLoginRejectedException> { service.login(profile) }
+
+            coVerify(exactly = 0) {
+                users.addIdentity(any(), any(), any())
+                sessions.insert(any(), any(), any())
+            }
+        }
+
+        it("같은 계정의 첫 로그인이 동시에 두 번 들어오면 먼저 만든 사용자로 로그인한다") {
+            coEvery { users.findByIdentity(any(), any()) } returnsMany listOf(null, alice)
+            coEvery { users.insertIfEmailFree(any(), any()) } returns null
+
+            service.login(profile).accessToken shouldBe AccessToken("access-7")
+
+            coVerify(exactly = 0) { users.addIdentity(any(), any(), any()) }
+        }
+    }
+
+    describe("refresh") {
+        val token = RefreshToken("refresh")
+
+        it("살아 있는 기록이면 만료를 30일 뒤로 늘리고 같은 리프레시 토큰을 돌려준다") {
+            coEvery { sessions.extend(token.hash(), now, now + Duration.ofDays(30)) } returns 7L
+
+            val tokens = service.refresh(token)
+
+            tokens?.accessToken shouldBe AccessToken("access-7")
+            tokens?.refreshToken shouldBe token
+        }
+
+        it("만료됐거나 없는 기록이면 null") {
+            coEvery { sessions.extend(any(), any(), any()) } returns null
+            service.refresh(token).shouldBeNull()
+        }
+    }
+
+    describe("logout") {
+        it("원문이 아니라 해시로 기록을 지운다") {
+            service.logout(RefreshToken("refresh"))
+            coVerify(exactly = 1) { sessions.deleteByTokenHash(RefreshToken("refresh").hash()) }
+        }
+    }
+})

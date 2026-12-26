@@ -26,6 +26,7 @@ paths:
 | `application/` | `DescribeSpec` + MockK로 `port/out` 모킹 (`coEvery`/`coVerify`) | `FolderServiceTest` |
 | `adapter/out/persistence/` | `@SpringBootTest` + `@ActiveProfiles("test")` + `PostgreSQLContainer("postgres:17")` + `@DynamicPropertySource` | `FolderPersistenceAdapterTest` |
 | `adapter/in/web/` | `@SpringBootTest(RANDOM_PORT)` + `@AutoConfigureWebTestClient` + Testcontainers. UseCase는 `@TestConfiguration`의 `@Primary` MockK 빈으로 바꾼다 (슬라이스 테스트 아님) | `PatchNoteControllerTest`(DescribeSpec), `GameControllerTest`(JUnit) |
+| 로그인이 필요한 API의 컨트롤러 테스트 | 위와 같고 `@Import(LoggedInWebTestClientConfig::class)`를 더한다(로그인 쿠키·CSRF를 붙인다). 빠지면 모두 401. 접근 규칙 자체는 `SecurityConfigTest`에서만 본다 | `FolderControllerTest` |
 | `adapter/out/client/` | `DescribeSpec` + MockWebServer로 외부 API 응답 흉내 | `LichessClientTest`, `ChessComClientTest` |
 | 실제 Stockfish | `RealEngineAnalysisTest` — `RUN_ENGINE_TEST` 환경변수와 실행 가능한 stockfish(`CHESS_ENGINE_PATH`)가 있을 때만 돈다 | |
 

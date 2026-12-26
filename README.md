@@ -9,7 +9,7 @@ Chessriend는 Lichess와 Chess.com에서 둔 내 체스 게임을 가져와 Stoc
 
 ## 기능
 
-게임을 가져와서 퍼즐을 풀기까지 이런 순서로 씁니다.
+구글 계정으로 로그인한 뒤, 게임을 가져와서 퍼즐을 풀기까지 이런 순서로 씁니다.
 
 1. **가져오기**: Lichess·Chess.com 닉네임으로 내 게임을 가져오거나 PGN을 붙여 넣습니다. 다시 가져오면 마지막으로 가져온 게임 다음부터 이어서 받습니다.
 2. **게임 목록**: 게임마다 끝난 장면과 결과, 내 cp loss, 블런더·실수 개수가 보입니다. 결과·시간·분석 여부·플랫폼·상대 레이팅으로 거르고, 폴더·오프닝별 묶음(오프닝 전적·cp loss 평균)·게임 이름으로 정리합니다.
@@ -37,7 +37,7 @@ cd frontend && pnpm install && pnpm dev                    # 프론트엔드, ht
 
 백엔드와 프론트엔드는 터미널을 나눠 띄우고, 브라우저에서 http://localhost:5173 을 엽니다.
 
-Stockfish는 macOS Homebrew 경로(`/opt/homebrew/bin/stockfish`)에서 찾습니다. 다른 곳에 설치했다면 `.env`에 `CHESS_ENGINE_PATH`를 적습니다. 그 밖의 설정과 테스트 방법은 [src/README.md](src/README.md)에 있습니다.
+Stockfish는 macOS Homebrew 경로(`/opt/homebrew/bin/stockfish`)에서 찾습니다. 다른 곳에 설치했다면 `.env`에 `CHESS_ENGINE_PATH`를 적습니다. 로그인하려면 `.env`에 구글 키가 있어야 합니다([만드는 법](src/README.md#구글-로그인-키-만들기)). 그 밖의 설정과 테스트 방법은 [src/README.md](src/README.md)에 있습니다.
 
 ## 문서
 

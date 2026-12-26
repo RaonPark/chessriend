@@ -13,6 +13,7 @@
 - PostgreSQL: `docker compose up -d postgres`
 - Backend: `./gradlew bootRun` (http://localhost:8081)
 - Frontend: `cd frontend && pnpm dev` (http://localhost:5173)
+- 로그인한 브라우저 — 방법은 `.claude/rules/playwright.md`의 사전 조건 5
 
 ---
 
@@ -23,7 +24,7 @@
 > Playwright로 다음을 검사해줘.
 >
 > - **목표**: chess.com 유저명으로 게임 가져오기 → 게임 리스트에 표시되는지 확인
-> - **시작 상태**: http://localhost:5173/import, 로그인 불필요
+> - **시작 상태**: http://localhost:5173/import
 > - **입력**: chess.com 유저명 `hikaru` (또는 사용자가 지정한 유저명), 최근 5게임
 > - **순서**:
 >   1. /import 페이지 진입
