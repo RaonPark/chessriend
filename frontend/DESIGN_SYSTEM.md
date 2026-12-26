@@ -100,6 +100,7 @@
 | `<Dropdown>` | 네이티브 `<select>` 대신 |
 | `<ConfirmDialog>` + `useConfirm()` | `confirm()`·`alert()` 대신. `variant: 'default'`면 확인 버튼이 `brand`, `'danger'`면 빨강. `confirmLabel`만 주면 버튼 하나 |
 | `<ContextMenu>` | 우클릭 메뉴 (항목: 액션 / `separator` / `heading`) |
+| `<AppIcon size>` | 앱 아이콘(호두나무 타일 + 비숍). 머리글 로고·확인 창 제목 옆. 탭 아이콘은 `public/favicon.svg`, 홈 화면은 `public/apple-touch-icon.png` |
 | `<ChessKing color size>` | 백·흑 킹. 다크 모드의 흑 킹은 `KingIcon`(game)처럼 밝은 윤곽선을 준다 |
 | `<LoadingSpinner>` · `<ErrorMessage message onRetry>` | 로딩·오류 |
 | `<TrashIcon>` | 삭제 아이콘 |
