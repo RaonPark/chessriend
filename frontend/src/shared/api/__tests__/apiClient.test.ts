@@ -53,6 +53,23 @@ describe('apiFetch', () => {
     )
   })
 
+  it('429면 Retry-After를 초로 읽고, 없으면 비워 둔다', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('{}', { status: 429, headers: { 'Retry-After': '600' } }))
+      .mockResolvedValueOnce(new Response('{}', { status: 500 }))
+
+    await expect(apiFetch('/api/test')).rejects.toMatchObject({ status: 429, retryAfterSeconds: 600 })
+    await expect(apiFetch('/api/test')).rejects.toMatchObject({ status: 500, retryAfterSeconds: undefined })
+  })
+
+  it('로그인 API의 401은 비밀번호가 틀린 것이라 재발급하거나 다시 보내지 않는다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 401 }))
+
+    await expect(apiFetch('/api/auth/login', { method: 'POST' })).rejects.toMatchObject({ status: 401 })
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('에러 응답을 ApiError로 변환한다', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 }),
