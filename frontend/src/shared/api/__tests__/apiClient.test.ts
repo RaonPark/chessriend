@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { apiFetch, ApiError } from '../apiClient'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiFetch, ApiError, ensureSession } from '../apiClient'
 
 describe('apiFetch', () => {
   beforeEach(() => {
@@ -90,6 +90,92 @@ describe('apiFetch', () => {
       '/api/test',
       expect.objectContaining({ method: 'POST', body: '{}' }),
     )
+  })
+})
+
+describe('CSRF 토큰', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 204 }))
+    document.cookie = 'other=1'
+    document.cookie = 'XSRF-TOKEN=token-1'
+  })
+  afterEach(() => {
+    document.cookie = 'XSRF-TOKEN=; max-age=0'
+  })
+
+  const sentHeaders = () => vi.mocked(fetch).mock.calls[0][1]?.headers
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])('%s 요청에 쿠키 값을 헤더로 보낸다', async (method) => {
+    await apiFetch('/api/test', { method })
+    expect(sentHeaders()).toMatchObject({ 'X-XSRF-TOKEN': 'token-1' })
+  })
+
+  it('GET 요청에는 붙이지 않는다', async () => {
+    await apiFetch('/api/test')
+    expect(sentHeaders()).not.toHaveProperty('X-XSRF-TOKEN')
+  })
+
+  it('쿠키가 없으면 붙이지 않는다', async () => {
+    document.cookie = 'XSRF-TOKEN=; max-age=0'
+    await apiFetch('/api/test', { method: 'POST' })
+    expect(sentHeaders()).not.toHaveProperty('X-XSRF-TOKEN')
+  })
+})
+
+describe('로그인 이어 가기', () => {
+  /** 재발급이 성공하기 전까지 401을 주는 서버. 보낸 요청을 순서대로 남긴다 */
+  function mockServer({ refreshStatus }: { refreshStatus: number }) {
+    const requests: string[] = []
+    let alive = false
+    vi.restoreAllMocks()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      requests.push(`${init?.method ?? 'GET'} ${String(input)}`)
+      if (input === '/api/auth/refresh') {
+        alive = refreshStatus === 204
+        return new Response(refreshStatus === 204 ? null : '{"message":"refresh failed"}', { status: refreshStatus })
+      }
+      return alive ? new Response(init?.body ?? '{"ok":true}', { status: 200 }) : new Response('{"message":"Login required"}', { status: 401 })
+    })
+    return requests
+  }
+
+  it('401이면 재발급하고 같은 요청을 다시 보낸다', async () => {
+    const requests = mockServer({ refreshStatus: 204 })
+
+    await expect(apiFetch('/api/folders', { method: 'POST', body: '{"name":"연구"}' })).resolves.toEqual({ name: '연구' })
+
+    expect(requests).toEqual(['POST /api/folders', 'POST /api/auth/refresh', 'POST /api/folders'])
+  })
+
+  it('여러 요청이 함께 401을 받아도 재발급은 한 번만 한다', async () => {
+    const requests = mockServer({ refreshStatus: 204 })
+
+    await Promise.all([apiFetch('/api/a'), apiFetch('/api/b'), apiFetch('/api/c')])
+
+    expect(requests.filter((r) => r === 'POST /api/auth/refresh')).toHaveLength(1)
+  })
+
+  it('로그인이 끝났으면 다시 보내지 않고 401을 던진다. 다음 요청은 재발급을 새로 해 본다', async () => {
+    const requests = mockServer({ refreshStatus: 401 })
+
+    await expect(apiFetch('/api/a')).rejects.toMatchObject({ status: 401, message: 'Login required' })
+    expect(requests).toEqual(['GET /api/a', 'POST /api/auth/refresh'])
+
+    await expect(apiFetch('/api/a')).rejects.toMatchObject({ status: 401 })
+    expect(requests).toHaveLength(4)
+  })
+
+  it('재발급이 서버 오류면 로그아웃(401)이 아니라 그 오류를 던진다', async () => {
+    mockServer({ refreshStatus: 503 })
+    await expect(apiFetch('/api/a')).rejects.toMatchObject({ status: 503 })
+  })
+
+  it('ensureSession은 로그인이 살아 있으면 끝나고, 끝났으면 401을 던진다', async () => {
+    mockServer({ refreshStatus: 204 })
+    await expect(ensureSession()).resolves.toBeUndefined()
+    mockServer({ refreshStatus: 401 })
+    await expect(ensureSession()).rejects.toMatchObject({ status: 401 })
   })
 })
 

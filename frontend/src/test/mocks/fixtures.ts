@@ -11,6 +11,7 @@ import type {
 } from '@/features/puzzle/types/puzzle'
 import { PUZZLE_THEMES } from '@/features/puzzle/utils/puzzleThemes'
 import type { PatchNote, PatchNoteSummary } from '@/features/patchnote/types/patchNote'
+import type { User } from '@/features/auth'
 
 let idCounter = 1
 
@@ -33,6 +34,10 @@ export function createGameResponse(overrides: Partial<GameResponse & GameDetailR
     annotations: { moveComments: {}, variations: [] },
     ...overrides,
   }
+}
+
+export function createUser(overrides: Partial<User> = {}): User {
+  return { id: '1', email: 'alice@example.com', nickname: 'Alice Kim', ...overrides }
 }
 
 export function createPagedResponse<T>(

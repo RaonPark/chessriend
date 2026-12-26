@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { createGameResponse, createPagedResponse, samplePatchNotes } from './fixtures'
+import { createGameResponse, createPagedResponse, createUser, samplePatchNotes } from './fixtures'
 
 const sampleGames = [
   createGameResponse({ id: '100', white: { name: 'testuser', rating: 1500 }, black: { name: 'magnus', rating: 2800 }, result: '0-1' }),
@@ -8,6 +8,9 @@ const sampleGames = [
 ]
 
 export const handlers = [
+  // 기본: 로그인한 상태. 로그인하지 않은 테스트는 server.use(...loggedOutHandlers)
+  http.get('/api/users/me', () => HttpResponse.json(createUser())),
+
   http.get('/api/games', () => {
     return HttpResponse.json(createPagedResponse(sampleGames, { totalElements: 3 }))
   }),
@@ -60,4 +63,16 @@ export const handlers = [
     }
     return HttpResponse.json({ ...note, content: `## ⚖️ 주요 변경 사항\n\n- ${note.title} 본문` })
   }),
+]
+
+const unauthorized = () =>
+  HttpResponse.json(
+    { status: 401, error: 'Unauthorized', message: 'Login required', timestamp: new Date().toISOString() },
+    { status: 401 },
+  )
+
+/** 로그인하지 않은 상태 — 내 정보도 재발급도 401 */
+export const loggedOutHandlers = [
+  http.get('/api/users/me', unauthorized),
+  http.post('/api/auth/refresh', unauthorized),
 ]

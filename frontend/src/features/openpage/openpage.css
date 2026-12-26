@@ -1,0 +1,40 @@
+/*
+ * 오픈페이지 예시 화면의 움직임 — 시안 docs/mockups/open-page-ui.html B안.
+ * 키프레임에는 시작 모습(from)만 적는다. 애니메이션이 없으면(prefers-reduced-motion) 그대로 마지막 장면이다.
+ * 시작 시각은 요소마다 --d 로 준다 (utils/timing.ts)
+ */
+.ex-enter { animation: ex-rise 0.24s ease-out both; }
+.ex-rise { animation: ex-rise 0.32s ease-out var(--d, 0s) both; }
+.ex-in { animation: ex-in 0.3s ease-out var(--d, 0s) both; }
+.ex-fade { animation: ex-fade 0.2s linear var(--d, 0s) both; }
+.ex-pop { animation: ex-pop 0.28s cubic-bezier(0.3, 1.5, 0.5, 1) var(--d, 0s) both; }
+.ex-grow { animation: ex-grow 0.5s ease-out var(--d, 0s) both; }
+.ex-press { animation: ex-press 0.3s ease-out var(--d, 0s) both; }
+.ex-type { display: inline-block; max-width: 8em; overflow: hidden; white-space: nowrap; animation: ex-type 0.5s steps(5) var(--d, 0s) both; }
+/* 잠깐 나왔다 사라진다 (가져오는 중) */
+.ex-busy { opacity: 0; animation: ex-busy var(--dur, 1s) linear var(--d, 0s) both; }
+.ex-spin { animation: ex-spin 0.9s linear var(--d, 0s) 2; }
+
+/* 기물 이동: 출발 칸까지의 거리(--dx, --dy)에서 제자리로 온다. 잡힌 기물은 도착할 때 사라진다 */
+.ex-slide { animation: ex-slide 0.45s cubic-bezier(0.35, 0.1, 0.2, 1) var(--d, 0s) both; }
+.ex-captured { opacity: 0; animation: ex-gone calc(var(--d, 0s) + 0.4s) linear both; }
+
+.ex-arrow line { stroke-dasharray: 1; animation: ex-draw 0.3s ease-out var(--d, 0s) both; }
+.ex-arrow polygon { animation: ex-fade 0.12s linear calc(var(--d, 0s) + 0.26s) both; }
+
+@keyframes ex-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes ex-in { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes ex-fade { from { opacity: 0; } }
+@keyframes ex-pop { from { opacity: 0; transform: scale(0.3); } }
+@keyframes ex-grow { from { width: 0; } }
+@keyframes ex-press { 50% { transform: scale(0.93); } }
+@keyframes ex-type { from { max-width: 0; } }
+@keyframes ex-busy { 0% { opacity: 0; } 4%, 96% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ex-spin { to { transform: rotate(360deg); } }
+@keyframes ex-slide { from { transform: translate(var(--dx), var(--dy)); } }
+@keyframes ex-gone { from, 96% { opacity: 1; } to { opacity: 0; } }
+@keyframes ex-draw { from { stroke-dashoffset: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ex-stage * { animation: none !important; }
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ensureSession } from '@/shared/api/apiClient'
 import type { GameAnalysis } from '../types/game'
 import { createAnalysisRunEventSource } from '../api/gameApi'
 
@@ -39,39 +40,10 @@ export function useBatchAnalysis() {
 
     setState({ isAnalyzing: true, progress: { current: 0, total: 0 }, analysis: null, error: null })
 
-    const es = createAnalysisRunEventSource(gameId)
-    eventSourceRef.current = es
     let completed = false
     const isStale = () => generationRef.current !== myGen
 
-    es.addEventListener('progress', (event) => {
-      if (isStale()) return
-      const { current, total } = JSON.parse((event as MessageEvent).data) as { current: number; total: number }
-      setState((prev) => ({ ...prev, progress: { current, total } }))
-    })
-
-    es.addEventListener('complete', (event) => {
-      if (isStale()) return
-      completed = true
-      es.close()
-      if (eventSourceRef.current === es) eventSourceRef.current = null
-      const analysis: GameAnalysis = JSON.parse((event as MessageEvent).data)
-      setState((prev) => ({
-        ...prev,
-        isAnalyzing: false,
-        analysis,
-        progress: prev.progress.total > 0
-          ? { current: prev.progress.total, total: prev.progress.total }
-          : prev.progress,
-      }))
-      callbacks.onComplete?.(analysis)
-    })
-
-    es.onerror = () => {
-      es.close()
-      if (eventSourceRef.current === es) eventSourceRef.current = null
-      if (isStale()) return
-      if (completed) return
+    const fail = () => {
       setState((prev) => ({
         ...prev,
         isAnalyzing: false,
@@ -79,6 +51,46 @@ export function useBatchAnalysis() {
       }))
       callbacks.onError?.(ANALYSIS_ERROR_MESSAGE)
     }
+
+    const connect = () => {
+      const es = createAnalysisRunEventSource(gameId)
+      eventSourceRef.current = es
+
+      es.addEventListener('progress', (event) => {
+        if (isStale()) return
+        const { current, total } = JSON.parse((event as MessageEvent).data) as { current: number; total: number }
+        setState((prev) => ({ ...prev, progress: { current, total } }))
+      })
+
+      es.addEventListener('complete', (event) => {
+        if (isStale()) return
+        completed = true
+        es.close()
+        if (eventSourceRef.current === es) eventSourceRef.current = null
+        const analysis: GameAnalysis = JSON.parse((event as MessageEvent).data)
+        setState((prev) => ({
+          ...prev,
+          isAnalyzing: false,
+          analysis,
+          progress: prev.progress.total > 0
+            ? { current: prev.progress.total, total: prev.progress.total }
+            : prev.progress,
+        }))
+        callbacks.onComplete?.(analysis)
+      })
+
+      es.onerror = () => {
+        es.close()
+        if (eventSourceRef.current === es) eventSourceRef.current = null
+        if (isStale() || completed) return
+        fail()
+      }
+    }
+
+    ensureSession().then(
+      () => { if (!isStale()) connect() },
+      () => { if (!isStale()) fail() },
+    )
   }, [])
 
   const cancelAnalysis = useCallback(() => {

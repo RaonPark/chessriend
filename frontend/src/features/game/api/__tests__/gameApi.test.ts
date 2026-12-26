@@ -130,7 +130,7 @@ describe('deleteGame', () => {
 
     await deleteGame('42')
 
-    expect(fetch).toHaveBeenCalledWith('/api/games/42', { method: 'DELETE' })
+    expect(fetch).toHaveBeenCalledWith('/api/games/42', expect.objectContaining({ method: 'DELETE' }))
   })
 
   it('실패 시 ApiError를 던진다', async () => {
@@ -166,7 +166,7 @@ describe('deleteAllGames', () => {
 
     await deleteAllGames()
 
-    expect(fetch).toHaveBeenCalledWith('/api/games/all', { method: 'DELETE' })
+    expect(fetch).toHaveBeenCalledWith('/api/games/all', expect.objectContaining({ method: 'DELETE' }))
   })
 })
 

@@ -1,4 +1,4 @@
-import { apiFetch, ApiError } from '@/shared/api/apiClient'
+import { apiFetch } from '@/shared/api/apiClient'
 import { getVisitorId, visitorHeaders } from '@/shared/api/visitorId'
 import type { PagedResponse } from '@/shared/types/api'
 import type { AnalysisRunStatus, AnnotationRequest, CreateGameFromPgnRequest, GameDetailResponse, GameFilter, GameNote, GameResponse, GameSource, ImportParams, ImportStatus, OpeningFamily, OpeningQuery, OpeningSummary } from '../types/game'
@@ -34,31 +34,18 @@ export async function createGameFromPgn(req: CreateGameFromPgnRequest): Promise<
 }
 
 export async function deleteGame(id: string): Promise<void> {
-  const res = await fetch(`/api/games/${id}`, { method: 'DELETE' })
-  if (!res.ok) {
-    const body = await res.json().catch(() => null)
-    throw new ApiError(res.status, body?.message ?? res.statusText)
-  }
+  await apiFetch(`/api/games/${id}`, { method: 'DELETE' })
 }
 
 export async function deleteGames(ids: string[]): Promise<void> {
-  const res = await fetch('/api/games/batch', {
+  await apiFetch('/api/games/batch', {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(ids),
   })
-  if (!res.ok) {
-    const body = await res.json().catch(() => null)
-    throw new ApiError(res.status, body?.message ?? res.statusText)
-  }
 }
 
 export async function deleteAllGames(): Promise<void> {
-  const res = await fetch('/api/games/all', { method: 'DELETE' })
-  if (!res.ok) {
-    const body = await res.json().catch(() => null)
-    throw new ApiError(res.status, body?.message ?? res.statusText)
-  }
+  await apiFetch('/api/games/all', { method: 'DELETE' })
 }
 
 export async function updateAnnotations(id: string, annotations: AnnotationRequest): Promise<void> {
