@@ -49,7 +49,7 @@ fun getGame(id: Long): ResponseEntity<GameDetailResponse>
 | `UnauthorizedException` (↳ `SocialLoginRejectedException`, `InvalidCredentialsException`) — 로그인 필요. 보안 필터가 막은 401·403은 `user/adapter/in/security/SecurityErrorResponder`가 보낸다 | 401 |
 | `ConflictException` (↳ `DuplicateFolderNameException`, `ImportAlreadyInProgressException`) | 409 |
 | `GoneException` (↳ `SignupUnavailableException`, `PasswordResetUnavailableException`) — 만료됐거나 이미 쓴 코드·링크 | 410 |
-| `TooManyRequestsException` (↳ `ImportCooldownException`, `AnalysisLimitExceededException`, `LoginBlockedException`, `MailRequestLimitException`) — 응답에 `Retry-After` 헤더 | 429 |
+| `TooManyRequestsException` (↳ `ImportCooldownException`, `AnalysisLimitExceededException`, `LoginBlockedException`, `MailRequestLimitException`, `SignupCodeLimitException`) — 응답에 `Retry-After` 헤더 | 429 |
 | `ExternalApiRateLimitException` | 429 |
 | `ExternalApiException` (↳ `ExternalApiCircuitOpenException`) | 502 |
 | `EngineException` (↳ `EngineUnavailableException`, `EngineBusyException`) | 503 |

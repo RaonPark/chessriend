@@ -24,7 +24,7 @@ paths:
 4. **시작 URL**: `http://localhost:5173`
 5. **로그인**: `/`(첫 화면)·`/login`·`/signup`·`/forgot-password`·`/reset-password`·`/patch-notes` 말고는 로그인해야 열린다. 구글 로그인은 자동화하지 않는다. 사용자에게 브라우저에서 로그인해 달라고 하거나, 버릴 수 있는 DB(`docker run --rm postgres:17`, 다른 포트)와 테스트용 메일함(`docker run --rm -p 1026:1025 -p 8026:8025 axllent/mailpit`)으로 서버를 따로 띄우고 이메일로 가입한다
    - 서버: `MAIL_HOST=localhost MAIL_PORT=1026 MAIL_FROM=chess@example.com` + `bootRun --args='--spring.mail.properties[mail.smtp.auth]=false --spring.mail.properties[mail.smtp.starttls.enable]=false --spring.mail.properties[mail.smtp.starttls.required]=false'`. `MAIL_HOST`를 빠뜨리면 실제 Gmail로 나간다
-   - 코드: `http://localhost:8026/api/v1/search?query=to:<이메일>`의 메일 제목에 있다. 같은 이메일은 60초에 1통·1시간에 5통, 같은 IP는 1시간에 20통
+   - 코드: `http://localhost:8026/api/v1/search?query=to:<이메일>`의 메일 제목에 있다. 같은 이메일은 60초에 1통, 같은 IP에서 같은 이메일은 1시간에 5통, 같은 IP는 1시간에 20통. 코드 확인은 같은 IP에서 같은 이메일로 하루 10번
    - 삭제·가져오기처럼 데이터를 바꾸는 확인도 버릴 수 있는 DB에서 한다. 실제 개발 DB에 `DELETE /api/games/all` 같은 요청을 보내 접근 규칙을 시험하지 않는다
 
 위 1~3 중 하나라도 안 떠 있으면 시나리오 실행 전에 띄우거나 사용자에게 확인.

@@ -35,7 +35,7 @@
 | `UnauthorizedException`(↳ `SocialLoginRejectedException`, `InvalidCredentialsException`) | 401 | debug |
 | `ConflictException`(↳ `DuplicateFolderNameException`, `ImportAlreadyInProgressException`) | 409 | warn |
 | `GoneException`(↳ `SignupUnavailableException`, `PasswordResetUnavailableException`) | 410 | debug |
-| `TooManyRequestsException`(↳ `ImportCooldownException`, `AnalysisLimitExceededException`, `LoginBlockedException`, `MailRequestLimitException`) | 429 + `Retry-After` | info |
+| `TooManyRequestsException`(↳ `ImportCooldownException`, `AnalysisLimitExceededException`, `LoginBlockedException`, `MailRequestLimitException`, `SignupCodeLimitException`) | 429 + `Retry-After` | info |
 | `ExternalApiRateLimitException` | 429 | warn |
 | `ExternalApiUserNotFoundException` | 404 | — |
 | `ExternalApiException`(↳ `ExternalApiCircuitOpenException`) | 502 | error |
@@ -57,5 +57,4 @@
 
 - **Snowflake**: 다중 인스턴스로 확장하면 `machineId`를 인스턴스마다 다르게 줘야 ID 충돌이 없다(현재 단일 서버 기준 기본값).
 - **새 예외 추가 시**: `Exceptions.kt`에 정의 + `GlobalExceptionHandler`에 핸들러 추가를 짝으로. 핸들러 없는 커스텀 예외는 catch-all로 500이 된다.
-- **`LocalRateLimiter`**: 2시간보다 긴 윈도우는 받지 않는다. 안 쓰는 기록을 2시간 뒤에 지우므로 더 길면 센 횟수가 사라진다.
 - **`PagedResult`**: `page`는 0-indexed. `hasNext = page < totalPages - 1`. 프론트 `PagedResponse`와 필드가 대응한다.

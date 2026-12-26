@@ -266,7 +266,7 @@ CI(`.github/workflows/ci.yml`)는 push/PR(`main`) 시 백엔드(JDK 25, Flyway�
 
 ### 프록시 뒤에 배포할 때
 
-nginx·로드밸런서 뒤에서는 모든 요청이 프록시 IP로 보여, 그대로 두면 방문자 전체를 합쳐 동시에 2건만 분석할 수 있고 인증 메일도 1시간에 20통만 나간다.
+nginx·로드밸런서 뒤에서는 모든 요청이 프록시 IP로 보여, 그대로 두면 방문자 전체를 합쳐 동시에 2건만 분석할 수 있고 인증 메일은 1시간에 20통, 이메일 로그인은 10분에 100번, 가입 코드 확인은 하루 50번에서 막힌다.
 
 1. `SERVER_FORWARD_HEADERS_STRATEGY=framework`로 바꾼다.
 2. 프록시가 클라이언트가 보낸 `X-Forwarded-For`를 **덮어쓰게** 한다(nginx: `proxy_set_header X-Forwarded-For $remote_addr;`). 이어 붙이면 IP를 속여 한도를 피할 수 있다.
@@ -300,7 +300,7 @@ nginx·로드밸런서 뒤에서는 모든 요청이 프록시 IP로 보여, 그
 | `POST` | `/api/auth/logout` | 로그아웃 → 204 (이미 로그아웃이어도 204) |
 | `POST` | `/api/auth/signup` | 이메일 가입 시작, 코드 메일 발송 `{email, password}` → 201 `{signupId, resendAfterSeconds}`. 메일 발송 실패 503 |
 | `POST` | `/api/auth/signup/resend` | 코드 다시 받기 `{signupId}` → `{resendAfterSeconds}`. 없는 가입 410 |
-| `POST` | `/api/auth/signup/verify` | 코드 확인 후 로그인 `{signupId, code}` → 204. 틀림 400, 만료·5번 틀림 410 |
+| `POST` | `/api/auth/signup/verify` | 코드 확인 후 로그인 `{signupId, code}` → 204. 틀림 400, 만료·5번 틀림 410, 새 코드를 받아 가며 너무 많이 틀림 429 |
 | `POST` | `/api/auth/login` | 이메일 로그인 `{email, password}` → 204. 틀림 401, 너무 많이 틀림 429 |
 | `POST` | `/api/auth/password-reset` | 재설정 메일 요청 `{email}` → 204 (가입되지 않은 이메일이어도 같다) |
 | `POST` | `/api/auth/password-reset/confirm` | 새 비밀번호 `{token, password}` → 204, 모든 기기 로그아웃. 만료됐거나 쓴 링크 410 |
