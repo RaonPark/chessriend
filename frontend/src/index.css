@@ -28,11 +28,21 @@
   --color-loss-dark: #e38d7b;
   --color-draw: #77716a;
   --color-draw-dark: #a8a29e;
-  /* 기보 기호 ?? · ? */
+  /* 수 분류 !! · ! · ?? · ? · ?! 와 사용자가 붙이는 !? (docs/mockups/move-feedback-ui.html B안) */
+  --color-brilliant: #1d8088;
+  --color-brilliant-dark: #6cc5cb;
+  --color-only: #3d6da6;
+  --color-only-dark: #8db5e3;
   --color-blunder: #af4536;
   --color-blunder-dark: #ed9881;
   --color-mistake: #a56b1c;
   --color-mistake-dark: #dbb272;
+  --color-inaccuracy: #807919;
+  --color-inaccuracy-dark: #dccb6a;
+  --color-interesting: #8d4a86;
+  --color-interesting-dark: #d59bd0;
+  /* 수 분류 딱지의 크림색 바탕 */
+  --color-mark-paper: #fff8ea;
   /* 시간 분류 아이콘 */
   --color-mode: #8b6440;
   --color-mode-dark: #c9a27a;

@@ -1,4 +1,4 @@
-import { MOVE_SYMBOLS } from '@/features/game'
+import { MoveChip, MoveMark } from '@/features/game'
 import { at } from '../utils/timing'
 import { ExampleBoard } from './ExampleBoard'
 import { BoardSplit, EXAMPLE_PANEL } from './examplePanel'
@@ -13,31 +13,17 @@ const MOVES = [
   { number: 21, white: { san: 'Qxd7+', kind: 'brilliant' }, black: null },
 ] as const
 
-const KIND_BG = {
-  mistake: 'bg-orange-50 dark:bg-orange-900/25',
-  inaccuracy: 'bg-yellow-50 dark:bg-yellow-900/25',
-  brilliant: '',
-}
-
-type Kind = keyof typeof KIND_BG
+type Kind = 'mistake' | 'inaccuracy' | 'brilliant'
 
 /** 복기: 퀸이 움직이고 !! 가 붙은 뒤, 화살표와 메모가 남는다 */
 export function ReviewExample() {
-  const brilliant = MOVE_SYMBOLS.brilliant
   return (
     <BoardSplit
       board={
         <ExampleBoard
           placement="1r2k1r1/pbpQnp1p/1b3P2/8/8/B1PB1q2/P4PPP/3R2K1"
           move={{ from: 'a4', to: 'd7', startAt: T.move, landAt: T.land, captured: 'bP' }}
-          mark={
-            <span
-              style={at(T.badge)}
-              className={`ex-pop absolute -right-[9%] -top-[9%] flex h-[42%] w-[42%] items-center justify-center rounded-full text-[clamp(9px,2.6cqw,19px)] font-[850] italic leading-none tracking-[-0.04em] text-white shadow ${brilliant.badgeClassName}`}
-            >
-              {brilliant.symbol}
-            </span>
-          }
+          badge={{ kind: 'brilliant', startAt: T.badge }}
           arrows={[
             { from: 'a3', to: 'e7', color: '#dc2626', startAt: T.redArrow },
             { from: 'd3', to: 'f5', color: '#f59e0b', startAt: T.orangeArrow },
@@ -57,10 +43,7 @@ export function ReviewExample() {
       <div style={at(T.memo)} className={`ex-rise p-3 @[560px]:mt-3 @[560px]:p-4 ${EXAMPLE_PANEL}`}>
         <p className="flex items-center gap-2">
           <b className="text-[14px] tabular-nums @[560px]:text-[15px]">21. Qxd7+</b>
-          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-bold text-white ${brilliant.badgeClassName}`}>
-            <i className="font-[850] leading-none tracking-[-0.04em]">{brilliant.symbol}</i>
-            {brilliant.koLabel}
-          </span>
+          <MoveChip kind="brilliant" />
         </p>
         <p className="mt-2 break-keep text-[13px] leading-[1.5] @[560px]:text-[15px] @[560px]:leading-[1.55]">
           퀸 희생! 킹이 받으면 22.Bf5+ Ke8 23.Bd7+ Kf8 24.Bxe7# 로 메이트.
@@ -75,13 +58,11 @@ function MoveCell({ san, kind, current = false }: { san: string; kind?: Kind; cu
     <span
       style={current ? at(T.land) : undefined}
       className={`flex h-9 items-center gap-1.5 rounded-md px-2.5 ${
-        current
-          ? 'ex-fade bg-board-light/60 font-bold text-board-ink dark:bg-board-dark/25 dark:text-board-light'
-          : kind ? KIND_BG[kind] : ''
+        current ? 'ex-fade bg-board-light/60 font-bold text-board-ink dark:bg-board-dark/25 dark:text-board-light' : ''
       }`}
     >
       {san}
-      {kind && <i className={`text-[13px] font-[850] leading-none tracking-[-0.04em] ${MOVE_SYMBOLS[kind].className}`}>{MOVE_SYMBOLS[kind].symbol}</i>}
+      {kind && <MoveMark kind={kind} />}
     </span>
   )
 }

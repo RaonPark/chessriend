@@ -4,6 +4,7 @@ import type { PlayerBadge } from '../utils/outcome'
 import type { SideStats } from '../utils/analysisStats'
 import type { CapturedPiece, SideMaterial } from '../utils/material'
 import { CpLossHelp } from './AnalysisSummary'
+import { MoveMark } from './MoveMark'
 import { MOVE_SYMBOLS, MOVE_SYMBOL_ORDER } from '../utils/moveSymbols'
 import { formatClock } from '../utils/clock'
 
@@ -106,11 +107,11 @@ export function PlayerBar({ color, name, rating, badge, stats, clockMs = null, i
               {shownKinds.map((kind) => (
                 <span
                   key={kind}
-                  aria-label={`${MOVE_SYMBOLS[kind].label} ${stats.counts[kind]}`}
-                  title={MOVE_SYMBOLS[kind].label}
-                  className="inline-flex items-baseline gap-0.5"
+                  aria-label={`${MOVE_SYMBOLS[kind].koLabel} ${stats.counts[kind]}`}
+                  title={MOVE_SYMBOLS[kind].koLabel}
+                  className="inline-flex items-center gap-1"
                 >
-                  <b className={`font-extrabold italic ${MOVE_SYMBOLS[kind].className}`}>{MOVE_SYMBOLS[kind].symbol}</b>
+                  <MoveMark kind={kind} />
                   <span className="text-[12px] font-semibold tabular-nums text-stone-900 dark:text-stone-100">{stats.counts[kind]}</span>
                 </span>
               ))}

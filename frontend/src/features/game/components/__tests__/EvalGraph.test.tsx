@@ -15,7 +15,7 @@ describe('EvalGraph', () => {
     render(<EvalGraph points={POINTS} totalMoves={5} currentIndex={-1} onSelect={() => {}} />)
 
     const dots = screen.getAllByTestId('eval-graph-dot')
-    expect(dots.map((d) => d.title)).toEqual(['Blunder', 'Mistake'])
+    expect(dots.map((d) => d.title)).toEqual(['블런더', '실수'])
     // 2번째 수(인덱스 1) = 가로 25%, 백 승률 80% = 위에서 20%
     expect(dots[0]).toHaveStyle({ left: '25%', top: '20%' })
   })

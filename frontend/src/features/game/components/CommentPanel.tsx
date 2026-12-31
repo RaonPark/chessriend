@@ -4,9 +4,10 @@ import { TrashIcon } from '@/shared/components/TrashIcon'
 import { useConfirm } from '@/shared/hooks/useConfirm'
 import { useBoardStore, selectHasUnsavedVariationMoves, selectCanMarkInteresting, selectIsCurrentInteresting } from '../stores/boardStore'
 import { formatNumberedMove, variationMovePly } from '../utils/moveNumber'
-import { INTERESTING_MARK, MOVE_SYMBOLS } from '../utils/moveSymbols'
+import { INTERESTING_MARK } from '../utils/moveSymbols'
 import { formatEvalScore } from '../utils/evalGraph'
 import { BTN_PRIMARY } from '@/shared/styles/buttonStyles'
+import { MoveChip } from './MoveChip'
 
 interface CommentPanelProps {
   onPersist?: () => void
@@ -171,15 +172,7 @@ export function CommentPanel({ onPersist, isPersisting }: CommentPanelProps = {}
         <span className={`text-[13px] font-bold ${theme.label}`}>
           {moveLabel}
         </span>
-        {classification && (
-          <span
-            data-testid="move-feedback-label"
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-bold text-white ${MOVE_SYMBOLS[classification].badgeClassName}`}
-          >
-            <i className="font-extrabold">{MOVE_SYMBOLS[classification].symbol}</i>
-            {MOVE_SYMBOLS[classification].koLabel}
-          </span>
-        )}
+        {classification && <MoveChip kind={classification} />}
         {evaluation && (
           <span className="text-[12px] tabular-nums text-stone-500 dark:text-stone-400" title="이 수를 두기 전 → 둔 뒤 평가 (백 기준)">
             평가 {formatEvalScore(evaluation.evalBefore)} → {formatEvalScore(evaluation.evalAfter)}
@@ -197,15 +190,15 @@ export function CommentPanel({ onPersist, isPersisting }: CommentPanelProps = {}
             onClick={handleToggleInteresting}
             disabled={isPersisting}
             aria-pressed={isInteresting}
-            title={isInteresting ? `${INTERESTING_MARK.label} 표시 해제` : `${INTERESTING_MARK.label}(!?)로 표시`}
+            title={isInteresting ? `${INTERESTING_MARK.koLabel} 표시 해제` : `${INTERESTING_MARK.koLabel}(!?)로 표시`}
             className={`ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition disabled:opacity-50 ${
               isInteresting
-                ? 'border-fuchsia-600 bg-fuchsia-600 text-white hover:bg-fuchsia-700 dark:border-fuchsia-500 dark:bg-fuchsia-600 dark:hover:bg-fuchsia-500'
-                : 'border-dashed border-fuchsia-300 text-fuchsia-600 hover:bg-fuchsia-50 dark:border-fuchsia-800 dark:text-fuchsia-400 dark:hover:bg-fuchsia-950/40'
+                ? 'border-interesting bg-interesting text-white hover:bg-interesting/90'
+                : 'border-dashed border-interesting/50 text-interesting hover:bg-interesting/10 dark:border-interesting-dark/50 dark:text-interesting-dark dark:hover:bg-interesting-dark/15'
             }`}
           >
             <b className="font-bold">{INTERESTING_MARK.symbol}</b>
-            {INTERESTING_MARK.label}
+            {INTERESTING_MARK.koLabel}
           </button>
         )}
       </div>

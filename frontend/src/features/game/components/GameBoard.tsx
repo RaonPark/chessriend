@@ -1,18 +1,18 @@
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { Chessboard } from 'react-chessboard'
-import { useBoardStore, selectCurrentArrows } from '../stores/boardStore'
+import { useBoardStore, selectCurrentArrows, selectIsCurrentInteresting } from '../stores/boardStore'
 import { buildMoveHintStyles, getLegalTargets } from '../utils/moveHints'
 import { arrowColorFor, bestMoveArrow, dedupeArrows } from '../utils/arrows'
 import { lastMoveSquares } from '../utils/lastMove'
-import { MOVE_SYMBOLS } from '../utils/moveSymbols'
-import type { BoardArrow, MoveClassification } from '../types/game'
+import type { BoardArrow } from '../types/game'
+import { BoardBadge } from './BoardBadge'
 import { PromotionPicker } from './PromotionPicker'
 
 interface GameBoardProps {
   orientation?: 'white' | 'black'
   /** 엔진 최선수 (UCI). 있으면 파란 화살표로 표시 */
   bestMove?: string | null
-  /** 방금 둔 메인라인 수의 도착 칸에 분류 기호 배지를 붙일지 (설정의 수 피드백) */
+  /** 방금 둔 수의 도착 칸에 분류·!? 배지를 붙일지 (설정의 수 피드백) */
   showMoveFeedback?: boolean
 }
 
@@ -33,8 +33,10 @@ export function GameBoard({ orientation = 'white', bestMove = null, showMoveFeed
   const mainlineMoves = useBoardStore((s) => s.mainlineMoves)
   const variationFens = useBoardStore((s) => s.variationFens)
   const variationMoves = useBoardStore((s) => s.variationMoves)
-  // 수 피드백은 엔진이 분류한 메인라인 수에만 (변형선 수는 분류가 없다)
-  const feedback = useBoardStore((s) => (s.isInVariation ? undefined : s.classificationByMove[s.currentIndex]))
+  // 엔진 분류(메인라인 수에만 있다)가 우선이고, 없을 때만 사용자가 붙인 !?
+  const feedback = useBoardStore(
+    (s) => (s.isInVariation ? undefined : s.classificationByMove[s.currentIndex]) ?? (selectIsCurrentInteresting(s) ? 'interesting' : undefined),
+  )
 
   // 방금 둔 수: 변형선 안이면 변형선의 수, 갈라진 자리(variationIndex -1)나 메인라인이면 메인라인의 수
   const lastMove = useMemo(
@@ -139,7 +141,7 @@ export function GameBoard({ orientation = 'white', bestMove = null, showMoveFeed
   )
 
   return (
-    <div className="relative aspect-square w-full [container-type:inline-size]" onMouseLeave={() => setDrawing(null)}>
+    <div className="relative aspect-square w-full" onMouseLeave={() => setDrawing(null)}>
         <Chessboard
           options={{
             position: currentFen,
@@ -171,7 +173,7 @@ export function GameBoard({ orientation = 'white', bestMove = null, showMoveFeed
           }}
         />
       {showMoveFeedback && feedback && lastMove && (
-        <MoveFeedbackBadge square={lastMove.to} classification={feedback} orientation={orientation} />
+        <BoardBadge kind={feedback} square={lastMove.to} orientation={orientation} />
       )}
       {pendingPromotion && (
         <PromotionPicker
@@ -185,31 +187,5 @@ export function GameBoard({ orientation = 'white', bestMove = null, showMoveFeed
         />
       )}
     </div>
-  )
-}
-
-/** 수 피드백 배지 — 도착 칸의 오른쪽 위 모서리에 걸친다. 보드 조작을 막지 않게 pointer-events 없음 */
-function MoveFeedbackBadge({ square, classification, orientation }: {
-  square: string
-  classification: MoveClassification
-  orientation: 'white' | 'black'
-}) {
-  const file = square.charCodeAt(0) - 97 // a = 0
-  const rank = Number(square[1]) // 1~8
-  const col = orientation === 'white' ? file : 7 - file
-  const row = orientation === 'white' ? 8 - rank : rank - 1
-  const { symbol, koLabel, badgeClassName } = MOVE_SYMBOLS[classification]
-  return (
-    <span
-      data-testid="move-feedback"
-      data-square={square}
-      role="img"
-      aria-label={`${koLabel} (${symbol})`}
-      title={koLabel}
-      className={`pointer-events-none absolute z-10 flex aspect-square w-[5%] -translate-x-[62%] -translate-y-[38%] items-center justify-center rounded-full text-[clamp(10px,2.7cqw,19px)] font-extrabold italic leading-none tracking-tighter text-white shadow-md ${badgeClassName}`}
-      style={{ left: `${(col + 1) * 12.5}%`, top: `${row * 12.5}%` }}
-    >
-      {symbol}
-    </span>
   )
 }

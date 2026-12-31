@@ -1,9 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { MOVE_SYMBOLS } from '@/features/game/utils/moveSymbols'
+import { MoveMark } from '@/features/game'
 import type { TimelinePly } from '../utils/puzzleTimeline'
 import type { MistakeClassification } from '../types/puzzle'
-
-type MoveSymbol = { symbol: string; className: string }
 
 interface PuzzleMoveListProps {
   timeline: TimelinePly[]
@@ -70,9 +68,9 @@ export function PuzzleMoveList({
   if (timeline.length === 0) return null
 
   const rows = groupRows(timeline)
-  const symbols: Partial<Record<TimelinePly['kind'], MoveSymbol>> = {
-    mistake: opponentClassification ? MOVE_SYMBOLS[opponentClassification] : undefined,
-    played: playedClassification ? MOVE_SYMBOLS[playedClassification] : undefined,
+  const marks: Partial<Record<TimelinePly['kind'], MistakeClassification | null>> = {
+    mistake: opponentClassification,
+    played: playedClassification,
   }
 
   return (
@@ -85,8 +83,8 @@ export function PuzzleMoveList({
         {rows.map(({ number, white, black }) => (
           <li key={number} className="grid grid-cols-[2.5rem_1fr_1fr] items-center">
             <span className="px-2 py-1 text-right text-xs tabular-nums text-stone-400 dark:text-stone-500">{number}.</span>
-            <MoveCell ply={white} symbol={white && symbols[white.kind]} currentPly={currentPly} onSelect={onSelect} />
-            <MoveCell ply={black} symbol={black && symbols[black.kind]} currentPly={currentPly} onSelect={onSelect} />
+            <MoveCell ply={white} mark={white && marks[white.kind]} currentPly={currentPly} onSelect={onSelect} />
+            <MoveCell ply={black} mark={black && marks[black.kind]} currentPly={currentPly} onSelect={onSelect} />
           </li>
         ))}
       </ol>
@@ -96,13 +94,13 @@ export function PuzzleMoveList({
 
 interface MoveCellProps {
   ply: TimelinePly | undefined
-  /** 이 칸에 붙일 기보 기호 (없으면 undefined) */
-  symbol: MoveSymbol | undefined
+  /** 이 칸에 붙일 기보 기호 */
+  mark: MistakeClassification | null | undefined
   currentPly: number | null
   onSelect?: (ply: number) => void
 }
 
-function MoveCell({ ply, symbol, currentPly, onSelect }: MoveCellProps) {
+function MoveCell({ ply, mark, currentPly, onSelect }: MoveCellProps) {
   if (!ply) return <span className="px-2 py-1 text-stone-300 dark:text-stone-600">…</span>
 
   const isCurrent = ply.ply === currentPly
@@ -110,10 +108,10 @@ function MoveCell({ ply, symbol, currentPly, onSelect }: MoveCellProps) {
   const tone =
     ply.kind === 'puzzle'
       ? 'font-bold text-brand dark:text-brand-dark'
-      : (ply.kind === 'mistake' && symbol) || ply.kind === 'played'
+      : (ply.kind === 'mistake' && mark) || ply.kind === 'played'
         ? 'font-bold text-stone-900 dark:text-stone-50'
         : 'text-stone-600 dark:text-stone-300'
-  const className = `flex w-full items-center gap-0.5 px-2 py-1 text-left ${tone} ${
+  const className = `flex w-full items-center gap-1 px-2 py-1 text-left ${tone} ${
     isCurrent ? 'bg-board-light/60 dark:bg-board-dark/25' : ''
   } ${
     canSelect
@@ -124,7 +122,7 @@ function MoveCell({ ply, symbol, currentPly, onSelect }: MoveCellProps) {
   const content = (
     <>
       {ply.san}
-      {symbol && <span className={`font-bold ${symbol.className}`}>{symbol.symbol}</span>}
+      {mark && <MoveMark kind={mark} />}
     </>
   )
 

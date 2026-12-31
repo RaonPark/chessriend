@@ -100,7 +100,7 @@ function SettingsPanel() {
         <div className="my-3 border-t border-stone-100 dark:border-stone-800" />
         <ToggleRow
           label="수 피드백"
-          description="복기할 때 분류된 수(!! ! ?? ? ?!)의 도착 칸에 기호를 표시합니다."
+          description="복기할 때 분류된 수(!! ! ?? ? ?!)와 흥미로운 수(!?)의 도착 칸에 기호를 표시합니다."
           checked={showMoveFeedback}
           onChange={setShowMoveFeedback}
         />

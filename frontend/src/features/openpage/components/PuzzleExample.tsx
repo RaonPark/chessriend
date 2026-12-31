@@ -13,11 +13,7 @@ export function PuzzleExample() {
         <ExampleBoard
           placement="6k1/p2qb2p/4b1p1/2N1n3/P2p1r2/5P1P/2PNQP2/B3R1K1"
           move={{ from: 'e4', to: 'c5', startAt: T.move, landAt: T.land }}
-          mark={
-            <span style={at(T.mark)} className="ex-pop absolute -right-[6%] -top-[6%] h-[36%] w-[36%] drop-shadow-sm">
-              <CorrectMark />
-            </span>
-          }
+          badge={{ kind: 'good', startAt: T.mark }}
         />
       }
     >

@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
 import { defaultPieces } from 'react-chessboard'
+import { BoardBadge, type BoardBadgeKind } from '@/features/game'
 import { at } from '../utils/timing'
 
 const FILES = 'abcdefgh'
@@ -9,16 +9,16 @@ interface ExampleBoardProps {
   placement: string
   /** 방금 둔 수 — 기물이 from에서 to로 움직인다. captured는 to에서 잡힌 기물("bP") */
   move: { from: string; to: string; startAt: number; landAt: number; captured?: string }
-  /** 도착 칸 모서리에 붙는 표시 (!!, 정답) */
-  mark: ReactNode
+  /** 도착 칸 모서리에 붙는 배지 (!!, 정답 ✓) */
+  badge: { kind: BoardBadgeKind; startAt: number }
   arrows?: { from: string; to: string; color: string; startAt: number }[]
 }
 
 /** 오픈페이지 예시용 보드. 수 하나가 움직이는 그림이라 react-chessboard 본체 대신 칸을 직접 그린다 */
-export function ExampleBoard({ placement, move, mark, arrows = [] }: ExampleBoardProps) {
+export function ExampleBoard({ placement, move, badge, arrows = [] }: ExampleBoardProps) {
   const pieces = piecesBySquare(placement)
   return (
-    <div className="relative grid aspect-square select-none grid-cols-8 overflow-hidden rounded-md shadow-sm [container-type:inline-size]">
+    <div className="relative grid aspect-square select-none grid-cols-8 overflow-hidden rounded-md shadow-sm">
       {squares().map(({ square, light }) => {
         const piece = pieces.get(square)
         const arriving = square === move.to
@@ -35,7 +35,6 @@ export function ExampleBoard({ placement, move, mark, arrows = [] }: ExampleBoar
                 {defaultPieces[piece]?.()}
               </span>
             )}
-            {arriving && mark}
           </span>
         )
       })}
@@ -46,6 +45,7 @@ export function ExampleBoard({ placement, move, mark, arrows = [] }: ExampleBoar
           ))}
         </svg>
       )}
+      <BoardBadge kind={badge.kind} square={move.to} orientation="white" className="ex-pop" style={at(badge.startAt)} />
     </div>
   )
 }
