@@ -1,25 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ErrorMessage } from '@/shared/components/ErrorMessage'
 import { LoadingSpinner } from '@/shared/components/LoadingSpinner'
 import { usePatchNotes } from '../api/queries'
-import { usePatchNoteStore } from '../stores/patchNoteStore'
 import { PatchNoteArticle } from './PatchNoteArticle'
 import { PatchNoteLnb, PatchNoteLnbSkeleton } from './PatchNoteLnb'
 
-/**
- * 패치 노트 화면(`/patch-notes`). 주소는 하나뿐이고 버전은 화면 안에서 고른다 — 들어오면 최신 버전.
- * 열면 최신 버전을 본 것으로 기록한다(상단 메뉴 N 표시가 사라진다).
- */
+/** 패치 노트 화면(`/patch-notes`). 주소는 하나뿐이고 버전은 화면 안에서 고른다 — 들어오면 최신 버전 */
 export function PatchNotePage() {
   const { data: notes, isLoading, error, refetch } = usePatchNotes()
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null)
-  const markSeen = usePatchNoteStore((s) => s.markSeen)
   const topRef = useRef<HTMLDivElement>(null)
   const latest = notes?.[0]?.version
-
-  useEffect(() => {
-    if (latest != null) markSeen(latest)
-  }, [latest, markSeen])
 
   function select(version: string) {
     setSelectedVersion(version)

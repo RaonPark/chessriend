@@ -1,20 +1,14 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { server } from '@/test/mocks/server'
 import { renderWithProviders } from '@/test/test-utils'
-import { usePatchNoteStore } from '../../stores/patchNoteStore'
 import { PatchNotePage } from '../PatchNotePage'
 
 // 기본 핸들러: 목록 1.2.1(패치) · 1.2.0 · 1.1.0, 글 본문은 "{제목} 본문"
 
 describe('PatchNotePage', () => {
-  beforeEach(() => {
-    localStorage.clear()
-    usePatchNoteStore.setState({ lastSeenVersion: null })
-  })
-
   it('처음에는 최신 버전(1.2.1)의 글을 연다', async () => {
     renderWithProviders(<PatchNotePage />)
 
@@ -61,14 +55,6 @@ describe('PatchNotePage', () => {
     const moved = screen.getByRole('navigation', { name: '이전·다음 버전' })
     expect(within(moved).getByRole('button', { name: /다음 버전.*v1\.2\.1/ })).toBeInTheDocument()
     expect(within(moved).getByRole('button', { name: /이전 버전.*v1\.1\.0/ })).toBeInTheDocument()
-  })
-
-  it('화면을 열면 최신 버전을 본 것으로 기록한다', async () => {
-    usePatchNoteStore.setState({ lastSeenVersion: '1.1.0' })
-
-    renderWithProviders(<PatchNotePage />)
-
-    await waitFor(() => expect(usePatchNoteStore.getState().lastSeenVersion).toBe('1.2.1'))
   })
 
   it('목록을 불러오는 동안 스피너를 보인다', async () => {

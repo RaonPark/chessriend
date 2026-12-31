@@ -1,38 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { createPatchNoteSummary } from '@/test/mocks/fixtures'
 import {
-  compareVersions,
   formatPatchDate,
   formatPatchDateShort,
   groupByMinor,
   PATCH_TYPE_LABELS,
   versionGroup,
 } from '../patchVersion'
-
-describe('compareVersions', () => {
-  it('자리마다 숫자로 비교한다 — 1.10.0 이 1.9.0 보다 새 버전', () => {
-    expect(compareVersions('1.10.0', '1.9.0')).toBeGreaterThan(0)
-    expect(compareVersions('1.9.0', '1.10.0')).toBeLessThan(0)
-  })
-
-  it('앞자리가 먼저다 — 2.0.0 > 1.9.9', () => {
-    expect(compareVersions('2.0.0', '1.9.9')).toBeGreaterThan(0)
-  })
-
-  it('셋째 자리까지 본다 — 1.2.1 > 1.2.0', () => {
-    expect(compareVersions('1.2.1', '1.2.0')).toBeGreaterThan(0)
-  })
-
-  it('같으면 0', () => {
-    expect(compareVersions('1.2.0', '1.2.0')).toBe(0)
-  })
-
-  it('형식이 아닌 값은 어떤 버전보다도 옛 버전으로 본다', () => {
-    expect(compareVersions('1.0.0', 'abc')).toBeGreaterThan(0)
-    expect(compareVersions('1.2', '0.0.1')).toBeLessThan(0)
-    expect(compareVersions('abc', 'xyz')).toBe(0)
-  })
-})
 
 describe('versionGroup', () => {
   it('앞 두 자리', () => {
