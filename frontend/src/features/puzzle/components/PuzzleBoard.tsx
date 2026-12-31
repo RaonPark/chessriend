@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { buildMoveHintStyles, getLegalTargets } from '@/features/game/utils/moveHints'
-import type { BoardArrow } from '@/features/game'
+import { PromotionPicker, type BoardArrow } from '@/features/game'
 import type { SquarePair } from '../utils/puzzleSession'
 import { CheckIcon, CrossIcon } from './PuzzleIcons'
 
@@ -41,13 +41,17 @@ const HINT_STYLE: CSSProperties = { boxShadow: 'inset 0 0 0 4px rgba(72, 114, 97
 const NO_ARROWS: BoardArrow[] = []
 
 /**
- * 퍼즐 보드 — 클릭(기물 선택 → 칸 클릭)과 드래그로 둔다. 프로모션은 퀸으로 자동 승격
- * (정답이 다른 기물로 승격해도 출발·도착 칸이 같으면 정답 처리).
+ * 퍼즐 보드 — 클릭(기물 선택 → 칸 클릭)과 드래그로 둔다. 프로모션이면 기물을 고른 뒤에 `onMove`를 부른다.
  */
 export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove, hintSquare, marker = null, arrows = NO_ARROWS, onMove }: PuzzleBoardProps) {
   // 선택은 선택 당시 FEN과 묶어서 보관 → 포지션이 바뀌면 자동 해제
   const [selection, setSelection] = useState<{ fen: string; square: string } | null>(null)
   const selectedSquare = interactive && selection?.fen === fen ? selection.square : null
+
+  // 기물을 고르는 중인 프로모션 수 — 포지션이 바뀌거나 내 차례가 끝나면 자동 취소
+  const [promotion, setPromotion] = useState<{ fen: string; from: string; to: string } | null>(null)
+  const pendingPromotion = interactive && promotion?.fen === fen ? promotion : null
+  const cancelPromotion = useCallback(() => setPromotion(null), [])
 
   const targets = useMemo(
     () => (selectedSquare ? getLegalTargets(fen, selectedSquare) : []),
@@ -80,7 +84,8 @@ export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove
       if (!interactive) return
       const target = targets.find((t) => t.to === square)
       if (selectedSquare && target) {
-        onMove(selectedSquare, square, target.isPromotion ? 'q' : undefined)
+        if (target.isPromotion) setPromotion({ fen, from: selectedSquare, to: square })
+        else onMove(selectedSquare, square)
         selectSquare(null)
         return
       }
@@ -94,7 +99,7 @@ export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove
   )
 
   return (
-    <div className="aspect-square w-full" data-marker={marker ? `${marker.type}:${marker.square}` : undefined}>
+    <div className="relative aspect-square w-full" data-marker={marker ? `${marker.type}:${marker.square}` : undefined}>
       <Chessboard
         options={{
           position: fen,
@@ -125,11 +130,26 @@ export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove
             if (!interactive || !sourceSquare || !targetSquare) return false
             const target = getLegalTargets(fen, sourceSquare).find((t) => t.to === targetSquare)
             if (!target) return false
-            onMove(sourceSquare, targetSquare, target.isPromotion ? 'q' : undefined)
+            if (target.isPromotion) {
+              setPromotion({ fen, from: sourceSquare, to: targetSquare })
+              return false // 고르기 전까지 폰은 제자리
+            }
+            onMove(sourceSquare, targetSquare)
             return true
           },
         }}
       />
+      {pendingPromotion && (
+        <PromotionPicker
+          square={pendingPromotion.to}
+          orientation={orientation}
+          onSelect={(piece) => {
+            setPromotion(null)
+            onMove(pendingPromotion.from, pendingPromotion.to, piece)
+          }}
+          onCancel={cancelPromotion}
+        />
+      )}
     </div>
   )
 }

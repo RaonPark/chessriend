@@ -1,14 +1,40 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { GameBoard } from '../GameBoard'
 import { useBoardStore } from '../../stores/boardStore'
 
-// jsdom 에선 칸 크기를 못 재 react-chessboard 가 throw → 넘겨받은 옵션만 노출하는 대역
-vi.mock('react-chessboard', () => ({
-  Chessboard: ({ options }: { options: { position: string; squareStyles: Record<string, unknown> } }) => (
-    <div data-testid="chessboard" data-highlighted={Object.keys(options.squareStyles).sort().join(',')} />
-  ),
+// jsdom 에선 칸 크기를 못 재 react-chessboard 가 throw → 넘겨받은 옵션만 노출하는 대역 (기물 그림은 진짜를 쓴다)
+interface BoardOptions {
+  position: string
+  squareStyles: Record<string, unknown>
+  onSquareClick: (args: { square: string }) => void
+  onPieceDrop: (args: { sourceSquare: string; targetSquare: string | null; piece: { pieceType: string } }) => boolean
+}
+const board = vi.hoisted(() => ({ options: null as BoardOptions | null }))
+vi.mock('react-chessboard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-chessboard')>()),
+  Chessboard: ({ options }: { options: BoardOptions }) => {
+    board.options = options
+    return (
+      <div
+        data-testid="chessboard"
+        data-position={options.position}
+        data-highlighted={Object.keys(options.squareStyles).sort().join(',')}
+      />
+    )
+  },
 }))
+
+function drop(from: string, to: string, pieceType: string) {
+  act(() => {
+    board.options?.onPieceDrop({ sourceSquare: from, targetSquare: to, piece: { pieceType } })
+  })
+}
+
+function clickSquare(square: string) {
+  act(() => board.options?.onSquareClick({ square }))
+}
 
 const MOVES = [
   { number: 1, color: 'WHITE' as const, san: 'e4' },
@@ -81,5 +107,89 @@ describe('GameBoard — 방금 둔 수 강조', () => {
     render(<GameBoard />)
 
     expect(screen.getByTestId('chessboard')).toHaveAttribute('data-highlighted', '')
+  })
+})
+
+describe('GameBoard — 프로모션', () => {
+  // 백 폰이 b7 까지 와서 a8 룩을 잡으며 프로모션할 수 있는 자리. 실전에서는 나이트로 프로모션했다
+  const PROMOTION_MOVES = ['a4', 'b5', 'axb5', 'a6', 'bxa6', 'Bb7', 'axb7', 'h6', 'bxa8=N'].map((san, i) => ({
+    number: Math.floor(i / 2) + 1,
+    color: i % 2 === 0 ? ('WHITE' as const) : ('BLACK' as const),
+    san,
+  }))
+  const picker = () => screen.queryByRole('dialog', { name: '프로모션 기물 선택' })
+  const pieceAt = (fen: string) => fen[0] // FEN 첫 글자 = a8
+
+  beforeEach(() => {
+    useBoardStore.getState().loadMoves(PROMOTION_MOVES)
+    useBoardStore.getState().setAnalysis({ evaluations: [], depth: 18, analyzedAt: '' })
+    useBoardStore.getState().goToMove(7)
+  })
+
+  it('폰을 끝 칸에 놓으면 바로 퀸이 되지 않고 퀸·나이트·룩·비숍 중에서 고르게 한다', async () => {
+    const before = useBoardStore.getState().currentFen
+    render(<GameBoard />)
+
+    drop('b7', 'a8', 'wP')
+
+    expect(useBoardStore.getState().currentFen).toBe(before)
+    const names = within(picker()!).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+    expect(names).toEqual(['퀸', '나이트', '룩', '비숍'])
+  })
+
+  it.each([
+    ['퀸', 'Q', 'bxa8=Q'],
+    ['룩', 'R', 'bxa8=R'],
+    ['비숍', 'B', 'bxa8=B'],
+  ])('%s을(를) 고르면 그 기물로 바뀐다', async (name, letter, san) => {
+    render(<GameBoard />)
+
+    clickSquare('b7')
+    clickSquare('a8')
+    await userEvent.click(screen.getByRole('button', { name }))
+
+    const state = useBoardStore.getState()
+    expect(pieceAt(state.currentFen)).toBe(letter)
+    expect(state.variationMoves).toEqual([san])
+    expect(picker()).not.toBeInTheDocument()
+  })
+
+  it('실전과 같은 기물을 고르면 변형선을 만들지 않고 기보를 따라간다', async () => {
+    render(<GameBoard />)
+
+    drop('b7', 'a8', 'wP')
+    await userEvent.click(screen.getByRole('button', { name: '나이트' }))
+
+    const state = useBoardStore.getState()
+    expect(state.isInVariation).toBe(false)
+    expect(state.currentIndex).toBe(8)
+    expect(pieceAt(state.currentFen)).toBe('N')
+  })
+
+  it('프로모션이 아닌 수는 고르는 창 없이 바로 둔다', () => {
+    render(<GameBoard />)
+
+    drop('g1', 'f3', 'wN')
+
+    expect(picker()).not.toBeInTheDocument()
+    expect(useBoardStore.getState().variationMoves).toEqual(['Nf3'])
+  })
+
+  it('폰이 갈 수 없는 끝 칸에 놓으면 고르는 창을 띄우지 않는다', () => {
+    render(<GameBoard />)
+
+    drop('b7', 'h8', 'wP')
+
+    expect(picker()).not.toBeInTheDocument()
+  })
+
+  it('고르기 전에 다른 수로 넘어가면 고르는 창이 사라진다', () => {
+    render(<GameBoard />)
+    drop('b7', 'a8', 'wP')
+    expect(picker()).toBeInTheDocument()
+
+    act(() => useBoardStore.getState().goToMove(3))
+
+    expect(picker()).not.toBeInTheDocument()
   })
 })

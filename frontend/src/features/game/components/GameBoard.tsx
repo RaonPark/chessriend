@@ -6,6 +6,7 @@ import { arrowColorFor, bestMoveArrow, dedupeArrows } from '../utils/arrows'
 import { lastMoveSquares } from '../utils/lastMove'
 import { MOVE_SYMBOLS } from '../utils/moveSymbols'
 import type { BoardArrow, MoveClassification } from '../types/game'
+import { PromotionPicker } from './PromotionPicker'
 
 interface GameBoardProps {
   orientation?: 'white' | 'black'
@@ -48,6 +49,11 @@ export function GameBoard({ orientation = 'white', bestMove = null, showMoveFeed
   const [selection, setSelection] = useState<{ fen: string; square: string } | null>(null)
   const selectedSquare = selection?.fen === currentFen ? selection.square : null
 
+  // 기물을 고르는 중인 프로모션 수 — 선택과 같은 방식으로 포지션이 바뀌면 자동 취소
+  const [promotion, setPromotion] = useState<{ fen: string; from: string; to: string } | null>(null)
+  const pendingPromotion = promotion?.fen === currentFen ? promotion : null
+  const cancelPromotion = useCallback(() => setPromotion(null), [])
+
   // 우클릭 드래그 중인 화살표 (미리보기)
   const [drawing, setDrawing] = useState<{ fen: string; start: string; over: string; color: string } | null>(null)
   const activeDrawing = drawing?.fen === currentFen ? drawing : null
@@ -82,12 +88,14 @@ export function GameBoard({ orientation = 'white', bestMove = null, showMoveFeed
   )
 
   const handlePieceDrop = useCallback(
-    (sourceSquare: string, targetSquare: string, piece: string) => {
-      // 프로모션: 폰이 마지막 랭크에 도달하면 퀸으로
-      const promotion = piece[1] === 'P' ? 'q' : undefined
-      return makeMove(sourceSquare, targetSquare, promotion)
+    (sourceSquare: string, targetSquare: string) => {
+      if (getLegalTargets(currentFen, sourceSquare).find((t) => t.to === targetSquare)?.isPromotion) {
+        setPromotion({ fen: currentFen, from: sourceSquare, to: targetSquare })
+        return false // 고르기 전까지 폰은 제자리
+      }
+      return makeMove(sourceSquare, targetSquare)
     },
-    [makeMove],
+    [makeMove, currentFen],
   )
 
   // 클릭으로 두기: 기물 선택 → 표시된 칸 클릭
@@ -95,7 +103,8 @@ export function GameBoard({ orientation = 'white', bestMove = null, showMoveFeed
     (square: string) => {
       const target = targets.find((t) => t.to === square)
       if (selectedSquare && target) {
-        makeMove(selectedSquare, square, target.isPromotion ? 'q' : undefined)
+        if (target.isPromotion) setPromotion({ fen: currentFen, from: selectedSquare, to: square })
+        else makeMove(selectedSquare, square)
         selectSquare(null)
         return
       }
@@ -154,15 +163,26 @@ export function GameBoard({ orientation = 'white', bestMove = null, showMoveFeed
             onPieceDrag: ({ square }) => {
               if (square) selectSquare(square)
             },
-            onPieceDrop: ({ sourceSquare, targetSquare, piece }) => {
+            onPieceDrop: ({ sourceSquare, targetSquare }) => {
               selectSquare(null)
               if (!sourceSquare || !targetSquare) return false
-              return handlePieceDrop(sourceSquare, targetSquare, piece.pieceType)
+              return handlePieceDrop(sourceSquare, targetSquare)
             },
           }}
         />
       {showMoveFeedback && feedback && lastMove && (
         <MoveFeedbackBadge square={lastMove.to} classification={feedback} orientation={orientation} />
+      )}
+      {pendingPromotion && (
+        <PromotionPicker
+          square={pendingPromotion.to}
+          orientation={orientation}
+          onSelect={(piece) => {
+            setPromotion(null)
+            makeMove(pendingPromotion.from, pendingPromotion.to, piece)
+          }}
+          onCancel={cancelPromotion}
+        />
       )}
     </div>
   )

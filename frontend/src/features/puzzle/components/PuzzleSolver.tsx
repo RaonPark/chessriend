@@ -17,7 +17,6 @@ import {
   puzzleReducer,
   type PuzzlePhase,
   type PuzzleSession,
-  type SquarePair,
 } from '../utils/puzzleSession'
 import { appendAttempt, buildTimeline, mistakeAnswerLine, stepPly } from '../utils/puzzleTimeline'
 import { playedPosition, solutionPosition, type ComparePosition, type CompareSide } from '../utils/puzzleCompare'
@@ -114,7 +113,7 @@ export function PuzzleSolver({ puzzle, onNext, onResult }: PuzzleSolverProps) {
     const base = buildTimeline({ history: puzzle.history, fen: puzzle.fen, lastMove: puzzle.lastMove, played })
     const { attempt } = session
     if (!attempt) return base
-    const kind = session.phase === 'good' ? 'puzzle' : gameMark && sameSquares(attempt, gameMark) ? 'played' : 'tried'
+    const kind = session.phase === 'good' ? 'puzzle' : attempt.uci === gameMark?.uci ? 'played' : 'tried'
     return appendAttempt(base, puzzle.history.length + session.played.length, { ...attempt, fen: session.fen }, kind)
   }, [puzzle, finished, session, gameMark])
   const liveTimeline = mistakeTimeline ?? timeline
@@ -315,17 +314,13 @@ export function PuzzleSolver({ puzzle, onNext, onResult }: PuzzleSolverProps) {
   )
 }
 
-function sameSquares(a: SquarePair, b: SquarePair): boolean {
-  return a.from === b.from && a.to === b.to
-}
-
 /**
  * 칸 위 표시: 틀린 수 ✗ / 방금 둔 정답 수 ✓ (정답 보기로 재생한 수엔 없음).
  * 내 실수 퍼즐: 실전과 같은 수면 ✗ 대신 그 수의 기보 기호(? / ??), 좋은 수면 흰 바탕 ✓
  */
-function markerOf(session: PuzzleSession, gameMark: (SquarePair & { type: MistakeClassification }) | null): SquareMarker | null {
+function markerOf(session: PuzzleSession, gameMark: { uci: string; type: MistakeClassification } | null): SquareMarker | null {
   if (session.phase === 'wrong' && session.wrongMove) {
-    const type = gameMark && sameSquares(session.wrongMove, gameMark) ? gameMark.type : 'bad'
+    const type = gameMark && session.attempt?.uci === gameMark.uci ? gameMark.type : 'bad'
     return { square: session.wrongMove.to, type }
   }
   if (session.phase === 'good' && session.attempt) return { square: session.attempt.to, type: 'decent' }

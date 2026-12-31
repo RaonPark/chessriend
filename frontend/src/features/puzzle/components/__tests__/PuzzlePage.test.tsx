@@ -13,10 +13,12 @@ import type { RandomPuzzleResponse } from '../../types/puzzle'
 interface BoardOptions {
   position: string
   boardOrientation: string
+  onSquareClick?: (args: { square: string }) => void
   onPieceDrop?: (args: { sourceSquare: string; targetSquare: string | null }) => boolean
 }
 const board = vi.hoisted(() => ({ options: null as BoardOptions | null }))
-vi.mock('react-chessboard', () => ({
+vi.mock('react-chessboard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-chessboard')>()),
   Chessboard: ({ options }: { options: BoardOptions }) => {
     board.options = options
     return <div data-testid="chessboard" data-position={options.position} data-orientation={options.boardOrientation} />
@@ -370,6 +372,28 @@ describe('PuzzlePage', () => {
     expect(screen.getByTestId('chessboard').getAttribute('data-position')).toMatch(/^r1bqkbnr\/pppp1ppp\/2n5/)
   })
 
+  it('프로모션은 고른 기물로 두고 채점한다 — 정답이 나이트면 퀸은 틀리고 나이트는 맞는다', async () => {
+    // e8=N+ 가 c7 킹과 g7 퀸을 함께 노리는 장면 (퀸으로 바꾸면 놓친다)
+    const fen = '8/2k1P1q1/8/8/8/8/8/7K w - - 0 1'
+    mockPuzzles(() => ({ puzzle: createPuzzle({ fen, lastMove: 'd8c7', solution: ['e7e8n'] }), totalCount: 1 }))
+    const user = userEvent.setup()
+    renderWithProviders(<PuzzlePage />)
+    await screen.findByRole('complementary', { name: '퍼즐 패널' })
+
+    drop('e7', 'e8')
+    expect(boardMarker()).toBeNull()
+    await user.click(screen.getByRole('button', { name: '퀸' }))
+    expect(boardMarker()).toBe('bad:e8')
+
+    await waitFor(() => expect(screen.getByTestId('chessboard')).toHaveAttribute('data-position', fen), { timeout: 3000 })
+    act(() => board.options?.onSquareClick?.({ square: 'e7' }))
+    act(() => board.options?.onSquareClick?.({ square: 'e8' }))
+    await user.click(screen.getByRole('button', { name: '나이트' }))
+
+    expect(boardMarker()).toBe('good:e8')
+    expect(screen.getByTestId('chessboard').getAttribute('data-position')).toMatch(/^4N3\//)
+  })
+
   it('건너뛰기는 방금 퍼즐을 빼고 새로 받는다', async () => {
     const requests = mockPuzzles((params) => ({
       puzzle: createPuzzle({ id: params.get('exclude') === '7' ? '8' : '7' }),
@@ -437,11 +461,11 @@ async function chooseMode(user: ReturnType<typeof userEvent.setup>, label: '전�
 }
 
 /** 내 실수 탭으로 가서 그 퍼즐 장면이 보일 때까지 */
-async function openMistakePuzzle(user: ReturnType<typeof userEvent.setup>) {
+async function openMistakePuzzle(user: ReturnType<typeof userEvent.setup>, fen = MISTAKE_FEN) {
   renderWithProviders(<PuzzlePage />)
   await screen.findByRole('complementary', { name: '퍼즐 패널' })
   await chooseMode(user, '내 실수')
-  await waitFor(() => expect(screen.getByTestId('chessboard')).toHaveAttribute('data-position', MISTAKE_FEN))
+  await waitFor(() => expect(screen.getByTestId('chessboard')).toHaveAttribute('data-position', fen))
   return screen.getByRole('complementary', { name: '퍼즐 패널' })
 }
 
@@ -613,6 +637,26 @@ describe('PuzzlePage — 내 실수', () => {
 
     expect(boardMarker()).toBe('blunder:d6')
     expect(within(panel).getByLabelText('기보')).toHaveTextContent(/28\.Be5Bd6\?\?$/)
+  })
+
+  it('실전에서 퀸으로 프로모션한 장면에서 다른 기물을 고르면 「실전에서 둔 그 수」가 아니라 그냥 틀린 수다', async () => {
+    const fen = '8/P7/8/8/8/8/8/k5K1 w - - 0 1'
+    mockPuzzles(
+      byMode(
+        createMistakePuzzle({ fen, color: 'WHITE', lastMove: 'a2a1', solution: ['a7a8r'], bestLine: ['a7a8r'], goodMoves: [], playedSan: 'a8=Q+' }),
+      ),
+    )
+    const user = userEvent.setup()
+    await openMistakePuzzle(user, fen)
+
+    drop('a7', 'a8')
+    await user.click(screen.getByRole('button', { name: '비숍' }))
+    expect(boardMarker()).toBe('bad:a8')
+
+    await waitFor(() => expect(screen.getByTestId('chessboard')).toHaveAttribute('data-position', fen), { timeout: 3000 })
+    drop('a7', 'a8')
+    await user.click(screen.getByRole('button', { name: '퀸' }))
+    expect(boardMarker()).toBe('mistake:a8')
   })
 
   it('그 밖의 수는 실패 — 칸 위에 ✗, 되돌린 뒤 최선수를 찾아도 결과는 실패이고 기록은 한 번', async () => {

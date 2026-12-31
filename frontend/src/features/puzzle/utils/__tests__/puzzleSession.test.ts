@@ -145,12 +145,37 @@ describe('puzzleReducer', () => {
     expect(s.phase).toBe('solved')
   })
 
-  it('프로모션은 출발·도착 칸이 같으면 정답이고, 정답의 기물로 승격한다', () => {
+  it('프로모션은 고른 기물까지 정답과 같아야 정답이다', () => {
     const fen = '8/P7/8/8/8/8/8/k5K1 w - - 0 1'
-    // 자동 퀸 승격으로 뒀지만 정답은 나이트 승격
-    const s = run(createSession(fen, ['a7a8n'], 'a2a1'), move('a7a8q'))
-    expect(s.phase).toBe('solved')
-    expect(s.fen.startsWith('N7/')).toBe(true)
+    const start = createSession(fen, ['a7a8n'], 'a2a1')
+
+    const right = run(start, move('a7a8n'))
+    expect(right.phase).toBe('solved')
+    expect(right.fen.startsWith('N7/')).toBe(true)
+
+    // 칸은 같지만 나이트가 아니라 퀸을 골랐다 → 고른 퀸이 보이고 틀린 수
+    const wrong = run(start, move('a7a8q'))
+    expect(wrong.phase).toBe('wrong')
+    expect(wrong.fen.startsWith('Q7/')).toBe(true)
+    expect(outcomeOf(wrong)).toBe('FAILED')
+  })
+
+  it('퀸·룩 어느 쪽으로 프로모션해도 체크메이트면 둘 다 정답이다', () => {
+    const fen = '6k1/P4ppp/8/8/8/8/8/6K1 w - - 0 1'
+    const start = createSession(fen, ['a7a8q'], 'h8g8')
+
+    const queen = run(start, move('a7a8q'))
+    expect(outcomeOf(queen)).toBe('SOLVED')
+
+    const rook = run(start, move('a7a8r'))
+    expect(rook.phase).toBe('solved')
+    expect(outcomeOf(rook)).toBe('SOLVED')
+    // 정답의 퀸이 아니라 실제로 고른 룩이 보드와 기보에 남는다
+    expect(rook.fen.startsWith('R5k1/')).toBe(true)
+    expect(rook.played).toEqual(['a7a8r'])
+
+    // 메이트가 아닌 비숍은 틀린 수
+    expect(run(start, move('a7a8b')).phase).toBe('wrong')
   })
 
   it('힌트는 지금 둘 정답 수의 출발 칸을 알려준다', () => {
@@ -219,6 +244,15 @@ describe('puzzleReducer — 내 실수 퍼즐 (한 수, 좋은 수)', () => {
     expect(s.phase).toBe('solved')
     expect(s.played).toEqual(['e6f5'])
     expect(outcomeOf(s)).toBe('SOLVED')
+  })
+
+  it('프로모션의 좋은 수도 기물까지 같아야 한다 — 룩이 좋은 수라고 나이트까지 봐주지 않는다', () => {
+    const fen = '8/P7/8/8/8/8/8/k5K1 w - - 0 1'
+    const start = createSession(fen, ['a7a8q'], 'a2a1', ['a7a8r'])
+
+    expect(run(start, move('a7a8r')).phase).toBe('good')
+    expect(run(start, move('a7a8n')).phase).toBe('wrong')
+    expect(run(start, move('a7a8q')).phase).toBe('solved')
   })
 
   it('좋은 수는 실패가 아니다 — good 단계로 보여 주고, 되돌린 뒤에도 「더 좋은 수」 표시가 남는다', () => {
