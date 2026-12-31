@@ -38,10 +38,14 @@ class LoginSessionPersistenceAdapter(
                 .where(LOGIN_SESSIONS.TOKEN_HASH.eq(tokenHash))
                 .and(LOGIN_SESSIONS.EXPIRES_AT.gt(now.toUtc()))
                 .returning(LOGIN_SESSIONS.USER_ID),
-        )
-            .map { row, _ -> requireNotNull(row.get("user_id", Long::class.java)) }
-            .first()
-            .awaitSingleOrNull()
+        ).awaitUserId()
+
+    override suspend fun findUserId(tokenHash: String, now: Instant): Long? =
+        bindQuery(
+            dsl.select(LOGIN_SESSIONS.USER_ID).from(LOGIN_SESSIONS)
+                .where(LOGIN_SESSIONS.TOKEN_HASH.eq(tokenHash))
+                .and(LOGIN_SESSIONS.EXPIRES_AT.gt(now.toUtc())),
+        ).awaitUserId()
 
     override suspend fun deleteByTokenHash(tokenHash: String) {
         executeUpdate(dsl.deleteFrom(LOGIN_SESSIONS).where(LOGIN_SESSIONS.TOKEN_HASH.eq(tokenHash)))
@@ -58,6 +62,9 @@ class LoginSessionPersistenceAdapter(
                 .and(LOGIN_SESSIONS.EXPIRES_AT.le(now.toUtc())),
         )
     }
+
+    private suspend fun DatabaseClient.GenericExecuteSpec.awaitUserId(): Long? =
+        map { row, _ -> requireNotNull(row.get("user_id", Long::class.java)) }.first().awaitSingleOrNull()
 
     private fun Instant.toUtc(): OffsetDateTime = atOffset(ZoneOffset.UTC)
 

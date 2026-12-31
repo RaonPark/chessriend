@@ -195,6 +195,8 @@ class SecurityConfigTest(
         }
 
         val failed = "http://localhost:5173/login?error=google"
+        /** 다시 눌러도 똑같이 거절되므로, 이메일로 로그인하라고 알린다 */
+        val registered = "http://localhost:5173/login?error=registered"
 
         it("state 가 다르면 로그인 페이지로 보낸다") {
             val callback = loginWithGoogle(newAccount(), tamperState = true)
@@ -224,7 +226,7 @@ class SecurityConfigTest(
         it("같은 이메일의 다른 구글 계정은 로그인시키지 않는다") {
             val first = newAccount()
             loginWithGoogle(first).location shouldBe "http://localhost:5173/"
-            loginWithGoogle(first.copy(sub = "other-${first.sub}")).location shouldBe failed
+            loginWithGoogle(first.copy(sub = "other-${first.sub}")).location shouldBe registered
         }
 
         // 회사·학교 메일처럼 주인이 바뀌는 주소는, 옛 주인의 구글 계정에도 email_verified 가 true 로 남아 있다
@@ -234,7 +236,7 @@ class SecurityConfigTest(
 
             val callback = loginWithGoogle(account)
 
-            callback.location shouldBe failed
+            callback.location shouldBe registered
             callback.cookies shouldNotContainKey "access_token"
             users.findByIdentity(AuthProvider.GOOGLE, account.sub).shouldBeNull()
         }

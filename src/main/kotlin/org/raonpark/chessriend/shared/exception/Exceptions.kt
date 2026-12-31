@@ -128,8 +128,14 @@ open class UnauthorizedException(message: String) : RuntimeException(message)
 /**
  * 외부 로그인은 성공했지만 우리 쪽에서 받지 않음 (HTTP 401). 콜백에서는 로그인 페이지로 돌려보낸다
  */
-class SocialLoginRejectedException(reason: String) :
+open class SocialLoginRejectedException(reason: String) :
     UnauthorizedException("Social login rejected: $reason")
+
+/**
+ * 그 이메일의 계정이 이미 있지만 외부 계정을 자동으로 이을 수 없음. 이메일과 비밀번호로 로그인해야 한다
+ */
+class EmailAlreadyRegisteredException :
+    SocialLoginRejectedException("email is used by another account")
 
 /**
  * 이메일 또는 비밀번호가 맞지 않음 (HTTP 401). 가입된 이메일인지 알 수 없게 둘을 구분하지 않는다
@@ -138,7 +144,14 @@ class InvalidCredentialsException :
     UnauthorizedException("Email or password does not match")
 
 /**
- * 같은 이메일·네트워크에서 로그인을 너무 많이 틀림 (HTTP 429)
+ * 로그인한 사용자가 다시 넣은 비밀번호가 맞지 않음 (HTTP 400).
+ * 401 로 답하면 프론트가 로그인이 끝난 줄 알고 재발급한 뒤 한 번 더 보내 틀린 횟수가 두 번 오른다
+ */
+class PasswordMismatchException :
+    IllegalArgumentException("Password does not match")
+
+/**
+ * 같은 이메일·네트워크에서 비밀번호를 너무 많이 틀림 (HTTP 429)
  */
 class LoginBlockedException(retryAfterSeconds: Long) :
     TooManyRequestsException("Too many failed logins. Retry after ${retryAfterSeconds}s", retryAfterSeconds)

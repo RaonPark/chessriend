@@ -5,6 +5,7 @@ import org.raonpark.chessriend.shared.exception.PasswordResetUnavailableExceptio
 import org.raonpark.chessriend.shared.exception.SignupUnavailableException
 import org.raonpark.chessriend.user.domain.EmailSignup
 import org.raonpark.chessriend.user.domain.LoginTokens
+import org.raonpark.chessriend.user.domain.PasswordProof
 import org.raonpark.chessriend.user.domain.User
 import org.raonpark.chessriend.user.port.out.EmailSignupRepository
 import org.raonpark.chessriend.user.port.out.LoginSessionRepository
@@ -47,7 +48,8 @@ class EmailAccountWriter(
     /** 이미 있는 계정. 비밀번호가 바뀌는 경우에만 다른 기기를 로그아웃시킨다 */
     private suspend fun takeOver(email: String, passwordHash: String): Long {
         val existing = userRepository.findCredential(email) ?: throw SignupUnavailableException()
-        changePassword(existing.userId, passwordHash, endSessions = existing.passwordHash != null)
+        userRepository.setPassword(existing.userId, passwordHash)
+        discardOldAccess(existing.userId, endSessions = existing.passwordHash != null)
         return existing.userId
     }
 
@@ -55,23 +57,35 @@ class EmailAccountWriter(
      * 비교하는 동안 비밀번호가 바뀌지 않았을 때만 로그인시킨다.
      * 확인하지 않으면 재설정이 모든 기기를 로그아웃시킨 직후에, 옛 비밀번호로 통과한 로그인이 새로 생긴다.
      *
-     * @return [verifiedHash] 가 더는 저장된 비밀번호가 아니면 null
+     * @return [proof] 의 비밀번호가 더는 저장된 비밀번호가 아니면 null
      */
     @Transactional
-    suspend fun login(userId: Long, verifiedHash: String): LoginTokens? =
-        if (userRepository.lockIfPasswordIs(userId, verifiedHash)) loginSessionOpener.open(userId) else null
+    suspend fun login(proof: PasswordProof): LoginTokens? =
+        if (userRepository.lockIfPasswordIs(proof.userId, proof.passwordHash)) loginSessionOpener.open(proof.userId) else null
+
+    /**
+     * 비밀번호를 바꾸고 모든 기기에서 로그아웃시킨 뒤, 지금 브라우저만 새로 로그인시킨다.
+     *
+     * @return [proof] 의 비밀번호가 더는 저장된 비밀번호가 아니면 바꾸지 않고 null
+     */
+    @Transactional
+    suspend fun changePassword(proof: PasswordProof, passwordHash: String): LoginTokens? {
+        if (!userRepository.replacePassword(proof.userId, proof.passwordHash, passwordHash)) return null
+        discardOldAccess(proof.userId, endSessions = true)
+        return loginSessionOpener.open(proof.userId)
+    }
 
     @Transactional
     suspend fun resetPassword(tokenHash: String, passwordHash: String) {
         val userId = passwordResetRepository.consume(tokenHash, clock.instant())
             ?: throw PasswordResetUnavailableException()
-        changePassword(userId, passwordHash, endSessions = true)
+        userRepository.setPassword(userId, passwordHash)
+        discardOldAccess(userId, endSessions = true)
         log.info { "Password reset: userId=$userId" }
     }
 
-    /** 전에 보낸 재설정 링크도 못 쓰게 한다. 비밀번호를 먼저 바꿔야 [login] 과 겹쳐도 그 로그인 기록까지 지워진다 */
-    private suspend fun changePassword(userId: Long, passwordHash: String, endSessions: Boolean) {
-        userRepository.setPassword(userId, passwordHash)
+    /** 전에 보낸 재설정 링크와 로그인을 못 쓰게 한다. 비밀번호를 바꾼 **뒤에** 불러야 [login] 과 겹쳐도 그 로그인 기록까지 지워진다 */
+    private suspend fun discardOldAccess(userId: Long, endSessions: Boolean) {
         passwordResetRepository.deleteByUser(userId)
         if (endSessions) loginSessionRepository.deleteByUser(userId)
     }

@@ -12,10 +12,13 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.raonpark.chessriend.user.domain.Account
 import org.raonpark.chessriend.user.domain.AuthProvider.GOOGLE
 import org.raonpark.chessriend.user.domain.EmailSignup
+import org.raonpark.chessriend.user.domain.LinkedIdentity
 import org.raonpark.chessriend.user.domain.LoginCredential
 import org.raonpark.chessriend.user.domain.RefreshToken
+import org.raonpark.chessriend.user.domain.SocialProfile
 import org.raonpark.chessriend.user.domain.User
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
@@ -41,6 +44,8 @@ class UserPersistenceAdapterTest(
 ) : DescribeSpec({
 
     fun unique() = UUID.randomUUID().toString()
+    fun google(sub: String = unique(), email: String = "google@example.com") =
+        SocialProfile(GOOGLE, sub, email, emailVerified = true, emailOwnerGuaranteed = true, name = "Alice")
     suspend fun newUser(): User = users.insertIfEmailFree("${unique()}@example.com", "Alice").shouldNotBeNull()
 
     describe("사용자") {
@@ -60,17 +65,68 @@ class UserPersistenceAdapterTest(
             val user = newUser()
             val sub = unique()
             users.findByIdentity(GOOGLE, sub).shouldBeNull()
-            users.addIdentityIfFree(user.id, GOOGLE, sub) shouldBe true
+            users.addIdentityIfFree(user.id, google(sub)) shouldBe true
             users.findByIdentity(GOOGLE, sub) shouldBe user
+        }
+
+        it("외부 계정으로 로그인하면 사용자 ID를 주고 그 계정의 지금 이메일을 적는다") {
+            val user = newUser()
+            val before = google(email = "Old@Example.com").also { users.addIdentityIfFree(user.id, it) }
+            users.findAccount(user.id) shouldBe Account(hasPassword = false, google = LinkedIdentity("old@example.com"))
+
+            users.recordIdentityLogin(before.copy(email = "new@example.com")) shouldBe user.id
+            users.recordIdentityLogin(google()).shouldBeNull()
+
+            users.findAccount(user.id)?.google shouldBe LinkedIdentity("new@example.com")
+        }
+
+        it("계정에는 비밀번호와 구글이 있는지 나온다. 끊으면 구글만 사라지고 다른 사용자의 연결은 남는다") {
+            val (alice, bob) = List(2) { newUser() }
+            users.findAccount(alice.id) shouldBe Account(hasPassword = false, google = null)
+            listOf(alice, bob).forEach { users.addIdentityIfFree(it.id, google(email = "g@example.com")) shouldBe true }
+            users.setPassword(alice.id, "hash-1")
+            users.findAccount(alice.id) shouldBe Account(hasPassword = true, google = LinkedIdentity("g@example.com"))
+
+            users.removeIdentity(alice.id, GOOGLE)
+
+            users.findAccount(alice.id) shouldBe Account(hasPassword = true, google = null)
+            users.findAccount(bob.id)?.google shouldBe LinkedIdentity("g@example.com")
+            users.findAccount(-1L).shouldBeNull()
+        }
+
+        // 순서가 바뀌면, 끊으면서 모든 기기를 로그아웃시킨 직후에 옛 구글 계정의 로그인이 새로 생긴다
+        it("다른 트랜잭션이 연결을 끊는 중이면 끝나기를 기다렸다가 이어지지 않은 것으로 본다") {
+            val user = newUser()
+            val google = google().also { users.addIdentityIfFree(user.id, it) }
+            val removed = CompletableDeferred<Unit>()
+            coroutineScope {
+                val unlink = launch {
+                    transactions.executeAndAwait {
+                        users.removeIdentity(user.id, GOOGLE)
+                        removed.complete(Unit)
+                        delay(300)
+                    }
+                }
+                removed.await()
+                users.recordIdentityLogin(google).shouldBeNull()
+                unlink.join()
+            }
+        }
+
+        it("닉네임을 바꾼다") {
+            val (alice, bob) = List(2) { newUser() }
+            users.setNickname(alice.id, "라온")
+            users.findById(alice.id) shouldBe alice.copy(nickname = "라온")
+            users.findById(bob.id) shouldBe bob
         }
 
         it("이미 이어진 외부 계정이나, 같은 서비스의 두 번째 계정은 잇지 않는다") {
             val (alice, bob) = List(2) { newUser() }
             val sub = unique()
-            users.addIdentityIfFree(alice.id, GOOGLE, sub) shouldBe true
+            users.addIdentityIfFree(alice.id, google(sub)) shouldBe true
 
-            users.addIdentityIfFree(bob.id, GOOGLE, sub) shouldBe false
-            users.addIdentityIfFree(alice.id, GOOGLE, unique()) shouldBe false
+            users.addIdentityIfFree(bob.id, google(sub)) shouldBe false
+            users.addIdentityIfFree(alice.id, google()) shouldBe false
             users.findByIdentity(GOOGLE, sub) shouldBe alice
         }
 
@@ -83,6 +139,15 @@ class UserPersistenceAdapterTest(
             users.findCredential(alice.email) shouldBe LoginCredential(alice.id, "hash-1")
             users.findCredential(bob.email) shouldBe LoginCredential(bob.id, null)
             users.findCredential("${unique()}@example.com").shouldBeNull()
+        }
+
+        it("비밀번호가 그대로일 때만 바꾼다") {
+            val user = newUser()
+            users.replacePassword(user.id, "hash-1", "hash-2") shouldBe false // 아직 비밀번호가 없다
+            users.setPassword(user.id, "hash-1")
+            users.replacePassword(user.id, "hash-1", "hash-2") shouldBe true
+            users.replacePassword(user.id, "hash-1", "hash-3") shouldBe false
+            users.findCredential(user.email)?.passwordHash shouldBe "hash-2"
         }
 
         it("비밀번호가 그대로일 때만 잡는다") {
@@ -212,6 +277,7 @@ class UserPersistenceAdapterTest(
             sessions.extend(hash, now, now + day.multipliedBy(30)) shouldBe user.id
             // 원래라면 끝났을 시각에도 늘린 만큼 살아 있다
             sessions.extend(hash, now + day.multipliedBy(2), now + day.multipliedBy(32)) shouldBe user.id
+            sessions.findUserId(hash, now + day.multipliedBy(31)) shouldBe user.id
         }
 
         it("만료 시각이 되면 늘리지 못한다") {
@@ -219,6 +285,7 @@ class UserPersistenceAdapterTest(
             val hash = RefreshToken.generate().hash()
             sessions.insert(user.id, hash, now)
             sessions.extend(hash, now, now + day).shouldBeNull()
+            sessions.findUserId(hash, now).shouldBeNull()
         }
 
         it("없는 해시면 null") {
