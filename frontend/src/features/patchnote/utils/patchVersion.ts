@@ -6,27 +6,6 @@ export const PATCH_TYPE_LABELS: Record<PatchType, string> = {
   PATCH: '패치',
 }
 
-const VERSION_FORMAT = /^(\d+)\.(\d+)\.(\d+)$/
-
-function parseVersion(version: string): [number, number, number] | null {
-  const match = VERSION_FORMAT.exec(version.trim())
-  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null
-}
-
-/**
- * a가 b보다 새 버전이면 양수, 같으면 0, 옛 버전이면 음수.
- * 자리마다 숫자로 비교한다(1.10.0 > 1.9.0). 형식이 아닌 값은 어떤 버전보다도 옛 버전으로 본다.
- */
-export function compareVersions(a: string, b: string): number {
-  const pa = parseVersion(a)
-  const pb = parseVersion(b)
-  if (!pa || !pb) return (pa ? 1 : 0) - (pb ? 1 : 0)
-  for (let i = 0; i < 3; i++) {
-    if (pa[i] !== pb[i]) return pa[i] - pb[i]
-  }
-  return 0
-}
-
 /** "1.2.1" → "1.2" — 왼쪽 버전 목록을 묶는 단위 */
 export function versionGroup(version: string): string {
   return version.split('.').slice(0, 2).join('.')

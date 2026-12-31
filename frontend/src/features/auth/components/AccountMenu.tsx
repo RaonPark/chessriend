@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useLogout } from '../api/mutations'
 import type { User } from '../types/user'
+
+const MENU_ITEM =
+  'block w-full px-4 py-2.5 text-left text-[14px] text-stone-700 transition hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-white/[0.06]'
 
 /** 상단 오른쪽 계정 버튼(이름 첫 글자)과 메뉴. Esc·바깥 클릭으로 닫힌다 */
 export function AccountMenu({ user }: { user: User }) {
@@ -49,12 +53,15 @@ export function AccountMenu({ user }: { user: User }) {
             <p className="truncate text-[14px] font-bold text-stone-900 dark:text-stone-50">{user.nickname}</p>
             <p className="truncate text-[13px] text-stone-600 dark:text-stone-300">{user.email}</p>
           </div>
+          <Link to="/account" role="menuitem" onClick={() => setOpen(false)} className={MENU_ITEM}>
+            계정
+          </Link>
           <button
             type="button"
             role="menuitem"
             disabled={logout.isPending}
             onClick={() => logout.mutate()}
-            className="block w-full px-4 py-2.5 text-left text-[14px] text-stone-700 transition hover:bg-stone-100 disabled:opacity-50 dark:text-stone-200 dark:hover:bg-white/[0.06]"
+            className={`${MENU_ITEM} disabled:opacity-50`}
           >
             {logout.isPending ? '로그아웃 중...' : '로그아웃'}
           </button>

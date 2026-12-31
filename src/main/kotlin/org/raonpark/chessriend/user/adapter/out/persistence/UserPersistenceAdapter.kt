@@ -23,12 +23,14 @@ class UserPersistenceAdapter(
     private val snowflakeIdGenerator: SnowflakeIdGenerator,
 ) : UserRepository {
 
+    private val userColumns = listOf(USERS.ID, USERS.EMAIL, USERS.NICKNAME, USERS.PASSWORD_HASH.isNotNull.`as`("has_password"))
+
     override suspend fun findById(id: Long): User? =
-        findOne(dsl.select(USERS.ID, USERS.EMAIL, USERS.NICKNAME).from(USERS).where(USERS.ID.eq(id)))
+        findOne(dsl.select(userColumns).from(USERS).where(USERS.ID.eq(id)))
 
     override suspend fun findByIdentity(provider: AuthProvider, providerUserId: String): User? =
         findOne(
-            dsl.select(USERS.ID, USERS.EMAIL, USERS.NICKNAME)
+            dsl.select(userColumns)
                 .from(USER_IDENTITIES)
                 .join(USERS).on(USERS.ID.eq(USER_IDENTITIES.USER_ID))
                 .where(USER_IDENTITIES.PROVIDER.eq(provider.name))
@@ -58,7 +60,7 @@ class UserPersistenceAdapter(
                 .set(USERS.UPDATED_AT, now)
                 .onConflict(USERS.EMAIL).doNothing(),
         )
-        return if (inserted == 1L) User(id, email, nickname) else null
+        return if (inserted == 1L) User(id, email, nickname, hasPassword = false) else null
     }
 
     override suspend fun addIdentityIfFree(userId: Long, provider: AuthProvider, providerUserId: String): Boolean =
@@ -72,6 +74,15 @@ class UserPersistenceAdapter(
                 .onConflictDoNothing(),
         ) == 1L
 
+    override suspend fun setNickname(userId: Long, nickname: String) {
+        executeUpdate(
+            dsl.update(USERS)
+                .set(USERS.NICKNAME, nickname)
+                .set(USERS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                .where(USERS.ID.eq(userId)),
+        )
+    }
+
     override suspend fun setPassword(userId: Long, passwordHash: String) {
         executeUpdate(
             dsl.update(USERS)
@@ -80,6 +91,14 @@ class UserPersistenceAdapter(
                 .where(USERS.ID.eq(userId)),
         )
     }
+
+    override suspend fun replacePassword(userId: Long, currentHash: String, newHash: String): Boolean =
+        executeUpdate(
+            dsl.update(USERS)
+                .set(USERS.PASSWORD_HASH, newHash)
+                .set(USERS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                .where(USERS.ID.eq(userId)).and(USERS.PASSWORD_HASH.eq(currentHash)),
+        ) == 1L
 
     override suspend fun lockIfPasswordIs(userId: Long, passwordHash: String): Boolean =
         bindQuery(
@@ -95,6 +114,7 @@ class UserPersistenceAdapter(
                     id = requireNotNull(row.get("id", Long::class.java)),
                     email = requireNotNull(row.get("email", String::class.java)),
                     nickname = requireNotNull(row.get("nickname", String::class.java)),
+                    hasPassword = row.get("has_password", Boolean::class.javaObjectType) == true,
                 )
             }
             .first()

@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useResendSignupCode, useVerifySignup } from '../api/mutations'
-import { codeErrorMessage, isGone, mailErrorMessage } from '../utils/authErrors'
+import { codeErrorMessage, isAlreadyRegistered, isGone, mailErrorMessage } from '../utils/authErrors'
 import type { PendingSignup } from '../utils/pendingSignup'
 import { AuthCard } from './AuthCard'
 import { AuthError } from './AuthNotice'
@@ -26,6 +27,8 @@ export function SignupCodeForm({ signup, onResent, onRestart }: SignupCodeFormPr
   const expired = isGone(verify.error)
   /** 가입을 시작한 지 하루가 지나 서버에서 지워졌다. 다시 받을 수도 없다 */
   const lost = isGone(resend.error)
+  /** 코드는 맞았지만 그 이메일의 계정이 이미 있다. 할 수 있는 일은 로그인뿐이다 */
+  const registered = isAlreadyRegistered(verify.error)
 
   function changeCode(value: string) {
     setCode(value)
@@ -65,6 +68,7 @@ export function SignupCodeForm({ signup, onResent, onRestart }: SignupCodeFormPr
 
   const message = errorMessage()
   function errorMessage(): string | null {
+    if (registered) return '이미 가입된 이메일입니다. 로그인해 주세요.'
     if (lost) return '가입 시간이 지났습니다. 다시 가입해 주세요.'
     if (resend.isError) return mailErrorMessage(resend.error)
     if (expired) return '이 코드는 더 쓸 수 없습니다. 코드를 다시 받아 주세요.'
@@ -77,7 +81,7 @@ export function SignupCodeForm({ signup, onResent, onRestart }: SignupCodeFormPr
     <AuthCard title="인증 코드 입력">
       <p className="text-[16px] font-semibold break-all text-stone-700 dark:text-stone-200">{signup.email}</p>
       {message && <AuthError>{message}</AuthError>}
-      {!expired && !lost && (
+      {!expired && !lost && !registered && (
         <form onSubmit={submit} noValidate className="space-y-5">
           <CodeField ref={input} value={code} onChange={changeCode} invalid={verify.isError} />
           <button type="submit" disabled={verify.isPending} className={AUTH_BTN_PRIMARY}>
@@ -89,13 +93,17 @@ export function SignupCodeForm({ signup, onResent, onRestart }: SignupCodeFormPr
         <button type="button" onClick={onRestart} className={AUTH_BTN_PRIMARY}>다시 가입하기</button>
       ) : (
         <>
-          <ResendButton
-            label="코드 다시 받기"
-            resendAt={signup.resendAt}
-            pending={resend.isPending}
-            onClick={resendCode}
-            primary={expired}
-          />
+          {registered ? (
+            <Link to="/login" className={AUTH_BTN_PRIMARY}>로그인하기</Link>
+          ) : (
+            <ResendButton
+              label="코드 다시 받기"
+              resendAt={signup.resendAt}
+              pending={resend.isPending}
+              onClick={resendCode}
+              primary={expired}
+            />
+          )}
           <div className="text-center">
             <button type="button" onClick={onRestart} className={AUTH_LINK}>이메일 바꾸기</button>
           </div>

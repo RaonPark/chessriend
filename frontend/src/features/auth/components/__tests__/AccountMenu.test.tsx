@@ -36,6 +36,14 @@ describe('AccountMenu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
+  it('「계정」을 누르면 계정 페이지로 가고 메뉴가 닫힌다', async () => {
+    await openMenu()
+    const link = screen.getByRole('menuitem', { name: '계정' })
+    expect(link).toHaveAttribute('href', '/account')
+    await userEvent.click(link)
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
   it('로그아웃하면 첫 화면을 새로 연다', async () => {
     let requested = false
     server.use(

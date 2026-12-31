@@ -42,7 +42,7 @@ describe('접근 규칙', () => {
       expect(screen.getByRole('contentinfo')).not.toHaveTextContent('애정을')
     })
 
-    it.each(['/games', '/games/100', '/puzzles', '/import'])('%s 는 로그인 페이지로 가고 가려던 주소를 기억한다', async (path) => {
+    it.each(['/games', '/games/100', '/puzzles', '/import', '/account'])('%s 는 로그인 페이지로 가고 가려던 주소를 기억한다', async (path) => {
       const app = renderApp(path)
 
       expect(await screen.findByRole('link', { name: 'Google로 로그인' })).toBeInTheDocument()

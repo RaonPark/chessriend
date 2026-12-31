@@ -9,8 +9,6 @@ interface PatchNoteLnbProps {
   onSelect: (version: string) => void
 }
 
-const DIGIT = 'font-bold text-brand dark:text-brand-dark'
-
 /** 패치 노트 왼쪽 버전 목록 — v1.2 · v1.1처럼 앞 두 자리로 묶는다. 게임 목록 왼쪽 메뉴와 같은 모양 */
 export function PatchNoteLnb({ notes, selectedVersion, onSelect }: PatchNoteLnbProps) {
   return (
@@ -44,19 +42,6 @@ export function PatchNoteLnb({ notes, selectedVersion, onSelect }: PatchNoteLnbP
           })}
         </div>
       ))}
-
-      <div className="border-t border-stone-200 px-3 pt-4 text-[12px] text-stone-500 dark:border-stone-800 dark:text-stone-400">
-        <p className="mb-2 font-bold text-stone-400 dark:text-stone-500">버전 읽는 법</p>
-        <p className="font-mono">
-          <span className={DIGIT}>1</span>.2.1 <span className="font-sans">— 대규모 업데이트</span>
-        </p>
-        <p className="mt-1 font-mono">
-          1.<span className={DIGIT}>2</span>.1 <span className="font-sans">— 새 기능 업데이트</span>
-        </p>
-        <p className="mt-1 font-mono">
-          1.2.<span className={DIGIT}>1</span> <span className="font-sans">— 패치(수정·조정)</span>
-        </p>
-      </div>
     </nav>
   )
 }

@@ -12,6 +12,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import org.raonpark.chessriend.shared.domain.ClientNetwork
 import org.raonpark.chessriend.shared.exception.MailDeliveryException
 import org.raonpark.chessriend.shared.exception.MailRequestLimitException
@@ -49,7 +50,7 @@ class PasswordResetServiceTest : DescribeSpec({
 
     beforeEach {
         clearMocks(users, resets, hasher, mail, limiter, accounts)
-        coEvery { users.findCredential(any()) } returns LoginCredential(7L, null)
+        coEvery { users.findCredential(any()) } returns LoginCredential(7L, "hash")
         coEvery { resets.deleteExpired(any()) } just Runs
         coEvery { resets.insert(any(), any(), any()) } just Runs
         coEvery { mail.sendPasswordResetLink(any(), any()) } just Runs
@@ -78,12 +79,18 @@ class PasswordResetServiceTest : DescribeSpec({
             sending.complete(Unit)
         }
 
-        it("가입되지 않은 이메일이면 보내지 않지만, 조용히 끝나고 재전송 대기도 똑같이 건다") {
-            coEvery { users.findCredential(any()) } returns null
-            service.request(email, network)
-            coVerify(timeout = 2_000) { users.findCredential("alice@example.com") }
-            coVerify { limiter.sent("alice@example.com") }
-            coVerify(exactly = 0) { mail.sendPasswordResetLink(any(), any()) }
+        listOf("가입되지 않은 이메일" to null, "구글로 가입한 계정" to LoginCredential(7L, null)).forEach { (name, credential) ->
+            it("$name 이면 보내지 않지만, 조용히 끝나고 재전송 대기도 똑같이 건다") {
+                coEvery { users.findCredential(any()) } returns credential
+                service.request(email, network)
+                coVerify(timeout = 2_000) { users.findCredential("alice@example.com") }
+                coVerify { limiter.sent("alice@example.com") }
+                delay(100) // 조회한 뒤에 보내는지 본다
+                coVerify(exactly = 0) {
+                    resets.insert(any(), any(), any())
+                    mail.sendPasswordResetLink(any(), any())
+                }
+            }
         }
 
         it("발송에 실패해도 다음 요청은 정상으로 돈다") {

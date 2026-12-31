@@ -6,3 +6,9 @@ const FULL = 'h-11 w-full !py-0 !text-[14px]'
 export const AUTH_BTN_PRIMARY = `${BTN_PRIMARY} ${FULL}`
 export const AUTH_BTN_SECONDARY = `${BTN_SECONDARY} ${FULL}`
 export const AUTH_LINK = 'text-[13px] font-semibold text-brand hover:underline dark:text-brand-dark'
+
+/** 계정 페이지의 버튼은 모두 같은 크기다 */
+const SMALL = 'h-9 w-[92px] shrink-0 !px-0 !py-0'
+
+export const ACCOUNT_BTN_PRIMARY = `${BTN_PRIMARY} ${SMALL}`
+export const ACCOUNT_BTN_SECONDARY = `${BTN_SECONDARY} ${SMALL}`

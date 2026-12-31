@@ -1,6 +1,7 @@
 export { useMe } from './api/queries'
 export { authKeys } from './api/queryKeys'
 export { AccountMenu } from './components/AccountMenu'
+export { AccountPage } from './components/AccountPage'
 export { ForgotPasswordPage } from './components/ForgotPasswordPage'
 export { GuestOnly } from './components/GuestOnly'
 export { LoginPage } from './components/LoginPage'

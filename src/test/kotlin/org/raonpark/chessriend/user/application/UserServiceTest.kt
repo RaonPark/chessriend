@@ -15,7 +15,7 @@ class UserServiceTest : DescribeSpec({
 
     describe("getLoggedInUser") {
         it("사용자를 돌려준다") {
-            val alice = User(7L, "alice@example.com", "Alice")
+            val alice = User(7L, "alice@example.com", "Alice", hasPassword = true)
             coEvery { users.findById(7L) } returns alice
             service.getLoggedInUser(7L) shouldBe alice
         }

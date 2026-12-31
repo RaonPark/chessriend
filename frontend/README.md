@@ -27,9 +27,9 @@ pnpm test:coverage
 ```
 src/
 ├── app/                    # 앱 셸 (providers, router, Layout, queryClient)
-├── features/auth/          # 로그인·가입·비밀번호 재설정, 계정 메뉴, 접근 규칙
-│   ├── api/                # authApi, useMe(로그인 상태), 로그인·가입·재설정 뮤테이션, authKeys
-│   ├── components/         # 페이지 4개(Login·Signup·ForgotPassword·ResetPassword), 공용 폼 조각(AuthCard·AuthField·AuthNotice·CodeField·ResendButton), AccountMenu·RequireAuth·GuestOnly
+├── features/auth/          # 로그인·가입·비밀번호 재설정, 계정 메뉴·계정 페이지, 접근 규칙
+│   ├── api/                # authApi·accountApi, useMe(로그인 상태), 로그인·가입·재설정·계정 뮤테이션, authKeys
+│   ├── components/         # 페이지 5개(Login·Signup·ForgotPassword·ResetPassword·Account), 공용 폼 조각(AuthCard·AuthField·AuthNotice·CodeField·ResendButton·AccountRow), AccountMenu·RequireAuth·GuestOnly
 │   ├── hooks/              # useSecondsUntil(남은 초)
 │   ├── types/user.ts       # User
 │   └── utils/              # credentials(입력 규칙)·authErrors(실패 문구)·pendingSignup(코드를 기다리는 가입)·returnTo(가려던 주소)·leaveTo
@@ -51,13 +51,11 @@ src/
 │   ├── components/         # PuzzlePage·ModeSegment·LNB(테마·내 실수)·Solver·Analysis·Board·MoveList·ThemeTag
 │   ├── types/puzzle.ts     # Puzzle(TacticPuzzle | MistakePuzzle), PuzzleMode, GamePhase, PuzzleTheme, PuzzleOutcome 등
 │   └── utils/              # 세션·기보 타임라인·실전 비교·테마·포맷
-├── features/patchnote/     # 패치 노트: 버전별 글 보기, N 배지, 푸터 링크
+├── features/patchnote/     # 패치 노트: 버전별 글 보기, 푸터 링크
 │   ├── api/                # patchNoteApi, React Query 훅(staleTime: Infinity)
-│   ├── components/         # PatchNotePage·LNB·Article·Markdown·NewBadge·VersionLink
-│   ├── hooks/              # useUnreadPatchNote
-│   ├── stores/             # patchNoteStore (localStorage persist)
+│   ├── components/         # PatchNotePage·LNB·Article·Markdown·VersionLink
 │   ├── types/patchNote.ts  # PatchNoteSummary, PatchNote, PatchType
-│   └── utils/              # patchVersion (버전 비교·묶기·날짜·라벨)
+│   └── utils/              # patchVersion (묶기·날짜·라벨)
 ├── features/settings/      # 브라우저별 설정 (헤더 "설정" 다이얼로그)
 │   ├── components/         # SettingsDialog
 │   ├── hooks/              # useThemeSync (<html class="dark">)
@@ -79,7 +77,7 @@ src/
 | 경로 | 컴포넌트 | 설명 |
 |------|----------|------|
 | `/` | `OpenPage` | 로그인 전 첫 화면. 로그인했으면 가려던 화면, 없으면 `/games` |
-| `/login` | `LoginPage` | 구글·이메일 로그인. `?error=google`이면 실패 안내. 로그인했으면 `/`와 같음 |
+| `/login` | `LoginPage` | 구글·이메일 로그인. `?error=google`·`registered`면 실패 안내. 로그인했으면 `/`와 같음 |
 | `/signup` | `SignupPage` | 이메일 가입 → 메일로 받은 코드 입력. 로그인했으면 `/`와 같음 |
 | `/forgot-password` | `ForgotPasswordPage` | 비밀번호 재설정 메일 요청 |
 | `/reset-password#token=…` | `ResetPasswordPage` | 메일의 링크로 연다. 새 비밀번호를 정하면 `/login`으로 |
@@ -87,9 +85,10 @@ src/
 | `/games/:id` | `GameDetailPage` → `GameViewer` | 복기 화면 (`?move=N` 시작 수, `&line=uci,…` 저장 전 변형선) |
 | `/puzzles` | `PuzzlePage` | 퍼즐 — 「전술 \| 내 실수」 탭, 테마·종류·장면 메뉴 + 무작위 풀기 |
 | `/import` | `ImportPage` | 온라인 가져오기 / PGN 붙여넣기 + 가져온 게임 목록 |
+| `/account` | `AccountPage` | 닉네임·비밀번호 변경. 비밀번호 줄은 이메일로 가입한 계정에만 있다 |
 | `/patch-notes` | `PatchNotePage` | 버전 목록 + 마크다운 본문 (화면 상태로 버전 선택) |
 
-`/games`·`/games/:id`·`/puzzles`·`/import`는 `RequireAuth` 아래에 있어 로그인하지 않으면 `/login`으로 간다. 새 화면도 로그인이 필요하면 그 아래에 넣는다.
+`/games`·`/games/:id`·`/puzzles`·`/import`·`/account`는 `RequireAuth` 아래에 있어 로그인하지 않으면 `/login`으로 간다. 새 화면도 로그인이 필요하면 그 아래에 넣는다.
 
 설정은 페이지가 아니라 헤더의 **"설정" 다이얼로그**(`SettingsDialog`)다 — 복기 중에도 보드 상태를 잃지 않고 열 수 있다.
 
@@ -103,7 +102,7 @@ src/
 - 쿼리키는 `queryKeys.ts`에 중앙화(`gameKeys`, `folderKeys`, `puzzleKeys`, `patchNoteKeys`, `authKeys`).
 - 뮤테이션 성공 시 관련 키를 무효화한다.
 - 로그인 상태는 `useMe()` 하나로 본다(`null` = 로그인 안 함, `undefined` = 확인 중). 어느 요청이든 401로 끝나면 `app/queryClient.ts`가 `null`로 바꾸고, `RequireAuth`가 로그인 페이지로 보낸다.
-- `/api/auth/**`의 401은 비밀번호가 틀렸다는 뜻이라 `apiFetch`가 재발급하지 않는다. 다시 보내면 틀린 횟수가 두 번 오른다.
+- `/api/auth/**`의 401은 비밀번호가 틀렸다는 뜻이라 `apiFetch`가 재발급하지 않는다. 다시 보내면 틀린 횟수가 두 번 오른다. 같은 까닭으로 계정 페이지에서 비밀번호가 틀리면 401이 아니라 400이 온다.
 
 ### 클라이언트 상태 — Zustand (`stores/boardStore.ts`)
 
@@ -215,15 +214,12 @@ src/
 
 | 파일 | 역할 |
 |------|------|
-| `components/PatchNotePage` | 버전 목록 LNB + 글 본문 컨테이너 (열면 최신 버전 읽음 처리) |
-| `components/PatchNoteLnb` | 둘째 자리(`v1.2`) 단위 버전 묶음 메뉴와 버전 읽는 법 안내 |
+| `components/PatchNotePage` | 버전 목록 LNB + 글 본문 컨테이너 |
+| `components/PatchNoteLnb` | 둘째 자리(`v1.2`) 단위 버전 묶음 메뉴 |
 | `components/PatchNoteArticle` | 머리 정보 즉시 표시 + 본문 별도 조회 + 이전/다음 버전 이동 |
 | `components/PatchNoteMarkdown` | react-markdown + remark-gfm 커스텀 렌더러 (`TEMPLATE.md` 규칙 대응) |
-| `components/PatchNoteNewBadge` | 안 읽은 새 글이 있을 때 상단 메뉴 옆 **N** 표시 |
 | `components/CurrentVersionLink` | 푸터의 현재 버전 링크 (`/patch-notes`) |
-| `hooks/useUnreadPatchNote` | 최신 버전과 마지막으로 본 버전 비교 (첫 방문은 N 미표시) |
-| `stores/patchNoteStore` | `lastSeenVersion` localStorage 저장 (더 새 버전일 때만 갱신) |
-| `utils/patchVersion` | 숫자 기준 버전 비교·묶기·날짜 포맷·종류 라벨 매핑 |
+| `utils/patchVersion` | 버전 묶기·날짜 포맷·종류 라벨 매핑 |
 
 > 종류(`type`)는 백엔드가 내려 주는 값을 그대로 쓰고 프론트에서 재계산하지 않는다(`.claude/rules/be-fe-sync.md`).
 

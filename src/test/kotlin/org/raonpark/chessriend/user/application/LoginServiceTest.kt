@@ -1,6 +1,7 @@
 package org.raonpark.chessriend.user.application
 
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.throwables.shouldThrowExactly
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
@@ -10,6 +11,7 @@ import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import org.raonpark.chessriend.shared.exception.EmailLoginRequiredException
 import org.raonpark.chessriend.shared.exception.SocialLoginRejectedException
 import org.raonpark.chessriend.user.domain.AccessToken
 import org.raonpark.chessriend.user.domain.AuthProvider
@@ -33,7 +35,7 @@ class LoginServiceTest : DescribeSpec({
     val clock = Clock.fixed(now, ZoneOffset.UTC)
     val service = LoginService(users, sessions, accessTokens, LoginSessionOpener(sessions, accessTokens, clock), clock)
 
-    val alice = User(7L, "alice@example.com", "Alice")
+    val alice = User(7L, "alice@example.com", "Alice", hasPassword = false)
     val profile = SocialProfile(AuthProvider.GOOGLE, "sub-1", "Alice@Example.com", emailVerified = true, emailOwnerGuaranteed = true, name = "Alice")
 
     beforeEach {
@@ -102,22 +104,25 @@ class LoginServiceTest : DescribeSpec({
             val unsure = profile.copy(emailOwnerGuaranteed = false)
             coEvery { users.findByIdentity(any(), any()) } returns null
             coEvery { users.insertIfEmailFree(any(), any()) } returnsMany listOf(alice, null)
+            coEvery { users.findCredential("alice@example.com") } returns LoginCredential(7L, "hash")
             coEvery { users.addIdentityIfFree(7L, any(), any()) } returns true
 
             service.login(unsure).accessToken shouldBe AccessToken("access-7")
-            shouldThrow<SocialLoginRejectedException> { service.login(unsure) }
+            shouldThrow<EmailLoginRequiredException> { service.login(unsure) }
 
             coVerify(exactly = 1) { users.addIdentityIfFree(any(), any(), any()) }
             coVerify(exactly = 1) { sessions.insert(any(), any(), any()) }
         }
 
-        it("그 이메일의 사용자에 다른 구글 계정이 이미 이어져 있으면 거절한다") {
+        it("그 이메일의 사용자에 다른 구글 계정이 이미 이어져 있으면 거절한다. 비밀번호가 있을 때만 이메일로 로그인하라고 한다") {
             coEvery { users.findByIdentity(any(), any()) } returns null
             coEvery { users.insertIfEmailFree(any(), any()) } returns null
-            coEvery { users.findCredential(any()) } returns LoginCredential(7L, null)
             coEvery { users.addIdentityIfFree(any(), any(), any()) } returns false
 
-            shouldThrow<SocialLoginRejectedException> { service.login(profile) }
+            coEvery { users.findCredential(any()) } returns LoginCredential(7L, "hash")
+            shouldThrow<EmailLoginRequiredException> { service.login(profile) }
+            coEvery { users.findCredential(any()) } returns LoginCredential(7L, null)
+            shouldThrowExactly<SocialLoginRejectedException> { service.login(profile) }
 
             coVerify(exactly = 0) { sessions.insert(any(), any(), any()) }
         }

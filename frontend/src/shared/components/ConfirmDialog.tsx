@@ -41,7 +41,7 @@ export function ConfirmDialog({
     <dialog
       ref={dialogRef}
       onClose={onCancel}
-      className="fixed inset-0 z-50 m-auto w-full max-w-sm rounded-xl border border-stone-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-stone-700 dark:bg-surface-dark"
+      className="fixed inset-0 z-50 m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl border border-stone-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-stone-700 dark:bg-surface-dark"
     >
       <div className="p-6">
         <div className="mb-1 flex items-center gap-2">

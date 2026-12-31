@@ -5,7 +5,8 @@
 ```
 user/
 ├── domain/
-│   ├── User.kt              # 이메일(소문자)·닉네임
+│   ├── User.kt              # 이메일(소문자)·닉네임·비밀번호가 있는지
+│   ├── Account.kt           # Nickname(입력 규칙)·PasswordProof(비밀번호를 확인했다는 증표)
 │   ├── SocialProfile.kt     # 외부 로그인에서 받은 정보와 첫 닉네임
 │   ├── LoginTokens.kt       # AccessToken(15분)·RefreshToken(30일, 해시로 저장)
 │   ├── EmailLogin.kt        # EmailAddress·Password(입력 규칙)·LoginCredential
@@ -13,11 +14,11 @@ user/
 │   ├── PasswordResetToken.kt
 │   └── SecretTokens.kt      # 무작위 토큰 생성과 SHA-256
 ├── port/
-│   ├── in/                  # LoginWithSocial · LoginWithEmail · SignUpWithEmail · ResetPassword · ManageLoginSession · GetUser
+│   ├── in/                  # LoginWithSocial · LoginWithEmail · SignUpWithEmail · ResetPassword · ManageLoginSession · GetUser · ManageAccount
 │   └── out/                 # Repository 4개 · AccessTokenIssuer · PasswordHasher · AuthMailSender
-├── application/             # 서비스 5개 · LoginSessionOpener(로그인시키기) · EmailAccountWriter(확인 뒤 저장) · AuthLimiters(횟수 제한) · AuthProperties
+├── application/             # 서비스 6개 · LoginSessionOpener(로그인시키기) · PasswordVerifier(비밀번호 확인) · EmailAccountWriter(확인 뒤 저장) · AuthLimiters(횟수 제한) · AuthProperties
 └── adapter/
-    ├── in/web/              # AuthController(재발급·로그아웃) · EmailAuthController(가입·로그인·재설정) · UserController · AuthCookies
+    ├── in/web/              # AuthController(재발급·로그아웃) · EmailAuthController(가입·로그인·재설정) · UserController · AccountController(계정 페이지) · AuthCookies
     ├── in/security/         # SecurityConfig(공개 경로·CSRF·구글 로그인) · AccessTokenContextRepository · SocialLoginHandler
     └── out/                 # persistence/(jOOQ) · token/(JWT) · crypto/(Argon2id) · mail/(SMTP)
 ```
@@ -25,7 +26,7 @@ user/
 ## 로그인이 이어지는 길
 
 1. `GET /api/auth/oauth2/authorization/google` → 구글 → `GET /api/auth/oauth2/callback/google`
-2. `SocialLoginHandler`가 `LoginService.login`으로 사용자를 찾거나 만들고, 쿠키 두 개를 쓴 뒤 `/`로 보낸다. 실패하면 `/login?error=google`
+2. `SocialLoginHandler`가 `LoginService.login`으로 사용자를 찾거나 만들고, 쿠키 두 개를 쓴 뒤 `/`로 보낸다. 실패하면 `/login?error=google`, 이메일과 비밀번호로 로그인해야 하는 계정이면 `/login?error=registered`
 3. 요청마다 `AccessTokenContextRepository`가 `access_token` 쿠키의 JWT를 읽는다. 컨트롤러는 `Principal.name`으로 사용자 ID를 받는다
 4. 15분이 지나 401이 나오면 프론트가 `POST /api/auth/refresh`를 부른다. `login_sessions`에 행이 있어야 새 액세스 토큰을 준다
 5. 로그아웃은 `login_sessions` 행과 쿠키를 지운다
@@ -33,9 +34,25 @@ user/
 ## 이메일 가입과 재설정
 
 1. `POST /api/auth/signup` → `email_signups`에 저장하고 코드를 메일로 보낸다. 이때는 `users`에 아무것도 만들지 않는다
-2. `POST /api/auth/signup/verify` → 코드가 맞으면 사용자를 만들고 로그인시킨다. 같은 이메일의 사용자가 있으면 그 계정에 비밀번호를 정한다
-3. `POST /api/auth/password-reset` → 가입된 이메일이면 링크를 보낸다. 응답은 가입 여부와 상관없이 같다
+2. `POST /api/auth/signup/verify` → 코드가 맞으면 사용자를 만들고 로그인시킨다. 이미 가입된 이메일이면 그 계정을 건드리지 않고 409
+3. `POST /api/auth/password-reset` → 비밀번호가 있는 계정이면 링크를 보낸다. 응답은 가입 여부와 상관없이 같다
 4. `POST /api/auth/password-reset/confirm` → 비밀번호를 바꾸고 `login_sessions`를 모두 지운다. 이미 나간 액세스 토큰은 길어야 15분 뒤에 끝난다
+
+## 한 이메일은 한 계정
+
+| 먼저 | 나중 | 결과 |
+|---|---|---|
+| 구글 | 같은 이메일로 가입 | 코드를 확인한 뒤 409. 계정은 그대로이고 비밀번호도 생기지 않는다 |
+| 이메일 | 같은 이메일로 다시 가입 | 위와 같다. 비밀번호를 잊었으면 재설정한다 |
+| 이메일 | 같은 이메일의 구글로 로그인 | 그 계정에 잇고 로그인시킨다 (Gmail·Workspace 만) |
+
+구글로 가입한 계정에는 비밀번호가 생기는 길이 없다. 그래서 `User.hasPassword`는 가입할 때 정해지고 바뀌지 않는다.
+
+## 계정 페이지
+
+비밀번호를 바꿀 때 지금 비밀번호를 다시 확인한다(`PasswordVerifier`, 틀린 횟수는 로그인과 함께 센다). 바꾸면 `login_sessions`를 모두 지우고 지금 브라우저에만 새 쿠키를 준다.
+
+## 제한
 
 | 제한 | 값 |
 |---|---|
@@ -64,6 +81,6 @@ user/
 - **비밀번호를 바꾸는 트랜잭션은 `users`를 먼저 고치고 로그인 기록을 지운다.** 로그인은 `lockIfPasswordIs`로 같은 행을 잡으므로, 순서가 바뀌면 옛 비밀번호로 통과한 로그인이 남는다.
 - **비밀번호·코드·토큰 원문은 저장하거나 로그에 남기지 않는다.** DB에는 해시만 두고, 값 클래스의 `toString`은 값을 감춘다. 요청 DTO를 `data class`로 만들지 않는다.
 - **코드를 확인한 횟수는 `EmailAccountWriter`의 트랜잭션 밖에서 센다.** 안에 넣으면 틀렸을 때 던지는 예외가 횟수까지 되돌려 무한히 시도할 수 있다.
-- **가입된 이메일인지 드러내지 않는다.** 로그인 실패는 이유를 구분하지 않고, 없는 이메일도 비밀번호 비교를 한다. 재설정은 사용자 조회부터 응답과 따로 돌린다.
+- **가입된 이메일인지 드러내지 않는다.** 로그인 실패는 이유를 구분하지 않고, 없는 이메일도 비밀번호 비교를 한다. 재설정은 사용자 조회부터 응답과 따로 돌린다. 이미 가입됐다는 409는 메일로 받은 코드가 맞은 뒤에만 준다.
 - 서버를 여러 대 띄우면 `CHESSRIEND_JWT_SECRET`을 같은 값으로 맞추고, 구글에 다녀오는 동안 쓰는 서버 메모리 세션(`state`·`nonce`)을 옮겨야 한다.
-- 실패 주소 `/login?error=google`은 프론트 `features/auth/components/LoginPage.tsx`와 짝이다.
+- 콜백이 돌려보내는 주소(`SocialLoginHandler`의 `*_PATH`)는 프론트 `LoginPage.tsx`와 짝이다.

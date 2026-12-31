@@ -47,7 +47,8 @@ class PasswordResetService(
 
     private suspend fun sendLink(email: String) {
         try {
-            val userId = userRepository.findCredential(email)?.userId ?: return
+            // 비밀번호가 없는 계정은 구글로 가입한 것이라 비밀번호를 만들지 않는다
+            val userId = userRepository.findCredential(email)?.takeIf { it.passwordHash != null }?.userId ?: return
             val now = clock.instant()
             val token = PasswordResetToken.generate()
             passwordResetRepository.deleteExpired(now)

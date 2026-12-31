@@ -64,6 +64,13 @@ class UserPersistenceAdapterTest(
             users.findByIdentity(GOOGLE, sub) shouldBe user
         }
 
+        it("닉네임을 바꾼다") {
+            val (alice, bob) = List(2) { newUser() }
+            users.setNickname(alice.id, "라온")
+            users.findById(alice.id) shouldBe alice.copy(nickname = "라온")
+            users.findById(bob.id) shouldBe bob
+        }
+
         it("이미 이어진 외부 계정이나, 같은 서비스의 두 번째 계정은 잇지 않는다") {
             val (alice, bob) = List(2) { newUser() }
             val sub = unique()
@@ -83,6 +90,16 @@ class UserPersistenceAdapterTest(
             users.findCredential(alice.email) shouldBe LoginCredential(alice.id, "hash-1")
             users.findCredential(bob.email) shouldBe LoginCredential(bob.id, null)
             users.findCredential("${unique()}@example.com").shouldBeNull()
+        }
+
+        it("비밀번호가 그대로일 때만 바꾼다") {
+            val user = newUser()
+            users.replacePassword(user.id, "hash-1", "hash-2") shouldBe false // 아직 비밀번호가 없다
+            users.setPassword(user.id, "hash-1")
+            users.findById(user.id) shouldBe user.copy(hasPassword = true)
+            users.replacePassword(user.id, "hash-1", "hash-2") shouldBe true
+            users.replacePassword(user.id, "hash-1", "hash-3") shouldBe false
+            users.findCredential(user.email)?.passwordHash shouldBe "hash-2"
         }
 
         it("비밀번호가 그대로일 때만 잡는다") {

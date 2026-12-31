@@ -4,6 +4,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import kotlinx.coroutines.reactor.mono
+import org.raonpark.chessriend.shared.exception.EmailLoginRequiredException
 import org.raonpark.chessriend.shared.exception.SocialLoginRejectedException
 import org.raonpark.chessriend.user.adapter.`in`.web.AuthCookies
 import org.raonpark.chessriend.user.application.AuthProperties
@@ -59,7 +60,7 @@ class SocialLoginHandler(
                 mono<Void> {
                     if (error is SocialLoginRejectedException) log.warn { error.message }
                     else log.error(error) { "Google login callback failed" }
-                    finish(exchange, FAILURE_PATH)
+                    finish(exchange, if (error is EmailLoginRequiredException) REGISTERED_PATH else FAILURE_PATH)
                 }
             }
         }
@@ -89,7 +90,8 @@ class SocialLoginHandler(
         user.email.endsWith("@gmail.com", ignoreCase = true) || !user.getClaimAsString("hd").isNullOrBlank()
 
     companion object {
-        /** 프론트 로그인 페이지가 `error=google` 을 읽어 실패 문구를 보여 준다 */
+        // 프론트 로그인 페이지가 `error` 를 읽어 문구를 보여 준다
         const val FAILURE_PATH = "/login?error=google"
+        const val REGISTERED_PATH = "/login?error=registered"
     }
 }
