@@ -20,6 +20,12 @@ export function codeErrorMessage(error: unknown): string {
   return tooMany(error, '코드를 너무 많이 틀렸습니다.') ?? '가입에 실패했습니다. 다시 시도해 주세요.'
 }
 
+/** 로그인한 채로 비밀번호를 다시 물었을 때 틀렸거나 막힌 것. 그 밖의 실패면 undefined */
+export function passwordCheckError(error: unknown): string | undefined {
+  if (error instanceof ApiError && error.status === 400) return '비밀번호가 맞지 않습니다.'
+  return tooMany(error, '비밀번호를 너무 많이 틀렸습니다.')
+}
+
 /** 429면 언제 다시 할 수 있는지 올려 알린다 (한 시간부터는 시간으로) */
 function tooMany(error: unknown, reason: string): string | undefined {
   if (!(error instanceof ApiError) || error.status !== 429) return undefined

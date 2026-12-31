@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { leaveTo } from '../utils/leaveTo'
 import { clearPendingSignup } from '../utils/pendingSignup'
+import { changeNickname, changePassword, startGoogleLink, unlinkGoogle } from './accountApi'
 import {
   confirmPasswordReset,
   login,
@@ -65,5 +66,30 @@ export function useConfirmPasswordReset() {
   return useMutation({
     mutationFn: confirmPasswordReset,
     onSuccess: () => queryClient.setQueryData(authKeys.me(), null),
+  })
+}
+
+export function useChangeNickname() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: changeNickname,
+    onSuccess: (user) => queryClient.setQueryData(authKeys.me(), user),
+  })
+}
+
+/** @param onChanged 보낸 뒤에 입력칸이 닫혀도 부른다 (`mutate` 에 넘기면 부르지 않는다) */
+export function useChangePassword(onChanged: () => void) {
+  return useMutation({ mutationFn: changePassword, onSuccess: onChanged })
+}
+
+export function useStartGoogleLink() {
+  return useMutation({ mutationFn: startGoogleLink })
+}
+
+export function useUnlinkGoogle() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: unlinkGoogle,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.account() }),
   })
 }

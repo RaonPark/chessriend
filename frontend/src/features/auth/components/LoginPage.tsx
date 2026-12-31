@@ -12,12 +12,11 @@ import { GoogleLoginLink, OrDivider } from './GoogleLoginLink'
 /** 로그인 페이지. 시안 docs/mockups/login-ui.html A안 */
 export function LoginPage() {
   const [params] = useSearchParams()
-  // 백엔드 SocialLoginHandler.FAILURE_PATH 와 짝
-  const googleFailed = params.get('error') === 'google'
+  const googleError = googleErrorMessage(params.get('error'))
 
   return (
     <AuthCard title="로그인">
-      {googleFailed && <AuthError>구글 로그인에 실패했습니다. 다시 시도해 주세요.</AuthError>}
+      {googleError && <AuthError>{googleError}</AuthError>}
       <GoogleLoginLink label="Google로 로그인" />
       <OrDivider />
       <EmailLoginForm />
@@ -27,6 +26,16 @@ export function LoginPage() {
       </div>
     </AuthCard>
   )
+}
+
+/** 백엔드 SocialLoginHandler 의 FAILURE_PATH·REGISTERED_PATH 와 짝 */
+function googleErrorMessage(error: string | null): string | undefined {
+  switch (error) {
+    case 'google': return '구글 로그인에 실패했습니다. 다시 시도해 주세요.'
+    // 그 이메일의 계정이 있지만 이 구글 계정을 이을 수 없다. 다시 눌러도 같다
+    case 'registered': return '이메일과 비밀번호로 로그인해 주세요.'
+    default: return undefined
+  }
 }
 
 function EmailLoginForm() {

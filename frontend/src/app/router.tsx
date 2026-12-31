@@ -1,6 +1,6 @@
 import { createBrowserRouter, type RouteObject } from 'react-router-dom'
 import { Layout } from './Layout'
-import { ForgotPasswordPage, GuestOnly, LoginPage, RequireAuth, ResetPasswordPage, SignupPage } from '@/features/auth'
+import { AccountPage, ForgotPasswordPage, GuestOnly, LoginPage, RequireAuth, ResetPasswordPage, SignupPage } from '@/features/auth'
 import { GameListPage } from '@/features/game/components/GameListPage'
 import { GameDetailPage } from '@/features/game/components/GameDetailPage'
 import { ImportPage } from '@/features/game/components/ImportPage'
@@ -28,6 +28,7 @@ export const routes: RouteObject[] = [
           { path: 'games/:id', element: <GameDetailPage /> },
           { path: 'puzzles', element: <PuzzlePage /> },
           { path: 'import', element: <ImportPage /> },
+          { path: 'account', element: <AccountPage /> },
         ],
       },
     ],

@@ -18,8 +18,13 @@ describe('LoginPage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('구글 로그인에 실패했습니다. 다시 시도해 주세요.')
   })
 
-  it('모르는 error 값은 무시한다', () => {
-    renderWithProviders(<LoginPage />, { initialEntries: ['/login?error=other'] })
+  it('이미 이메일로 가입한 주소라 거절됐으면 이메일로 로그인하라고 알린다', () => {
+    renderWithProviders(<LoginPage />, { initialEntries: ['/login?error=registered'] })
+    expect(screen.getByRole('alert')).toHaveTextContent('이메일과 비밀번호로 로그인해 주세요.')
+  })
+
+  it.each(['other', 'constructor'])('모르는 error 값은 무시한다: %s', (error) => {
+    renderWithProviders(<LoginPage />, { initialEntries: [`/login?error=${error}`] })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
