@@ -85,7 +85,7 @@ cd frontend && pnpm build                # tsc -b && vite build
 
 같은 저장소를 macOS와 Windows에서 번갈아 쓴다. **맥 전용 경로·명령은 Windows에 맞춰 고치지 않는다. Windows용은 따로 둔다.**
 
-- **그대로 두는 맥 전용 항목**: `.claude/hooks/*.sh`(`/usr/bin/python3`·`osascript`), `settings.local.json`의 `serena`(`/Users/raonpark/...`), `application.yml`의 Stockfish 기본 경로(`/opt/homebrew/bin/stockfish`), `netty-resolver-dns-native-macos`
+- **그대로 두는 맥 전용 항목**: `.claude/hooks/*.sh`(`/usr/bin/python3`·`osascript`), `application.yml`의 Stockfish 기본 경로(`/opt/homebrew/bin/stockfish`), `netty-resolver-dns-native-macos`
 - **훅**: `settings.local.json`의 훅은 모두 `.claude/hooks/run-hook.sh <이름>`을 거친다. Windows(Git Bash)면 `.claude/hooks/windows/<이름>.sh`, 그 밖에는 기존 `.claude/hooks/<이름>.sh`를 실행한다. 훅을 고치거나 추가하면 **두 판을 함께** 맞춘다.
   - Windows 판은 도구가 없으면 검사를 말없이 건너뛴다. python이 없으면 대부분의 훅, `frontend/node_modules`가 없으면(`pnpm install` 전) `eslint-check`·`tsc-check`. 훅이 조용하다고 통과했다는 뜻은 아니다
 - **셸**: Bash 툴은 Git Bash(`./gradlew`), PowerShell에서는 `.\gradlew.bat`. 셸 스크립트는 LF(`.gitattributes`의 `*.sh text eol=lf`)

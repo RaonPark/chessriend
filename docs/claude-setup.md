@@ -65,6 +65,6 @@
 ## MCP 서버
 
 - `postgres`(`.mcp.json`): 로컬 DB 조회. Claude Code를 띄운 셸에 `POSTGRES_*` 환경 변수가 있어야 한다.
-- `postgresql`(`.claude/settings.local.json`): 로컬 DB 조회(`@modelcontextprotocol/server-postgres`).
-- `serena`(`.claude/settings.local.json`): LSP 기반 코드 분석. 경로가 macOS 기준이다.
-- `playwright`: 브라우저 확인.
+- `playwright`: 브라우저 확인. 저장소가 아니라 각자의 `~/.claude.json`에 등록한다.
+
+`settings.json`·`settings.local.json`의 `mcpServers` 키는 읽히지 않는다. 서버를 더할 때는 `.mcp.json`이나 `claude mcp add`를 쓰고 `claude mcp list`로 확인한다.

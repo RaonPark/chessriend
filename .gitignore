@@ -55,6 +55,10 @@ frontend/dist/
 
 ### Claude Code ###
 .claude/settings.json
+.claude/scheduled_tasks.lock
+
+### macOS ###
+.DS_Store
 
 ### Playwright MCP ###
 .playwright-mcp/

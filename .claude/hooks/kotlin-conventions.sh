@@ -25,6 +25,8 @@ violations=""
 for entry in "${checks[@]}"; do
   pat=${entry%%@@@*}
   msg=${entry#*@@@}
+  # 전역 예외 핸들러는 상태 코드를 정해야 해서 ResponseEntity 를 쓴다
+  [[ "$pat" == *ResponseEntity* && "$file_path" == */shared/exception/GlobalExceptionHandler.kt ]] && continue
   found=$(grep -nE "$pat" "$file_path" || true)
   if [[ -n "$found" ]]; then
     violations+="• $msg"$'\n'
