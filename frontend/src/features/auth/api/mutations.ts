@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { isAlreadyRegistered } from '../utils/authErrors'
 import { leaveTo } from '../utils/leaveTo'
 import { clearPendingSignup } from '../utils/pendingSignup'
-import { changeNickname, changePassword, startGoogleLink, unlinkGoogle } from './accountApi'
+import { changeNickname, changePassword } from './accountApi'
 import {
   confirmPasswordReset,
   login,
@@ -53,6 +54,9 @@ export function useVerifySignup() {
       clearPendingSignup() // 이미 쓴 코드라 남겨 두면 다음에 열었을 때 쓸 수 없는 코드 화면이 나온다
       return reloadMe()
     },
+    onError: (error) => {
+      if (isAlreadyRegistered(error)) clearPendingSignup() // 이 가입도 끝났다
+    },
   })
 }
 
@@ -80,16 +84,4 @@ export function useChangeNickname() {
 /** @param onChanged 보낸 뒤에 입력칸이 닫혀도 부른다 (`mutate` 에 넘기면 부르지 않는다) */
 export function useChangePassword(onChanged: () => void) {
   return useMutation({ mutationFn: changePassword, onSuccess: onChanged })
-}
-
-export function useStartGoogleLink() {
-  return useMutation({ mutationFn: startGoogleLink })
-}
-
-export function useUnlinkGoogle() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: unlinkGoogle,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.account() }),
-  })
 }

@@ -3,6 +3,7 @@ package org.raonpark.chessriend.user.application
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.raonpark.chessriend.shared.domain.ClientNetwork
+import org.raonpark.chessriend.shared.exception.EmailAlreadyRegisteredException
 import org.raonpark.chessriend.shared.exception.SignupCodeMismatchException
 import org.raonpark.chessriend.shared.exception.SignupUnavailableException
 import org.raonpark.chessriend.user.domain.EmailAddress
@@ -72,6 +73,6 @@ class EmailSignupService(
             // 마지막 기회까지 틀렸으면 다시 입력해도 소용없다
             throw if (signup.attempts >= SignupCode.MAX_FAILURES) SignupUnavailableException() else SignupCodeMismatchException()
         }
-        return accountWriter.completeSignup(signup)
+        return accountWriter.completeSignup(signup) ?: throw EmailAlreadyRegisteredException()
     }
 }

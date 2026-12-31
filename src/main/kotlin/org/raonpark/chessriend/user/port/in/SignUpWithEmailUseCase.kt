@@ -24,8 +24,9 @@ interface SignUpWithEmailUseCase {
     suspend fun resendCode(signupId: SignupId, network: ClientNetwork)
 
     /**
-     * 코드를 확인하고 가입을 끝낸 뒤 로그인한다. 같은 이메일의 계정이 있으면 그 계정에 비밀번호를 정한다.
+     * 코드를 확인하고 가입을 끝낸 뒤 로그인한다. 가입된 이메일인지는 코드로 주인임을 확인한 뒤에만 알려 준다.
      *
+     * @throws org.raonpark.chessriend.shared.exception.EmailAlreadyRegisteredException 이미 가입된 이메일. 있던 계정은 바뀌지 않는다
      * @throws org.raonpark.chessriend.shared.exception.SignupCodeMismatchException 코드가 틀림
      * @throws org.raonpark.chessriend.shared.exception.SignupUnavailableException 만료됐거나, 너무 많이 틀렸거나, 이미 끝난 가입
      * @throws org.raonpark.chessriend.shared.exception.SignupCodeLimitException 새 코드를 받아 가며 하루 동안 너무 많이 틀림

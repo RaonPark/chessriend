@@ -5,6 +5,11 @@ export function isGone(error: unknown): boolean {
   return error instanceof ApiError && error.status === 410
 }
 
+/** 가입하려는 이메일의 계정이 이미 있음 */
+export function isAlreadyRegistered(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 409
+}
+
 export function loginErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 401) return '이메일 또는 비밀번호가 맞지 않습니다.'
   return tooMany(error, '로그인을 너무 많이 시도했습니다.') ?? '로그인에 실패했습니다. 다시 시도해 주세요.'
@@ -20,7 +25,7 @@ export function codeErrorMessage(error: unknown): string {
   return tooMany(error, '코드를 너무 많이 틀렸습니다.') ?? '가입에 실패했습니다. 다시 시도해 주세요.'
 }
 
-/** 로그인한 채로 비밀번호를 다시 물었을 때 틀렸거나 막힌 것. 그 밖의 실패면 undefined */
+/** 비밀번호를 바꾸려고 넣은 지금 비밀번호가 틀렸거나 막힌 것. 그 밖의 실패면 undefined */
 export function passwordCheckError(error: unknown): string | undefined {
   if (error instanceof ApiError && error.status === 400) return '비밀번호가 맞지 않습니다.'
   return tooMany(error, '비밀번호를 너무 많이 틀렸습니다.')

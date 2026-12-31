@@ -164,6 +164,21 @@ describe('SignupPage', () => {
       expect(screen.getByRole('button', { name: /코드 다시 받기\s*\d+초/ })).toBeDisabled()
     })
 
+    it('이미 가입된 이메일이면 알리고 로그인으로 보낸다. 다 쓴 가입은 새로고침해도 다시 나오지 않는다', async () => {
+      server.use(http.post('/api/auth/signup/verify', failWith(409)))
+      renderCodeForm()
+      await userEvent.type(code(), '418203{Enter}')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('이미 가입된 이메일입니다. 로그인해 주세요.')
+      expect(screen.getByRole('link', { name: '로그인하기' })).toHaveAttribute('href', '/login')
+      expect(screen.queryByLabelText('인증 코드 6자리')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /코드 다시 받기/ })).not.toBeInTheDocument()
+      expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull()
+
+      await clickButton('이메일 바꾸기')
+      expect(screen.getByRole('heading', { name: '회원가입' })).toBeInTheDocument()
+    })
+
     it('다시 받기에 실패한 문구가 다음 코드 확인 결과를 가리지 않는다', async () => {
       server.use(
         http.post('/api/auth/signup/resend', failWith(503)),

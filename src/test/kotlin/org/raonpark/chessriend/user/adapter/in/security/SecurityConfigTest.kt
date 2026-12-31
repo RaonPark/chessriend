@@ -226,13 +226,14 @@ class SecurityConfigTest(
         it("같은 이메일의 다른 구글 계정은 로그인시키지 않는다") {
             val first = newAccount()
             loginWithGoogle(first).location shouldBe "http://localhost:5173/"
-            loginWithGoogle(first.copy(sub = "other-${first.sub}")).location shouldBe registered
+            loginWithGoogle(first.copy(sub = "other-${first.sub}")).location shouldBe failed
         }
 
         // 회사·학교 메일처럼 주인이 바뀌는 주소는, 옛 주인의 구글 계정에도 email_verified 가 true 로 남아 있다
         it("같은 이메일의 사용자가 있어도 구글이 지금 주인임을 보장하지 않는 주소면 잇지 않는다") {
             val account = newAccount()
-            users.insertIfEmailFree(account.email.lowercase(), "Bob").shouldNotBeNull()
+            val bob = users.insertIfEmailFree(account.email.lowercase(), "Bob").shouldNotBeNull()
+            users.setPassword(bob.id, "hash")
 
             val callback = loginWithGoogle(account)
 

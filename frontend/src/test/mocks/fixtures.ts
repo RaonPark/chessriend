@@ -37,7 +37,7 @@ export function createGameResponse(overrides: Partial<GameResponse & GameDetailR
 }
 
 export function createUser(overrides: Partial<User> = {}): User {
-  return { id: '1', email: 'alice@example.com', nickname: 'Alice Kim', ...overrides }
+  return { id: '1', email: 'alice@example.com', nickname: 'Alice Kim', hasPassword: true, ...overrides }
 }
 
 export function createPagedResponse<T>(

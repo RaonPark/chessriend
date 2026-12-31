@@ -45,7 +45,7 @@ class AuthCookies(properties: AuthProperties) {
         /** API 문서(`/swagger-ui.html`, `/v3/api-docs`)도 로그인해야 열리므로 `/api` 로 좁히지 않는다 */
         private const val ACCESS_PATH = "/"
 
-        /** 재발급·로그아웃과 구글에서 돌아오는 주소에만 보낸다 */
+        /** 재발급과 로그아웃에만 보낸다 */
         private const val REFRESH_PATH = "/api/auth"
     }
 }

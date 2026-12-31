@@ -134,8 +134,8 @@ open class SocialLoginRejectedException(reason: String) :
 /**
  * 그 이메일의 계정이 이미 있지만 외부 계정을 자동으로 이을 수 없음. 이메일과 비밀번호로 로그인해야 한다
  */
-class EmailAlreadyRegisteredException :
-    SocialLoginRejectedException("email is used by another account")
+class EmailLoginRequiredException :
+    SocialLoginRejectedException("email belongs to an account with a password")
 
 /**
  * 이메일 또는 비밀번호가 맞지 않음 (HTTP 401). 가입된 이메일인지 알 수 없게 둘을 구분하지 않는다
@@ -179,6 +179,12 @@ class MailDeliveryException(message: String, cause: Throwable? = null) :
  */
 class SignupCodeMismatchException :
     IllegalArgumentException("Signup code does not match")
+
+/**
+ * 가입하려는 이메일의 계정이 이미 있음 (HTTP 409). 인증 코드로 이메일 주인임을 확인한 뒤에만 던진다
+ */
+class EmailAlreadyRegisteredException :
+    ConflictException("Email is already registered")
 
 /**
  * 한때 유효했을 수 있지만 더는 쓸 수 없음 — 만료·사용됨·횟수 초과 (HTTP 410)

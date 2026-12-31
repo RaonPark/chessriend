@@ -1,16 +1,13 @@
 package org.raonpark.chessriend.user.port.`in`
 
 import org.raonpark.chessriend.shared.domain.ClientNetwork
-import org.raonpark.chessriend.user.domain.Account
 import org.raonpark.chessriend.user.domain.LoginTokens
 import org.raonpark.chessriend.user.domain.Nickname
 import org.raonpark.chessriend.user.domain.Password
 import org.raonpark.chessriend.user.domain.User
 
-/** 로그인한 사용자가 자기 계정을 보고 고친다 */
+/** 로그인한 사용자가 자기 계정을 고친다 */
 interface ManageAccountUseCase {
-
-    suspend fun getAccount(userId: Long): Account
 
     suspend fun changeNickname(userId: Long, nickname: Nickname): User
 

@@ -5,7 +5,6 @@ import { newPasswordError } from '../utils/credentials'
 import { AccountRowForm } from './AccountRow'
 import { AuthField } from './AuthField'
 import { AuthError } from './AuthNotice'
-import { UsernameHint } from './UsernameHint'
 
 interface ChangePasswordFormProps {
   email: string
@@ -33,7 +32,8 @@ export function ChangePasswordForm({ email, onChanged, onClose }: ChangePassword
   return (
     <AccountRowForm submitLabel="바꾸기" pendingLabel="바꾸는 중..." pending={change.isPending} onSubmit={submit} onCancel={onClose}>
       {change.isError && !rejected && <AuthError>비밀번호 변경에 실패했습니다. 다시 시도해 주세요.</AuthError>}
-      <UsernameHint email={email} />
+      {/* 비밀번호 관리자가 어느 계정의 비밀번호인지 알게 하는 보이지 않는 칸 */}
+      <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
       <AuthField
         label="지금 비밀번호"
         type="password"

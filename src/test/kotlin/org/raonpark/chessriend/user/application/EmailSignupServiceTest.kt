@@ -15,6 +15,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.raonpark.chessriend.shared.domain.ClientNetwork
+import org.raonpark.chessriend.shared.exception.EmailAlreadyRegisteredException
 import org.raonpark.chessriend.shared.exception.MailDeliveryException
 import org.raonpark.chessriend.shared.exception.MailRequestLimitException
 import org.raonpark.chessriend.shared.exception.SignupCodeLimitException
@@ -155,6 +156,12 @@ class EmailSignupServiceTest : DescribeSpec({
                 coEvery { accounts.completeSignup(signup(attempts)) } returns tokens
                 service.verify(id, SignupCode("418203"), network) shouldBe tokens
             }
+        }
+
+        it("코드가 맞아도 이미 가입된 이메일이면 EmailAlreadyRegisteredException") {
+            coEvery { signups.takeAttempt(any(), any(), any()) } returns signup(1)
+            coEvery { accounts.completeSignup(any()) } returns null
+            shouldThrow<EmailAlreadyRegisteredException> { service.verify(id, SignupCode("418203"), network) }
         }
 
         it("틀리면 다시 입력할 수 있고, 다섯 번째로 틀리면 그 코드는 끝난다") {

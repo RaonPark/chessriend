@@ -1,7 +1,7 @@
 package org.raonpark.chessriend.user.application
 
 import io.github.oshai.kotlinlogging.KotlinLogging
-import org.raonpark.chessriend.shared.exception.EmailAlreadyRegisteredException
+import org.raonpark.chessriend.shared.exception.EmailLoginRequiredException
 import org.raonpark.chessriend.shared.exception.SocialLoginRejectedException
 import org.raonpark.chessriend.user.domain.LoginTokens
 import org.raonpark.chessriend.user.domain.RefreshToken
@@ -46,7 +46,8 @@ class LoginService(
         loginSessionRepository.deleteByTokenHash(refreshToken.hash())
     }
 
-    private suspend fun findUserId(profile: SocialProfile): Long? = userRepository.recordIdentityLogin(profile)
+    private suspend fun findUserId(profile: SocialProfile): Long? =
+        userRepository.findByIdentity(profile.provider, profile.providerUserId)?.id
 
     /**
      * 처음 온 외부 계정. 같은 이메일의 사용자가 없으면 새로 만들고, 있으면 그 사용자에 잇는다.
@@ -56,7 +57,7 @@ class LoginService(
         val email = profile.normalizedEmail
         val userId = userRepository.insertIfEmailFree(email, profile.initialNickname)?.id
             ?: if (profile.emailOwnerGuaranteed) existingUserId(email) else return concurrentlyRegistered(profile)
-        if (userRepository.addIdentityIfFree(userId, profile)) {
+        if (userRepository.addIdentityIfFree(userId, profile.provider, profile.providerUserId)) {
             log.info { "Identity linked: userId=$userId, provider=${profile.provider}" }
             return userId
         }
@@ -68,6 +69,10 @@ class LoginService(
             ?: throw SocialLoginRejectedException("user disappeared while logging in")
 
     /** 같은 외부 계정의 첫 로그인이 동시에 두 번 들어왔으면 먼저 이은 쪽을 쓴다. 아니면 그 이메일은 다른 계정이 쓰고 있다 */
-    private suspend fun concurrentlyRegistered(profile: SocialProfile): Long =
-        findUserId(profile) ?: throw EmailAlreadyRegisteredException()
+    private suspend fun concurrentlyRegistered(profile: SocialProfile): Long {
+        findUserId(profile)?.let { return it }
+        val hasPassword = userRepository.findCredential(profile.normalizedEmail)?.passwordHash != null
+        throw if (hasPassword) EmailLoginRequiredException()
+        else SocialLoginRejectedException("email is used by another social account")
+    }
 }

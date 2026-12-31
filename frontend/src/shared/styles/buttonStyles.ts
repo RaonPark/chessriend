@@ -11,10 +11,6 @@ export const BTN_PRIMARY =
 export const BTN_SECONDARY =
   'inline-flex items-center justify-center gap-1.5 rounded-md border border-stone-300 bg-white px-3.5 py-2 text-[13px] font-semibold text-stone-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-stone-700 dark:bg-transparent dark:text-stone-200 dark:hover:bg-white/[0.06]'
 
-/** 되돌리기 어려운 일을 확정하는 버튼 — 확인 창 안에서만 (구글 연결 끊기) */
-export const BTN_DANGER =
-  'inline-flex items-center justify-center gap-1.5 rounded-md bg-red-600 px-4 py-2 text-[13px] font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50'
-
 /** 아이콘만 있는 버튼 (32×32) — aria-label 필수 */
 export const ICON_BTN =
   'inline-flex h-8 w-8 items-center justify-center rounded-md text-stone-500 transition hover:bg-stone-200/60 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-white/[0.06] dark:hover:text-white'

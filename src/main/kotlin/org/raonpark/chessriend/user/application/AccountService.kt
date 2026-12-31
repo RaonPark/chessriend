@@ -3,8 +3,6 @@ package org.raonpark.chessriend.user.application
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.raonpark.chessriend.shared.domain.ClientNetwork
 import org.raonpark.chessriend.shared.exception.PasswordMismatchException
-import org.raonpark.chessriend.shared.exception.UnauthorizedException
-import org.raonpark.chessriend.user.domain.Account
 import org.raonpark.chessriend.user.domain.LoginTokens
 import org.raonpark.chessriend.user.domain.Nickname
 import org.raonpark.chessriend.user.domain.Password
@@ -25,9 +23,6 @@ class AccountService(
     private val passwordHasher: PasswordHasher,
     private val accountWriter: EmailAccountWriter,
 ) : ManageAccountUseCase {
-
-    override suspend fun getAccount(userId: Long): Account =
-        userRepository.findAccount(userId) ?: throw UnauthorizedException("User no longer exists")
 
     override suspend fun changeNickname(userId: Long, nickname: Nickname): User {
         userRepository.setNickname(userId, nickname.value)

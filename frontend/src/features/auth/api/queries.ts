@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { fetchAccount } from './accountApi'
 import { fetchMe } from './authApi'
 import { authKeys } from './queryKeys'
 
@@ -12,15 +11,5 @@ export function useMe() {
     queryKey: authKeys.me(),
     queryFn: fetchMe,
     staleTime: Infinity,
-  })
-}
-
-/** 계정 페이지의 로그인 수단. 다른 탭이나 메일 링크에서 바뀔 수 있어 열 때마다 다시 읽고, 떠나면 남기지 않는다 */
-export function useAccount() {
-  return useQuery({
-    queryKey: authKeys.account(),
-    queryFn: fetchAccount,
-    staleTime: 0,
-    gcTime: 0,
   })
 }

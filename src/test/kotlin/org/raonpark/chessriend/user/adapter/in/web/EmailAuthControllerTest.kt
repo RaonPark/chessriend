@@ -82,10 +82,13 @@ class EmailAuthControllerTest(
         expectStatus().isNoContent.returnResult(Void::class.java).responseCookies.toSingleValueMap()
             .mapValues { it.value.value }
 
-    fun signUp(email: String, password: String = "password-1"): Map<String, String> {
+    /** 가입을 시작하고, 메일로 받은 코드를 넣는다 */
+    fun finishSignup(email: String, password: String): WebTestClient.ResponseSpec {
         val signupId = startSignup(email, password)
-        return post("/signup/verify", "signupId" to signupId, "code" to mailbox.codeFor(email)).loginCookies()
+        return post("/signup/verify", "signupId" to signupId, "code" to mailbox.codeFor(email))
     }
+
+    fun signUp(email: String, password: String = "password-1") = finishSignup(email, password).loginCookies()
 
     fun login(email: String, password: String) = post("/login", "email" to email, "password" to password)
 
@@ -277,15 +280,29 @@ class EmailAuthControllerTest(
     }
 
     describe("같은 이메일은 한 계정") {
-        it("구글로 쓰던 사람이 이메일로 가입하면 그 계정에 비밀번호가 생기고, 구글 로그인도 끊기지 않는다") {
+        it("구글로 가입한 이메일로 다시 가입하면 409. 비밀번호가 생기지 않고 구글 로그인은 그대로다") {
             val email = newEmail()
-            val profile = google(email)
-            val byGoogle = socialLogin.login(profile)
+            val byGoogle = socialLogin.login(google(email))
 
-            val byEmail = signUp(email)
+            finishSignup(email, "password-1").expectStatus().isEqualTo(409).expectCookie().doesNotExist("access_token")
 
-            userId(byEmail) shouldBe userId(mapOf("access_token" to byGoogle.accessToken.value))
+            login(email, "password-1").expectStatus().isUnauthorized
             refresh(mapOf("refresh_token" to byGoogle.refreshToken.value)).expectStatus().isNoContent
+        }
+
+        it("이메일로 가입한 사람이 다시 가입해도 409. 비밀번호와 로그인이 바뀌지 않고, 그 코드는 다시 쓸 수 없다") {
+            val email = newEmail()
+            val before = signUp(email, "password-1")
+            clock.advance(61.seconds)
+
+            val signupId = startSignup(email, "password-2")
+            fun verify() = post("/signup/verify", "signupId" to signupId, "code" to mailbox.codeFor(email)).expectStatus()
+            verify().isEqualTo(409)
+            verify().isEqualTo(410)
+
+            login(email, "password-2").expectStatus().isUnauthorized
+            login(email, "password-1").expectStatus().isNoContent
+            refresh(before).expectStatus().isNoContent
         }
 
         it("이메일로 가입한 사람이 구글로 로그인하면 그 계정에 이어지고, 비밀번호도 그대로 쓴다") {
@@ -296,40 +313,12 @@ class EmailAuthControllerTest(
             login(email, "password-1").expectStatus().isNoContent
         }
 
-        it("이미 이메일로 가입한 사람이 다시 가입하면 새 비밀번호로 바뀌고 다른 기기는 로그아웃된다") {
-            val email = newEmail()
-            val before = signUp(email, "password-1")
-            clock.advance(61.seconds)
-
-            val after = signUp(email, "password-2")
-
-            userId(after) shouldBe userId(before)
-            refresh(before).expectStatus().isUnauthorized
-            refresh(after).expectStatus().isNoContent
-            login(email, "password-1").expectStatus().isUnauthorized
-            login(email, "password-2").expectStatus().isNoContent
-        }
-
-        it("다시 가입해 비밀번호를 바꾸면 전에 받은 재설정 링크는 쓸 수 없다") {
-            val email = newEmail()
-            signUp(email, "password-1")
-            clock.advance(61.seconds)
-            val token = mailbox.issueResetToken(email) { post("/password-reset", "email" to email).expectStatus().isNoContent }
-            clock.advance(61.seconds)
-
-            signUp(email, "password-2")
-
-            post("/password-reset/confirm", "token" to token, "password" to "password-3").expectStatus().isEqualTo(410)
-            login(email, "password-2").expectStatus().isNoContent
-        }
-
-        it("구글로만 쓰던 사람도 재설정 링크로 비밀번호를 만들 수 있다") {
+        it("구글로 가입한 사람이 비밀번호를 재설정하려 하면 응답은 같지만 메일은 가지 않는다") {
             val email = newEmail()
             socialLogin.login(google(email))
-            login(email, "password-1").expectStatus().isUnauthorized
-            val token = mailbox.issueResetToken(email) { post("/password-reset", "email" to email).expectStatus().isNoContent }
-            post("/password-reset/confirm", "token" to token, "password" to "password-1").expectStatus().isNoContent
-            login(email, "password-1").expectStatus().isNoContent
+            post("/password-reset", "email" to email).expectStatus().isNoContent.expectBody().isEmpty
+            Thread.sleep(300)
+            mailbox.links[email].shouldBeNull()
         }
     }
 }) {

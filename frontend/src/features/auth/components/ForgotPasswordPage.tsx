@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useRequestPasswordReset } from '../api/mutations'
-import { RESET_MAIL_RESEND_MS } from '../constants'
 import { mailErrorMessage } from '../utils/authErrors'
 import { emailError } from '../utils/credentials'
 import { AuthCard } from './AuthCard'
@@ -9,6 +8,9 @@ import { AuthField } from './AuthField'
 import { AuthError } from './AuthNotice'
 import { AUTH_BTN_PRIMARY, AUTH_LINK } from './authStyles'
 import { ResendButton } from './ResendButton'
+
+/** 백엔드 AuthMailLimiter.RESEND_AFTER 와 짝 */
+const RESEND_AFTER_MS = 60_000
 
 /** 비밀번호 재설정 메일 요청. 가입되지 않은 이메일이어도 같은 화면이 나온다. 시안 docs/mockups/login-ui.html A안 */
 export function ForgotPasswordPage() {
@@ -21,7 +23,7 @@ export function ForgotPasswordPage() {
   const error = emailError(email)
 
   function send() {
-    request.mutate(email, { onSuccess: () => setResendAt(Date.now() + RESET_MAIL_RESEND_MS) })
+    request.mutate(email, { onSuccess: () => setResendAt(Date.now() + RESEND_AFTER_MS) })
   }
 
   function submit(event: FormEvent) {
