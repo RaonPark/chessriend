@@ -191,6 +191,18 @@ describe('ImportPage', () => {
       expect(within(results).getByRole('link', { name: '내 게임에서 보기' })).toHaveAttribute('href', '/games')
     })
 
+    it('중단 버튼이 그 자리에서 가져오기 시작 버튼으로 바뀌지 않는다 (같은 요소면 브라우저가 폼을 보내 다시 시작한다)', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ImportPage />)
+      await startImport(user)
+
+      const stop = screen.getByRole('button', { name: '중단' })
+      await user.click(stop)
+
+      // jsdom은 누르는 도중의 화면 갱신을 재현하지 못해, 원인인 요소 재사용을 직접 본다
+      expect(screen.getByRole('button', { name: '가져오기 시작' })).not.toBe(stop)
+    })
+
     it('게임 없이 끝나면 오류가 아니라 새 게임이 없다는 안내를 보여 준다', async () => {
       const user = userEvent.setup()
       renderWithProviders(<ImportPage />)

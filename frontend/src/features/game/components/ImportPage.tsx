@@ -254,13 +254,14 @@ function OnlineImportForm({ importer }: { importer: Importer }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 border-t border-stone-200 pt-5 dark:border-stone-800">
+          {/* key가 다르지 않으면 두 버튼이 같은 DOM 요소라, 중단을 누르는 순간 submit으로 바뀌어 가져오기가 다시 시작된다 */}
           {isImporting ? (
-            <button type="button" onClick={cancelImport} className={BTN_STOP}>
+            <button key="stop" type="button" onClick={cancelImport} className={BTN_STOP}>
               <Icon name="stop" />
               중단
             </button>
           ) : (
-            <button type="submit" disabled={!username.trim() || cooldownSeconds > 0} className={`${BTN_PRIMARY} px-5`}>
+            <button key="start" type="submit" disabled={!username.trim() || cooldownSeconds > 0} className={`${BTN_PRIMARY} px-5`}>
               <Icon name="download" />
               가져오기 시작
             </button>
