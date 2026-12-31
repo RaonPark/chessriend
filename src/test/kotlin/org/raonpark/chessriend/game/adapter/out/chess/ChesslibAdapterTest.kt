@@ -133,6 +133,31 @@ class ChesslibAdapterTest : DescribeSpec({
             ctx.isAtRisk shouldBe false
         }
 
+        it("a1=Q : 승격한 퀸을 룩이 잡고 비숍이 되잡음(Rxa1 Bxa1) — 폰을 주고 룩을 얻은 것이라 isAtRisk=false") {
+            // 실제 경기 360951594579132416 의 43...a1=Q 직전
+            val ctx = adapter.analyzeMove("2k5/2p2p2/4b3/4P1p1/3b2P1/7p/p4P1P/3R1K2 b - - 3 43", "a1=Q")!!
+            ctx.piece shouldBe PieceKind.PAWN
+            ctx.captured.shouldBeNull()
+            ctx.isAtRisk shouldBe false
+        }
+
+        it("g1=Q+ : 승격한 퀸이 되잡지 못하고 잡혀도(Bxg1) 잃은 것은 폰 하나라 isAtRisk=false") {
+            // 실제 경기 351049825464090624 의 34...g1=Q+ 직전
+            val ctx = adapter.analyzeMove("6k1/5p1p/Q7/3P4/1P1B4/P4q2/6pK/8 b - - 1 34", "g1=Q+")!!
+            ctx.isAtRisk shouldBe false
+        }
+
+        it("a1=N : 나이트로 승격해 잡혀도(Rxa1) 잃은 것은 폰 하나라 isAtRisk=false") {
+            val ctx = adapter.analyzeMove("6k1/8/8/8/8/8/p7/3R1K2 b - - 0 1", "a1=N")!!
+            ctx.isAtRisk shouldBe false
+        }
+
+        it("bxa1=Q : 룩을 잡으며 승격한 퀸이 잡혀도(Rxa1) 폰을 주고 룩을 얻은 것이라 isAtRisk=false") {
+            val ctx = adapter.analyzeMove("6k1/8/8/8/8/8/1p6/R2R1K2 b - - 0 1", "bxa1=Q")!!
+            ctx.captured shouldBe PieceKind.ROOK
+            ctx.isAtRisk shouldBe false
+        }
+
         it("킹은 지켜지는 기물을 잡을 수 없음 → 킹만 노리고 방어된 비숍은 희생 아님") {
             // 백 비숍 f7(폰 g6이 지킴)을 흑 킹 g8만 노림
             val ctx = adapter.analyzeMove("6k1/8/6P1/8/2B5/8/8/6K1 w - - 0 1", "Bf7+")!!
