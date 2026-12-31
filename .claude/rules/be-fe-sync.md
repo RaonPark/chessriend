@@ -19,8 +19,8 @@ paths:
 | 패치 종류 (`MAJOR`·`MINOR`·`PATCH`) | `patchnote/domain/PatchVersion.kt` `PatchType` (버전 모양으로 정한다) | `features/patchnote/types/patchNote.ts` `PatchType` + `utils/patchVersion.ts` `PATCH_TYPE_LABELS` 라벨 + `components/PatchNoteBadges.tsx` `TYPE_CHIP_COLORS` 색 |
 | 분석이 막힌 이유 (`CONCURRENT_LIMIT`) | `game/domain/analysis/AnalysisLimit.kt` `AnalysisBlockReason` | `features/game/types/game.ts` `AnalysisBlockReason` + `components/GameViewer.tsx` `ANALYSIS_BLOCK_MESSAGES` 문구 |
 | 이메일·비밀번호·닉네임 규칙 (254자, 8자 이상 128자 이하, 50자) | `user/domain/EmailLogin.kt` `EmailAddress`·`Password`, `User.MAX_NICKNAME_LENGTH` | `features/auth/utils/credentials.ts` |
-| 재설정 메일 다시 보내기 60초 (가입 코드는 응답의 `resendAfterSeconds`를 쓴다) | `user/application/AuthLimiters.kt` `AuthMailLimiter.RESEND_AFTER` | `features/auth/constants.ts` `RESET_MAIL_RESEND_MS` |
-| 구글 콜백이 돌려보내는 주소 (`/login?error=google`·`registered`, `/account?google=linked`·`used`·`failed`) | `user/adapter/in/security/SocialLoginHandler.kt` `*_PATH` | `features/auth/components/LoginPage.tsx` `googleErrorMessage` + `types/account.ts` `GoogleLinkOutcome`·`components/AccountPage.tsx` `NOTICES` |
+| 재설정 메일 다시 보내기 60초 (가입 코드는 응답의 `resendAfterSeconds`를 쓴다) | `user/application/AuthLimiters.kt` `AuthMailLimiter.RESEND_AFTER` | `features/auth/components/ForgotPasswordPage.tsx` `RESEND_AFTER_MS` |
+| 구글 로그인에 실패했을 때 돌려보내는 주소 (`/login?error=google`·`registered`) | `user/adapter/in/security/SocialLoginHandler.kt` `*_PATH` | `features/auth/components/LoginPage.tsx` `googleErrorMessage` |
 | 재설정 링크 주소 `/reset-password#token=` | `user/application/PasswordResetService.kt` `RESET_PATH` | `app/router.tsx` + `features/auth/components/ResetPasswordPage.tsx` |
 | API로 나가는 enum | `GameSource`, `TimeCategory`, `RatingBand`, `OwnerOutcome`, `PuzzleOutcome`, `PuzzleMode`, `GamePhase`, `Color` | 같은 이름의 유니온 타입 (`OwnerOutcome`은 `GameOutcomeFilter`, `Color`는 `color: 'WHITE' \| 'BLACK'`) |
 

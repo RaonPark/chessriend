@@ -62,7 +62,6 @@
 |---|---|---|
 | `BTN_PRIMARY` | 호두나무 채움, 흰 글자 (다크: 밝은 갈색 + 어두운 글자) | 게임 가져오기, 가져오기 시작, 다음 퍼즐 |
 | `BTN_SECONDARY` | 흰 바탕 + `stone-300` 테두리 | 다시 시도, 필터 초기화, 경기 보러 가기 |
-| `BTN_DANGER` | 빨강 채움, 흰 글자 — 확인 창 안에서만 | 구글 연결 끊기 |
 | `ICON_BTN` | 32×32 아이콘만 — `aria-label` 필수 | 폴더 메뉴, 설정 |
 | `ICON_BTN_DANGER` | 빨간 아이콘 버튼 | 폴더 삭제 |
 
@@ -100,7 +99,6 @@
 | `<Switch checked onChange label>` | `role="switch"` 켜고 끄기. 켜면 `brand`. 「분석한 게임만」·「푼 퍼즐 포함」 |
 | `<Dropdown>` | 네이티브 `<select>` 대신 |
 | `<ConfirmDialog>` + `useConfirm()` | `confirm()`·`alert()` 대신. `variant: 'default'`면 확인 버튼이 `brand`, `'danger'`면 빨강. `confirmLabel`만 주면 버튼 하나 |
-| `<DialogFrame title onClose>` | 확인 창의 틀(앱 아이콘 + 제목). 입력칸이 필요한 확인 창에 쓰고, 열려 있을 때만 그린다 |
 | `<ContextMenu>` | 우클릭 메뉴 (항목: 액션 / `separator` / `heading`) |
 | `<AppIcon size>` | 앱 아이콘(호두나무 타일 + 비숍). 머리글 로고·확인 창 제목 옆. 탭 아이콘은 `public/favicon.svg`, 홈 화면은 `public/apple-touch-icon.png` |
 | `<ChessKing color size>` | 백·흑 킹. 다크 모드의 흑 킹은 `KingIcon`(game)처럼 밝은 윤곽선을 준다 |

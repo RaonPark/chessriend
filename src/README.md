@@ -49,12 +49,12 @@ src/main/kotlin/org/raonpark/chessriend/
 │           ├── engine/       # Stockfish UCI 프로세스 풀 (Bulkhead·stop 재사용)
 │           └── chess/        # chesslib 어댑터(PGN 파싱·FEN 재구성·퍼즐 테마 판정)·리체스 오프닝 표 → README (adapter/)
 ├── user/                  # 사용자·로그인, 경로별 접근 규칙 → README
-│   ├── domain/            # User, Account, SocialProfile, LoginTokens
+│   ├── domain/            # User, SocialProfile, LoginTokens
 │   ├── application/       # 로그인·가입·재설정·계정 서비스, 횟수 제한, AuthProperties
 │   ├── port/              # in: 로그인·세션·내 정보·계정 / out: Repository, AccessTokenIssuer
 │   └── adapter/
 │       ├── in/web/        # AuthController, EmailAuthController, UserController, AccountController, 쿠키
-│       ├── in/security/   # SecurityConfig, 구글 로그인·연결 처리
+│       ├── in/security/   # SecurityConfig, 구글 로그인 처리
 │       └── out/           # persistence/ jOOQ, token/ JWT
 ├── patchnote/             # 앱 안 패치 노트 — DB 없이 docs/patch-notes 마크다운을 읽는다 → README
 │   ├── domain/            # PatchNote, PatchVersion(버전 비교·종류 MAJOR/MINOR/PATCH)
@@ -123,7 +123,6 @@ databaseClient.sql(sql).bind(index, value)...
 | V12 | `puzzles.mode`(전술·내 실수)와 내 실수 퍼즐 컬럼, 퍼즐 생성 표시를 종류별로 |
 | V13 | `users`, `user_identities`(구글 계정 연결), `login_sessions`(리프레시 토큰 해시) |
 | V14 | `users.password_hash`, `email_signups`(코드 확인을 기다리는 가입), `password_resets`(재설정 링크 해시) |
-| V15 | `user_identities.email`(연결된 구글 계정의 주소, 화면 표시용) |
 
 이미 병합된 마이그레이션은 수정하지 않는다(훅 `flyway-guard.sh`가 차단). 변경이 필요하면 새 버전을 추가한다.
 
@@ -296,21 +295,18 @@ nginx·로드밸런서 뒤에서는 모든 요청이 프록시 IP로 보여, 그
 | 메서드 | 경로 | 설명 |
 |--------|------|------|
 | `GET` | `/api/auth/oauth2/authorization/google` | 구글 로그인 시작 → 302. 브라우저로 연다(fetch 아님) |
-| `GET` | `/api/auth/oauth2/callback/google` | 구글이 돌려보내는 주소. 성공 302 `/`, 실패 302 `/login?error=google`(그 이메일의 계정이 이미 있으면 `error=registered`). 연결하러 다녀왔으면 302 `/account?google=linked\|used\|failed` |
+| `GET` | `/api/auth/oauth2/callback/google` | 구글이 돌려보내는 주소. 성공 302 `/`, 실패 302 `/login?error=google`. 이메일과 비밀번호로 로그인해야 하는 계정이면 `error=registered` |
 | `POST` | `/api/auth/refresh` | 액세스 토큰 재발급 → 204. 로그인이 끝났으면 401 |
 | `POST` | `/api/auth/logout` | 로그아웃 → 204 (이미 로그아웃이어도 204) |
 | `POST` | `/api/auth/signup` | 이메일 가입 시작, 코드 메일 발송 `{email, password}` → 201 `{signupId, resendAfterSeconds}`. 메일 발송 실패 503 |
 | `POST` | `/api/auth/signup/resend` | 코드 다시 받기 `{signupId}` → `{resendAfterSeconds}`. 없는 가입 410 |
-| `POST` | `/api/auth/signup/verify` | 코드 확인 후 로그인 `{signupId, code}` → 204. 틀림 400, 만료·5번 틀림 410, 새 코드를 받아 가며 너무 많이 틀림 429 |
+| `POST` | `/api/auth/signup/verify` | 코드 확인 후 로그인 `{signupId, code}` → 204. 틀림 400, 이미 가입된 이메일 409, 만료·5번 틀림 410, 새 코드를 받아 가며 너무 많이 틀림 429 |
 | `POST` | `/api/auth/login` | 이메일 로그인 `{email, password}` → 204. 틀림 401, 너무 많이 틀림 429 |
 | `POST` | `/api/auth/password-reset` | 재설정 메일 요청 `{email}` → 204 (가입되지 않은 이메일이어도 같다) |
 | `POST` | `/api/auth/password-reset/confirm` | 새 비밀번호 `{token, password}` → 204, 모든 기기 로그아웃. 만료됐거나 쓴 링크 410 |
-| `GET` | `/api/users/me` | 로그인한 사용자 `{id, email, nickname}` |
+| `GET` | `/api/users/me` | 로그인한 사용자 `{id, email, nickname, hasPassword}`. 구글로 가입했으면 `hasPassword`가 false |
 | `PATCH` | `/api/users/me` | 닉네임 변경 `{nickname}` → 바뀐 사용자. 비었거나 50자 초과 400 |
-| `GET` | `/api/users/me/account` | 로그인 수단 `{hasPassword, google}`. `google`은 `{email}` 또는 null(연결 안 됨) |
 | `POST` | `/api/users/me/password` | 비밀번호 변경 `{currentPassword, newPassword}` → 204, 다른 기기 로그아웃. 틀림 400, 너무 많이 틀림 429 |
-| `POST` | `/api/users/me/google/link` | 구글 연결 시작 `{password}` → `{authorizationUrl}`(브라우저가 이동할 주소). 틀림 400, 429 |
-| `POST` | `/api/users/me/google/unlink` | 구글 연결 끊기 `{password}` → 204, 다른 기기 로그아웃. 틀렸거나 비밀번호가 없음 400, 429 |
 
 메일을 보내는 세 주소는 너무 자주 부르면 429와 `Retry-After`를 준다. 횟수는 [`user/README.md`](main/kotlin/org/raonpark/chessriend/user/README.md)에 있다.
 

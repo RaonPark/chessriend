@@ -18,7 +18,6 @@ paths:
 |------------|-----|
 | `<select>` | `<Dropdown>` from `@/shared/components/Dropdown` |
 | `confirm()` / `alert()` | `<ConfirmDialog>` from `@/shared/components/ConfirmDialog` + `useConfirm()` from `@/shared/hooks/useConfirm` |
-| 입력칸이 있는 확인 창 | `<DialogFrame>` from `@/shared/components/DialogFrame` (`<ConfirmDialog>`와 같은 틀) |
 | Loading state | `<LoadingSpinner>` from `@/shared/components/LoadingSpinner` |
 | Error state | `<ErrorMessage>` from `@/shared/components/ErrorMessage` |
 | 앱 아이콘·로고 (`♞` 글자 대신) | `<AppIcon>` from `@/shared/components/AppIcon` |
@@ -27,7 +26,7 @@ paths:
 | 삭제 아이콘 버튼 | `<TrashIcon>` from `@/shared/components/TrashIcon` |
 | 선 아이콘 (화살표·폴더·체크 등) | `<Icon name="…">` from `@/shared/components/Icon` (Lucide path — 새 아이콘은 `ICON_PATHS`에 더한다) |
 | 켜고 끄기 | `<Switch>` from `@/shared/components/Switch` |
-| 버튼 클래스 직접 쓰기 | `BTN_PRIMARY`·`BTN_SECONDARY`·`BTN_DANGER`·`ICON_BTN`·`ICON_BTN_DANGER` from `@/shared/styles/buttonStyles` |
+| 버튼 클래스 직접 쓰기 | `BTN_PRIMARY`·`BTN_SECONDARY`·`ICON_BTN`·`ICON_BTN_DANGER` from `@/shared/styles/buttonStyles` |
 | 왼쪽 메뉴 항목 색 | `NAV_ITEM_ACTIVE`·`NAV_ITEM_IDLE`·`NAV_ITEM_MUTED` from `@/shared/styles/navStyles` |
 
 ## Design Tokens & UI Patterns
