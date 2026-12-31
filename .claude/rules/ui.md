@@ -26,6 +26,7 @@ paths:
 | 삭제 아이콘 버튼 | `<TrashIcon>` from `@/shared/components/TrashIcon` |
 | 선 아이콘 (화살표·폴더·체크 등) | `<Icon name="…">` from `@/shared/components/Icon` (Lucide path — 새 아이콘은 `ICON_PATHS`에 더한다) |
 | 켜고 끄기 | `<Switch>` from `@/shared/components/Switch` |
+| 수 분류 기호 (`!!` `??` `!?` 등)와 보드 위 ✓·✗ | `<MoveMark>`·`<BoardBadge>`·`<MoveChip>` from `@/features/game` |
 | 버튼 클래스 직접 쓰기 | `BTN_PRIMARY`·`BTN_SECONDARY`·`ICON_BTN`·`ICON_BTN_DANGER` from `@/shared/styles/buttonStyles` |
 | 왼쪽 메뉴 항목 색 | `NAV_ITEM_ACTIVE`·`NAV_ITEM_IDLE`·`NAV_ITEM_MUTED` from `@/shared/styles/navStyles` |
 
@@ -48,14 +49,14 @@ See `frontend/DESIGN_SYSTEM.md` for full specification:
 | Analysis (variations) | indigo |
 | Saved (saved variations) | emerald |
 | Error / Danger | `loss` (아이콘 삭제 버튼은 red) |
-| Classification: Brilliant | cyan |
-| Classification: Only move (!) | sky |
-| Classification: Blunder | red |
-| Classification: Mistake | orange |
-| Classification: Inaccuracy | yellow |
-| Interesting (!?) — 사용자 수동 표시 | fuchsia |
+| Classification: Brilliant (!!) | `brilliant` 청록 |
+| Classification: Only move (!) | `only` 파랑 |
+| Classification: Blunder (??) | `blunder` 벽돌 |
+| Classification: Mistake (?) | `mistake` 황토 |
+| Classification: Inaccuracy (?!) | `inaccuracy` 올리브 |
+| Interesting (!?) — 사용자 수동 표시 | `interesting` 자두 |
 
-> 분류 기호·색의 단일 출처: `features/game/utils/moveSymbols.ts`(글자색 `className`, 보드 배지·칩 채움색 `badgeClassName` — `MOVE_SYMBOLS`·`INTERESTING_MARK`), 기보 칸 배경색은 `MoveList.tsx`의 `CLASSIFICATION_BG`. 색을 바꿀 때 두 곳과 이 표를 함께 맞춘다.
+> 색 값은 `src/index.css`의 `@theme`, 기호·이름·색 클래스의 단일 출처는 `features/game/utils/moveSymbols.ts`다. 기호를 직접 그리지 않고 `MoveMark`(줄 안)·`BoardBadge`(보드 위)·`MoveChip`(현재 수)을 쓴다.
 
 ## Class Order
 

@@ -167,6 +167,8 @@ src/
 | `PlayerBar` | 복기 패널 상단 대국자 두 줄 — 결과·시계·잡은 기물·분류 개수·평균 cp loss |
 | `EvalGraph` | 수별 백 승률 그래프 — 블런더·실수 점 표시, 클릭 시 해당 수로 이동 |
 | `GameBoard` | react-chessboard 래퍼 — 이동 힌트·화살표·방금 둔 수·수 피드백 배지 |
+| `BoardBadge` | 도착 칸 모서리에 걸치는 분류·정답 배지. 복기·퍼즐·오픈페이지 보드 공용(`@/features/game` export) |
+| `MoveMark` / `MoveChip` | 줄 안의 분류 기호 딱지 / 현재 수의 분류 칩(`@/features/game` export) |
 | `PromotionPicker` | 프로모션 기물 고르기 — 보드 위에 겹쳐 띄움. 복기·퍼즐 보드 공용(`@/features/game` export) |
 | `MoveList` | 2열 기보, 변형선 표시·저장·우클릭 삭제, 현재 수 자동 스크롤 |
 | `PuzzleLineSaveButton` | `&line=` 저장 전 변형선이 있을 때 뜨는 일괄 저장 버튼 |
@@ -203,7 +205,7 @@ src/
 | `utils/analysisLine` | 분석 보드용 정답 메인라인 + 사용자 변형선 상태 모델 |
 | `utils/puzzleCompare` | 「내 실전과 비교」용 실전 수·정답 첫 수 장면 계산 |
 | `utils/gameLink` | 「경기 보러 가기」 URL 생성 (`?move=`, 놓친 퍼즐·내 실수 퍼즐은 `&line=` 포함) |
-| `utils/mistakeFilters` | 내 실수 종류·장면 라벨과 고른 메뉴 → 요청 파라미터 변환 |
+| `utils/mistakeFilters` | 퍼즐 종류·장면 라벨과 고른 메뉴 → 요청 파라미터 변환 |
 
 > **설계 원칙**: 풀기 전에는 테마·상대 정보·정답 길이를 숨기고 기보 클릭을 막는다(답 노출 방지).
 
