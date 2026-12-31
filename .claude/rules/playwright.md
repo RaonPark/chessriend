@@ -70,6 +70,6 @@ paths:
 - **분석 한도**: 방문자당 동시 1건, IP당 동시 2건(하루 횟수 제한은 없다). 막히면 **게임 분석**이 꺼지고 「다른 게임을 분석하고 있습니다.」, API는 429 + `Retry-After`. 상태: `GET /api/games/{gameId}/analysis/run/status`(헤더 `X-Visitor-Id`) → `{blockedBy}`
 - **화면 경로**: `/`(로그인 전 첫 화면, 로그인했으면 `/games`로) · `/login` · `/signup`(가입 → 코드 입력) · `/forgot-password` · `/reset-password#token=…` · `/games`(목록) · `/games/:id`(복기, `?move=N`이면 그 수에서 열림, `&line=uci,uci`가 붙으면 그 장면에 저장 전 변형선 + 「변형선 저장」 버튼 — 퍼즐 → 경기 보러 가기) · `/puzzles`(퍼즐 — 「전술 | 내 실수」 탭. 좁은 화면에선 왼쪽 메뉴 안 세그먼트가 숨어 있어 `button:has-text("내 실수"):visible`로 누른다) · `/import` · `/patch-notes`(패치 노트 — 주소에 버전이 없고 화면 안에서 고른다)
 - **패치 노트 API**: `GET /api/patch-notes`(목록, 본문 없음) · `GET /api/patch-notes/{version}`(본문 `content` 포함, 없는 버전 404, `1.2`처럼 틀린 모양 400).
-- **보드에서 수 두기**(퍼즐·복기): react-chessboard는 `locator.dragTo`가 먹지 않는다. 출발 칸 → 도착 칸을 차례로 클릭한다(`[data-square="g5"]` → `[data-square="f7"]`)
+- **보드에서 수 두기**(퍼즐·복기): react-chessboard는 `locator.dragTo`가 먹지 않는다. 출발 칸 → 도착 칸을 차례로 클릭한다(`[data-square="g5"]` → `[data-square="f7"]`). 프로모션이면 이어서 기물 버튼(**퀸**·**나이트**·**룩**·**비숍**)을 눌러야 수가 두어진다
 - **퍼즐이 없는 개발 DB**: 퍼즐은 분석 저장 뒤 네이티브 Stockfish로 만들어진다(Windows는 `CHESS_ENGINE_PATH` 필요). 화면만 볼 때는 DB에 행을 넣지 말고 `browser_run_code_unsafe`의 `page.route('**/api/puzzles/**', …)`로 `/random`·`/themes`·`/mistake-counts` 응답을 흉내 내고 `/attempts`는 204로 막는다. 내 실수 퍼즐은 깊이 30이라 실서버에서 첫 게임 퍼즐이 생기기까지 몇 분 걸린다
 - **퍼즐 풀이 기록**은 방문자별이다: 요청 헤더 `X-Visitor-Id`(브라우저 localStorage `chessriend-visitor-id`의 UUID). 새 브라우저 컨텍스트에서는 "푼 퍼즐"이 비어 있는 게 정상.

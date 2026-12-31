@@ -167,6 +167,7 @@ src/
 | `PlayerBar` | 복기 패널 상단 대국자 두 줄 — 결과·시계·잡은 기물·분류 개수·평균 cp loss |
 | `EvalGraph` | 수별 백 승률 그래프 — 블런더·실수 점 표시, 클릭 시 해당 수로 이동 |
 | `GameBoard` | react-chessboard 래퍼 — 이동 힌트·화살표·방금 둔 수·수 피드백 배지 |
+| `PromotionPicker` | 프로모션 기물 고르기 — 보드 위에 겹쳐 띄움. 복기·퍼즐 보드 공용(`@/features/game` export) |
 | `MoveList` | 2열 기보, 변형선 표시·저장·우클릭 삭제, 현재 수 자동 스크롤 |
 | `PuzzleLineSaveButton` | `&line=` 저장 전 변형선이 있을 때 뜨는 일괄 저장 버튼 |
 | `EvalBar` | 백/흑 승률 막대 |

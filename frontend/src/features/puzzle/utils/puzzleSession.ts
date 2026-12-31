@@ -134,7 +134,7 @@ function playSolutionStep(state: PuzzleSession): PuzzleSession {
 
 /**
  * 내 수 판정:
- * - 정답과 출발·도착 칸이 같으면 정답 (프로모션은 정답의 기물로 둔다 — 자동 퀸 승격과 달라도 인정)
+ * - 정답과 같은 수면 정답 (프로모션은 고른 기물까지 같아야 한다)
  * - 다른 수라도 체크메이트면 정답이고 퍼즐 끝 (메이트는 여러 개일 수 있다)
  * - 첫 수가 goodMoves 면 실패가 아니다 → 「더 좋은 수가 있습니다」, 되돌린 뒤 다시 찾는다
  * - 불법 수는 무시, 그 외는 틀림 → 실패 확정(failed), 되돌린 뒤 계속 찾을 수 있다
@@ -143,7 +143,7 @@ function handleMove(state: PuzzleSession, from: string, to: string, promotion?: 
   if (state.phase !== 'playing') return state
   const expected = parseUci(state.solution[state.step])
 
-  if (from === expected.from && to === expected.to) {
+  if (from === expected.from && to === expected.to && promotion === expected.promotion) {
     const result = applyMove(state.stepFen, expected.from, expected.to, expected.promotion)
     if (!result) return state
     const step = state.step + 1
@@ -180,7 +180,7 @@ function handleMove(state: PuzzleSession, from: string, to: string, promotion?: 
     }
   }
   const attempt: AttemptedMove = { from, to, uci, san: attempted.san }
-  if (state.step === 0 && state.goodMoves.some((good) => good.slice(0, 4) === `${from}${to}`)) {
+  if (state.step === 0 && state.goodMoves.includes(uci)) {
     return { ...state, fen: attempted.fen, phase: 'good', attempt, betterMoveExists: true }
   }
   return {

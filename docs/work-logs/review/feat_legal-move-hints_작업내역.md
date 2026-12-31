@@ -1,5 +1,7 @@
 # feat: 보드 legal move 힌트 + 클릭으로 두기
 
+> **이후 변경 (fix/promotion-choice)**: 아래의 "프로모션은 퀸으로 자동 승격"은 당시 기록이다. 지금은 퀸·나이트·룩·비숍 중에서 고른다. [`fix_promotion-choice_작업내역.md`](fix_promotion-choice_작업내역.md)
+
 ## What
 - 기물을 클릭하거나 드래그하기 시작하면 그 기물이 갈 수 있는 칸을 보드에 표시
   - 선택한 칸: amber 하이라이트 (`rgba(245, 158, 11, 0.5)`)
