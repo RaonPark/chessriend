@@ -1,6 +1,8 @@
 import { Fragment, useId, useState } from 'react'
-import type { GameAnalysis, MoveClassification, MoveResponse } from '../types/game'
+import type { GameAnalysis, MoveResponse } from '../types/game'
 import { summarizeAnalysis } from '../utils/analysisStats'
+import { MOVE_SYMBOLS, MOVE_SYMBOL_ORDER } from '../utils/moveSymbols'
+import { MoveMark } from './MoveMark'
 
 interface AnalysisSummaryProps {
   analysis: GameAnalysis
@@ -8,16 +10,6 @@ interface AnalysisSummaryProps {
   whiteName: string
   blackName: string
 }
-
-const CLASSIFICATIONS: readonly MoveClassification[] = ['brilliant', 'only', 'blunder', 'mistake', 'inaccuracy']
-
-const BADGE_CONFIG = {
-  brilliant: { label: 'Brilliant', dotClass: 'bg-cyan-500', textClass: 'text-cyan-700 dark:text-cyan-400' },
-  only: { label: 'Only move', dotClass: 'bg-sky-500', textClass: 'text-sky-700 dark:text-sky-400' },
-  blunder: { label: 'Blunder', dotClass: 'bg-red-500', textClass: 'text-red-700 dark:text-red-400' },
-  mistake: { label: 'Mistake', dotClass: 'bg-orange-500', textClass: 'text-orange-700 dark:text-orange-400' },
-  inaccuracy: { label: 'Inaccuracy', dotClass: 'bg-yellow-500', textClass: 'text-yellow-700 dark:text-yellow-400' },
-} as const satisfies Record<MoveClassification, { label: string; dotClass: string; textClass: string }>
 
 export function AnalysisSummary({ analysis, moves, whiteName, blackName }: AnalysisSummaryProps) {
   const { white, black } = summarizeAnalysis(analysis, moves)
@@ -48,23 +40,22 @@ export function AnalysisSummary({ analysis, moves, whiteName, blackName }: Analy
           <span className="truncate">{blackName}</span>
         </div>
 
-        {CLASSIFICATIONS.map((type) => {
-          const config = BADGE_CONFIG[type]
-          return (
-            <Fragment key={type}>
-              <div className="flex items-center gap-1.5">
-                <span className={`inline-block h-2 w-2 rounded-full ${config.dotClass}`} />
-                <span className={`font-medium ${config.textClass}`}>{config.label}</span>
-              </div>
-              <span className="text-center font-semibold tabular-nums text-stone-900 dark:text-stone-100">
-                {white.counts[type]}
+        {MOVE_SYMBOL_ORDER.map((type) => (
+          <Fragment key={type}>
+            <div className="flex items-center gap-1.5">
+              <span className="flex w-5 justify-center">
+                <MoveMark kind={type} />
               </span>
-              <span className="text-center font-semibold tabular-nums text-stone-900 dark:text-stone-100">
-                {black.counts[type]}
-              </span>
-            </Fragment>
-          )
-        })}
+              <span className="font-medium text-stone-700 dark:text-stone-300">{MOVE_SYMBOLS[type].koLabel}</span>
+            </div>
+            <span className="text-center font-semibold tabular-nums text-stone-900 dark:text-stone-100">
+              {white.counts[type]}
+            </span>
+            <span className="text-center font-semibold tabular-nums text-stone-900 dark:text-stone-100">
+              {black.counts[type]}
+            </span>
+          </Fragment>
+        ))}
 
         {/* 평균 centipawn loss */}
         <div className="col-span-3 mt-1 border-t border-stone-100 dark:border-stone-800" />

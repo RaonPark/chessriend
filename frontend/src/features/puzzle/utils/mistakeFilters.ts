@@ -6,12 +6,6 @@ export const PUZZLE_MODE_LABELS: Record<PuzzleMode, string> = {
   MISTAKE: '내 실수',
 }
 
-/** 내 실수 메뉴 「종류별」 — 이름 옆에 기보 기호를 붙인다 (docs/patch-notes/GLOSSARY.md) */
-export const MISTAKE_CLASSIFICATION_LABELS: Record<MistakeClassification, { label: string; symbol: string; className: string }> = {
-  blunder: { label: '블런더', symbol: '??', className: 'text-blunder dark:text-blunder-dark' },
-  mistake: { label: '실수', symbol: '?', className: 'text-mistake dark:text-mistake-dark' },
-}
-
 /** 내 실수 메뉴 「장면별」 */
 export const GAME_PHASE_LABELS: Record<GamePhase, string> = {
   OPENING: '오프닝',

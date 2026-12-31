@@ -30,8 +30,13 @@
 | `win` | `#487261` | `#86b39d` | 승, 정답, 진행률, 완료 체크 |
 | `loss` | `#ae5142` | `#e38d7b` | 패, 실패, 오류, 중단 버튼 |
 | `draw` | `#77716a` | `#a8a29e` | 무 |
-| `blunder` | `#af4536` | `#ed9881` | 블런더 개수 |
-| `mistake` | `#a56b1c` | `#dbb272` | 실수 개수 |
+| `brilliant` | `#1d8088` | `#6cc5cb` | 탁월수 `!!` |
+| `only` | `#3d6da6` | `#8db5e3` | 유일수 `!` |
+| `blunder` | `#af4536` | `#ed9881` | 블런더 `??` |
+| `mistake` | `#a56b1c` | `#dbb272` | 실수 `?` |
+| `inaccuracy` | `#807919` | `#dccb6a` | 부정확한 수 `?!` |
+| `interesting` | `#8d4a86` | `#d59bd0` | 흥미로운 수 `!?` (사용자가 붙이는 표시) |
+| `mark-paper` | `#fff8ea` | — | 수 분류 딱지·보드 배지 바탕 |
 | `mode` | `#8b6440` | `#c9a27a` | 시간 분류 아이콘 |
 
 | 다크 면 | 값 | 쓰는 곳 |
@@ -48,9 +53,17 @@
 |---|---|
 | 분석·내가 둔 변형선 (퍼즐 분석의 "내 수" 포함) | indigo |
 | 저장된 변형선 | emerald |
-| 수 분류 Brilliant / Only / Inaccuracy / Interesting | cyan / sky / yellow / fuchsia (`features/game/utils/moveSymbols.ts`) |
-| 보드 위 수 피드백 배지·현재 수 분류 칩 | 분류 색의 600 채움 + 흰 글자 (`MOVE_SYMBOLS[…].badgeClassName`) |
 | 방금 둔 수의 출발·도착 칸 | amber 35% 겹침 (`GameBoard.tsx` `LAST_MOVE_STYLE`) |
+
+### 수 분류 표시
+
+기호·이름·색 클래스는 `features/game/utils/moveSymbols.ts` 한 곳에 있다. 자리마다 새로 그리지 않고 아래 셋을 쓴다(`@/features/game` export).
+
+| 컴포넌트 | 모양 | 쓰는 곳 |
+|---|---|---|
+| `MoveMark` | 색 테두리 + 색 기호의 작은 딱지. 라이트는 크림 바탕, 다크는 바탕 없음 | 기보, 선수 정보 영역, 게임 목록, 퍼즐 메뉴, 분석 결과 |
+| `BoardBadge` | 크림 바탕 둥근 사각, 칸의 44%, 도착 칸 오른쪽 위 모서리. 두 테마에서 같다 | 복기·퍼즐·오픈페이지 보드 (퍼즐의 ✓·✗ 포함) |
+| `MoveChip` | 연한 색 바탕 + 색 테두리 + 기호와 한국어 이름 | 복기 화면의 현재 수 |
 
 ---
 

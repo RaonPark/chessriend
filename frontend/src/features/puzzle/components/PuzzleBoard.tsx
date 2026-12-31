@@ -1,19 +1,18 @@
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { buildMoveHintStyles, getLegalTargets } from '@/features/game/utils/moveHints'
-import { PromotionPicker, type BoardArrow } from '@/features/game'
+import { BoardBadge, PromotionPicker, type BoardArrow, type BoardBadgeKind } from '@/features/game'
 import type { SquarePair } from '../utils/puzzleSession'
-import { CheckIcon, CrossIcon } from './PuzzleIcons'
 
 /**
  * 칸 위 표시
  * - good: 정답 ✓ / bad: 틀린 수 ✗
- * - decent: 최선은 아니지만 괜찮은 수 (흰 바탕 ✓, 내 실수 퍼즐)
+ * - decent: 최선은 아니지만 괜찮은 수 (점선 테두리 ✓, 내 실수 퍼즐)
  * - mistake·blunder: 실전에서 둔 그 실수를 다시 둠 (? / ??, 내 실수 퍼즐)
  */
 export interface SquareMarker {
   square: string
-  type: 'good' | 'bad' | 'decent' | 'mistake' | 'blunder'
+  type: Extract<BoardBadgeKind, 'good' | 'bad' | 'decent' | 'mistake' | 'blunder'>
 }
 
 interface PuzzleBoardProps {
@@ -114,13 +113,6 @@ export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove
           darkSquareStyle: { backgroundColor: '#b58863' },
           lightSquareStyle: { backgroundColor: '#f0d9b5' },
           squareStyles,
-          // 기본 칸 렌더링(칸 스타일 + 기물)에 정답/오답 표시만 얹는다
-          squareRenderer: ({ square, children }) => (
-            <div style={{ width: '100%', height: '100%', position: 'relative', ...squareStyles[square] }}>
-              {children}
-              {marker?.square === square && <MarkerBadge type={marker.type} />}
-            </div>
-          ),
           onSquareClick: ({ square }) => handleSquareClick(square),
           onPieceDrag: ({ square }) => {
             if (interactive && square) selectSquare(square)
@@ -139,6 +131,7 @@ export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove
           },
         }}
       />
+      {marker && <BoardBadge kind={marker.type} square={marker.square} orientation={orientation} />}
       {pendingPromotion && (
         <PromotionPicker
           square={pendingPromotion.to}
@@ -151,51 +144,5 @@ export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove
         />
       )}
     </div>
-  )
-}
-
-const MARKER_STYLE: Record<SquareMarker['type'], string> = {
-  good: 'border-[1.5px] border-white bg-win text-white',
-  bad: 'border-[1.5px] border-white bg-loss text-white',
-  decent: 'border-2 border-win bg-white text-win',
-  mistake: 'border-[1.5px] border-white bg-mistake text-white',
-  blunder: 'border-[1.5px] border-white bg-blunder text-white',
-}
-
-function MarkerBadge({ type }: { type: SquareMarker['type'] }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`pointer-events-none absolute right-[4%] top-[4%] z-10 flex h-[34%] w-[34%] items-center justify-center rounded-full shadow-md ${MARKER_STYLE[type]}`}
-    >
-      {type === 'bad' ? (
-        <CrossIcon className="h-[70%] w-[70%]" strokeWidth={3.5} />
-      ) : type === 'mistake' || type === 'blunder' ? (
-        <SymbolGlyph symbol={type === 'blunder' ? '??' : '?'} />
-      ) : (
-        <CheckIcon className="h-[70%] w-[70%]" strokeWidth={3.5} />
-      )}
-    </span>
-  )
-}
-
-/** 기보 기호(? / ??) — 배지 크기에 맞춰 커지도록 SVG 글자로 */
-function SymbolGlyph({ symbol }: { symbol: string }) {
-  const double = symbol.length > 1
-  return (
-    <svg viewBox="0 0 24 24" className="h-full w-full">
-      <text
-        x="12"
-        y={double ? 16.8 : 17.4}
-        textAnchor="middle"
-        fontSize={double ? 13 : 15}
-        fontWeight={850}
-        fontStyle="italic"
-        letterSpacing={double ? -1 : 0}
-        fill="currentColor"
-      >
-        {symbol}
-      </text>
-    </svg>
   )
 }

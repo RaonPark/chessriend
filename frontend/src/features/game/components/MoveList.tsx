@@ -5,6 +5,7 @@ import type { MoveClassification, VariationResponse } from '../types/game'
 import { formatNumberedMove, variationMovePly } from '../utils/moveNumber'
 import { INTERESTING_MARK, MOVE_SYMBOLS } from '../utils/moveSymbols'
 import { formatSpent } from '../utils/clock'
+import { MoveMark } from './MoveMark'
 
 export function MoveList() {
   const moves = useBoardStore((s) => s.mainlineMoves)
@@ -181,14 +182,14 @@ export function MoveList() {
                             key={i}
                             ref={i === variationIndex ? activeRef : undefined}
                             onClick={() => goToVariationMove(i)}
-                            className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-xs transition ${
+                            className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-xs transition ${
                               i === variationIndex
                                 ? 'bg-indigo-200 font-semibold text-indigo-900 dark:bg-indigo-800 dark:text-indigo-100'
                                 : 'text-indigo-700 hover:bg-indigo-100 dark:text-indigo-300 dark:hover:bg-indigo-900/30'
                             }`}
                           >
                             <span>{formatNumberedMove(variationMovePly(variationStartIndex, i), san)}</span>
-                            {isVarInteresting && <InterestingSymbol />}
+                            {isVarInteresting && <MoveMark kind="interesting" title={INTERESTING_MARK.koLabel} />}
                             {hasVarComment && (
                               <span className="text-[10px] text-indigo-400 dark:text-indigo-500" title="메모 있음">&#9998;</span>
                             )}
@@ -209,23 +210,6 @@ export function MoveList() {
   )
 }
 
-const CLASSIFICATION_BG: Record<MoveClassification, string> = {
-  brilliant: 'bg-cyan-50 dark:bg-cyan-900/25',
-  only: 'bg-sky-50 dark:bg-sky-900/25',
-  blunder: 'bg-red-50 dark:bg-red-900/25',
-  mistake: 'bg-orange-50 dark:bg-orange-900/25',
-  inaccuracy: 'bg-yellow-50 dark:bg-yellow-900/25',
-}
-
-/** 흥미로운 수(!?) 기호 — 엔진 분류 기호 뒤에 붙는다 */
-function InterestingSymbol() {
-  return (
-    <span className={`text-[11px] font-bold ${INTERESTING_MARK.className}`} title={INTERESTING_MARK.label}>
-      {INTERESTING_MARK.symbol}
-    </span>
-  )
-}
-
 function MoveCell({ move, isActive, isBranchPoint, isAtBranchPoint, hasComment, classification, isInteresting, timeSpentMs, goToMove, activeRef }: {
   move?: { san: string; index: number }
   isActive: boolean
@@ -242,34 +226,21 @@ function MoveCell({ move, isActive, isBranchPoint, isAtBranchPoint, hasComment, 
 }) {
   if (!move) return <div />
 
-  // 배경은 엔진 분류가 우선 (실수 표시가 가려지지 않게), 분류가 없을 때만 !? 색
-  const markBg = classification ? CLASSIFICATION_BG[classification] : isInteresting ? INTERESTING_MARK.bgClassName : ''
-  const classificationBg = !isActive && !isBranchPoint ? markBg : ''
-
   return (
     <button
       ref={isActive || (isBranchPoint && isAtBranchPoint) ? activeRef : undefined}
       onClick={() => goToMove(move.index)}
-      className={`flex h-7 items-center gap-1 rounded-[5px] px-2 text-left text-[13px] transition ${classificationBg} ${
+      className={`flex h-7 items-center gap-1 rounded-[5px] px-2 text-left text-[13px] transition ${
         isActive
           ? 'bg-board-light/60 font-bold text-board-ink dark:bg-board-dark/25 dark:text-board-light'
           : isBranchPoint
             ? 'bg-indigo-100 font-semibold text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300'
-            : markBg
-              ? 'text-stone-800 dark:text-stone-200'
-              : 'text-stone-800 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-white/[0.05]'
+            : 'text-stone-800 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-white/[0.05]'
       }`}
     >
       <span>{move.san}</span>
-      {classification && (
-        <span
-          className={`text-[12px] font-extrabold italic ${MOVE_SYMBOLS[classification].className}`}
-          title={MOVE_SYMBOLS[classification].label}
-        >
-          {MOVE_SYMBOLS[classification].symbol}
-        </span>
-      )}
-      {isInteresting && <InterestingSymbol />}
+      {classification && <MoveMark kind={classification} title={MOVE_SYMBOLS[classification].koLabel} />}
+      {isInteresting && <MoveMark kind="interesting" title={INTERESTING_MARK.koLabel} />}
       {hasComment && (
         <span className="text-[10px] text-brand dark:text-brand-dark" title="메모 있음">&#9998;</span>
       )}
@@ -296,17 +267,17 @@ function SavedVariationLine({ variation, onEnter, onDelete, onContextMenu }: {
           const label = formatNumberedMove(variationMovePly(variation.startMoveIndex, i), san)
           const hasMemo = Boolean(variation.moveComments?.[String(i)])
           const isInteresting = variation.interestingMoves?.includes(i) ?? false
-          const extras = [isInteresting && INTERESTING_MARK.label, hasMemo && '메모 있음'].filter(Boolean).join(', ')
+          const extras = [isInteresting && INTERESTING_MARK.koLabel, hasMemo && '메모 있음'].filter(Boolean).join(', ')
           return (
             <button
               key={i}
               type="button"
               onClick={() => onEnter(i)}
               aria-label={extras ? `${label} (${extras})` : label}
-              className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 hover:bg-emerald-100 hover:text-emerald-900 dark:hover:bg-emerald-900/30 dark:hover:text-emerald-300"
+              className="inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-emerald-100 hover:text-emerald-900 dark:hover:bg-emerald-900/30 dark:hover:text-emerald-300"
             >
               {label}
-              {isInteresting && <InterestingSymbol />}
+              {isInteresting && <MoveMark kind="interesting" title={INTERESTING_MARK.koLabel} />}
               {hasMemo && <span className="text-[10px] text-emerald-500">&#9998;</span>}
             </button>
           )

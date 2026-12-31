@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { MOVE_SYMBOLS, formatNumberedMove, type EvalResult } from '@/features/game'
+import { MoveMark, formatNumberedMove, type EvalResult } from '@/features/game'
 import type { AnalysisCell, AnalysisCursor, AnalysisRow } from '../utils/analysisLine'
 import { formatScore } from '../utils/puzzleFormat'
 import type { MistakeClassification } from '../types/puzzle'
@@ -22,7 +22,6 @@ const sameCursor = (a: AnalysisCursor, b: AnalysisCursor) => a.line === b.line &
  */
 export function PuzzleAnalysisMoveList({ rows, cursor, opponentClassification, resultOf, onSelect }: PuzzleAnalysisMoveListProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const symbol = opponentClassification ? MOVE_SYMBOLS[opponentClassification] : null
 
   // 지금 수가 보이도록 목록 안에서만 스크롤
   useEffect(() => {
@@ -49,8 +48,8 @@ export function PuzzleAnalysisMoveList({ rows, cursor, opponentClassification, r
           row.type === 'moves' ? (
             <li key={`m${row.moveNumber}`} className="grid grid-cols-[2.5rem_1fr_1fr] items-center">
               <span className="px-2 py-1 text-right text-xs tabular-nums text-stone-400 dark:text-stone-500">{row.moveNumber}.</span>
-              {row.white ? <MoveCell {...cellProps(row.white)} symbol={symbol} /> : <EmptyCell />}
-              {row.black ? <MoveCell {...cellProps(row.black)} symbol={symbol} /> : <EmptyCell />}
+              {row.white ? <MoveCell {...cellProps(row.white)} mark={opponentClassification} /> : <EmptyCell />}
+              {row.black ? <MoveCell {...cellProps(row.black)} mark={opponentClassification} /> : <EmptyCell />}
             </li>
           ) : (
             <li
@@ -90,7 +89,7 @@ function ScoreText({ score }: { score: EvalResult | null }) {
   )
 }
 
-function MoveCell({ cell, isCurrent, score, onSelect, symbol }: CellProps & { symbol: { symbol: string; className: string } | null }) {
+function MoveCell({ cell, isCurrent, score, onSelect, mark }: CellProps & { mark: MistakeClassification | null }) {
   const current = cell.kind === 'mine' ? 'bg-indigo-100 dark:bg-indigo-900/40' : 'bg-board-light/60 dark:bg-board-dark/25'
   return (
     <button
@@ -101,9 +100,9 @@ function MoveCell({ cell, isCurrent, score, onSelect, symbol }: CellProps & { sy
         isCurrent ? current : 'hover:bg-stone-100 dark:hover:bg-white/[0.06]'
       }`}
     >
-      <span className={TONE[cell.kind]}>
+      <span className={`flex items-center gap-1 ${TONE[cell.kind]}`}>
         {cell.san}
-        {cell.kind === 'mistake' && symbol && <span className={`font-bold ${symbol.className}`}>{symbol.symbol}</span>}
+        {cell.kind === 'mistake' && mark && <MoveMark kind={mark} />}
       </span>
       <ScoreText score={score} />
     </button>

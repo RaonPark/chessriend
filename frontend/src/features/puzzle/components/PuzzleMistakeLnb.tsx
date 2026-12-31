@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { Icon } from '@/shared/components/Icon'
 import { Switch } from '@/shared/components/Switch'
 import { NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/shared/styles/navStyles'
-import { GAME_PHASE_LABELS, isSameMistakeFilter, MISTAKE_CLASSIFICATION_LABELS } from '../utils/mistakeFilters'
+import { MOVE_SYMBOLS, MoveMark } from '@/features/game'
+import { GAME_PHASE_LABELS, isSameMistakeFilter } from '../utils/mistakeFilters'
 import type { MistakeCountsResponse, MistakeFilter } from '../types/puzzle'
 
 interface PuzzleMistakeLnbProps {
@@ -39,16 +40,15 @@ export function PuzzleMistakeLnb({ counts, selected, onSelect, includeSolved, on
           <div>
             <GroupTitle>종류별</GroupTitle>
             {classifications.map((c) => {
-              const { label, symbol, className } = MISTAKE_CLASSIFICATION_LABELS[c.classification]
               const filter = { classification: c.classification }
               return (
                 <FilterItem
                   key={c.classification}
-                  label={label}
+                  label={MOVE_SYMBOLS[c.classification].koLabel}
                   symbol={
-                    <i aria-hidden className={`ml-1 text-[14px] font-[850] tracking-[-0.04em] ${className}`}>
-                      {symbol}
-                    </i>
+                    <span aria-hidden className="ml-1.5 flex">
+                      <MoveMark kind={c.classification} />
+                    </span>
                   }
                   count={c.count}
                   remaining={c.remaining}
@@ -119,8 +119,8 @@ function FilterItem({ label, icon, symbol, count, remaining, active, onClick, la
       }`}
     >
       {icon}
-      <span className="min-w-0 flex-1 truncate">
-        {label}
+      <span className="flex min-w-0 flex-1 items-center">
+        <span className="truncate">{label}</span>
         {symbol}
       </span>
       {count != null && remaining != null && (

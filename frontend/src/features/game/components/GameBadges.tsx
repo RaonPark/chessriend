@@ -1,8 +1,10 @@
 import { ChessKing } from '@/shared/components/ChessKing'
 import { Icon } from '@/shared/components/Icon'
 import { MiniBoard } from './MiniBoard'
+import { MoveMark } from './MoveMark'
 import { getOwnerColor, getOwnerOutcome, getResultLabel, type OwnerOutcome } from '../utils/outcome'
 import { CP_MAX, OUTCOME_LABELS, OUTCOME_SHORT, OUTCOME_TONE } from '../utils/gameDisplay'
+import { MOVE_SYMBOLS } from '../utils/moveSymbols'
 import type { FolderTag, GameResponse, SideAnalysisSummary } from '../types/game'
 
 /*
@@ -96,19 +98,19 @@ export function ErrorCounts({ side }: { side: SideAnalysisSummary | null | undef
   }
   return (
     <span className="flex w-full flex-col gap-1">
-      <ErrorLine mark="??" label="블런더" count={side.blunder} tone="text-blunder dark:text-blunder-dark" />
-      <ErrorLine mark="?" label="실수" count={side.mistake} tone="text-mistake dark:text-mistake-dark" />
+      <ErrorLine kind="blunder" count={side.blunder} />
+      <ErrorLine kind="mistake" count={side.mistake} />
     </span>
   )
 }
 
-function ErrorLine({ mark, label, count, tone }: { mark: string; label: string; count: number; tone: string }) {
+function ErrorLine({ kind, count }: { kind: 'blunder' | 'mistake'; count: number }) {
   return (
     <span className="flex items-center gap-1.5 whitespace-nowrap text-[12px] leading-none">
-      <i aria-hidden className={`w-5 text-center text-[15px] font-[850] leading-none tracking-[-0.08em] ${tone}`}>
-        {mark}
-      </i>
-      <span className="text-stone-600 dark:text-stone-300">{label}</span>
+      <span aria-hidden className="flex w-5 justify-center">
+        <MoveMark kind={kind} />
+      </span>
+      <span className="text-stone-600 dark:text-stone-300">{MOVE_SYMBOLS[kind].koLabel}</span>
       <b className="ml-auto text-[13px] tabular-nums text-black dark:text-white">{count}</b>
     </span>
   )

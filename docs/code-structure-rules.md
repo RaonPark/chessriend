@@ -114,7 +114,7 @@ import org.raonpark.chessriend.jooq.tables.references.GAMES   // 생성 코드�
 | 값 | 백엔드 | 프론트 |
 |---|---|---|
 | 분석 depth 18 | `application.yml` `depth: ${CHESS_ENGINE_DEPTH:18}` | `features/puzzle/constants.ts` `PUZZLE_EVAL_DEPTH` (복기 화면 실시간 평가의 상한 `LIVE_EVAL_*`은 표시 전용이라 맞추지 않는다) |
-| 수 분류 값 (`brilliant`·`only`·`blunder`·`mistake`·`inaccuracy`) | `MoveClassifier`가 내는 문자열 | `features/game/types/game.ts` `MoveClassification` + `utils/moveSymbols.ts` 기호 + `components/MoveList.tsx` `CLASSIFICATION_BG` 색 + `utils/analysisStats.ts` 집계 |
+| 수 분류 값 (`brilliant`·`only`·`blunder`·`mistake`·`inaccuracy`) | `MoveClassifier`가 내는 문자열 | `features/game/types/game.ts` `MoveClassification` + `utils/moveSymbols.ts` 기호·이름·색 + `components/BoardBadge.tsx` `GLYPH_SIZE` + `utils/analysisStats.ts` 집계 |
 | 퍼즐 테마 18종 | `PuzzleTheme` enum | `features/puzzle/types/puzzle.ts` 타입 + `utils/puzzleThemes.ts` 라벨·설명 |
 | API로 나가는 enum | `GameSource`, `TimeCategory`, `RatingBand`, `OwnerOutcome`, `PuzzleOutcome`, `Color` | 같은 이름의 유니온 타입 (`OwnerOutcome`은 `GameOutcomeFilter`, `Color`는 `color: 'WHITE' \| 'BLACK'`) |
 

@@ -80,6 +80,44 @@ describe('GameBoard — 수 피드백 배지', () => {
     expect(screen.queryByTestId('move-feedback')).not.toBeInTheDocument()
   })
 
+  it('분류가 없는 수에 !?를 붙이면 !? 배지를 보인다', () => {
+    useBoardStore.getState().goToMove(0)
+    useBoardStore.getState().toggleInterestingMove()
+    render(<GameBoard showMoveFeedback />)
+
+    const badge = screen.getByTestId('move-feedback')
+    expect(badge).toHaveAttribute('data-square', 'e4')
+    expect(badge).toHaveAccessibleName('흥미로운 수 (!?)')
+  })
+
+  it('엔진 분류와 !?가 함께 있으면 엔진 분류를 보인다', () => {
+    useBoardStore.getState().goToMove(1)
+    useBoardStore.getState().toggleInterestingMove()
+    render(<GameBoard showMoveFeedback />)
+
+    expect(screen.getByTestId('move-feedback')).toHaveAccessibleName('부정확한 수 (?!)')
+  })
+
+  it('꺼져 있으면 !? 배지도 붙이지 않는다', () => {
+    useBoardStore.getState().goToMove(0)
+    useBoardStore.getState().toggleInterestingMove()
+    render(<GameBoard showMoveFeedback={false} />)
+
+    expect(screen.queryByTestId('move-feedback')).not.toBeInTheDocument()
+  })
+
+  it('저장된 변형선에서 !?를 붙인 수에도 배지를 보인다', () => {
+    useBoardStore.getState().goToMove(0)
+    useBoardStore.getState().makeMove('e7', 'e5')
+    useBoardStore.getState().toggleInterestingMove()
+    render(<GameBoard showMoveFeedback />)
+
+    expect(useBoardStore.getState().isInVariation).toBe(true)
+    const badge = screen.getByTestId('move-feedback')
+    expect(badge).toHaveAttribute('data-square', 'e5')
+    expect(badge).toHaveAccessibleName('흥미로운 수 (!?)')
+  })
+
   it('흑 시점이면 배지 위치를 뒤집는다', () => {
     useBoardStore.getState().goToMove(1)
     const { unmount } = render(<GameBoard showMoveFeedback orientation="white" />)

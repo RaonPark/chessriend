@@ -63,7 +63,7 @@ describe('MoveList — 변형선 우클릭 삭제', () => {
 })
 
 describe('MoveList — 기보 기호', () => {
-  it('분석 분류에 따라 수 옆에 !! / ?? / ? / ?! 를 붙인다', () => {
+  it('분석 분류에 따라 수 옆에 !! / ?? / ? / ?! 를 붙이고, 툴팁에 한국어 이름을 보인다', () => {
     const moves = [
       { number: 1, color: 'WHITE' as const, san: 'e4' },
       { number: 1, color: 'BLACK' as const, san: 'f6' },
@@ -85,6 +85,7 @@ describe('MoveList — 기보 기호', () => {
     expect(screen.getByRole('button', { name: /^f6/ })).toHaveTextContent('f6?!')
     expect(screen.getByRole('button', { name: /^Nc3/ })).toHaveTextContent('Nc3?')
     expect(screen.getByRole('button', { name: /^g5/ })).toHaveTextContent('g5??')
+    expect(['!!', '?!', '?', '??'].map((symbol) => screen.getByText(symbol).title)).toEqual(['탁월수', '부정확한 수', '실수', '블런더'])
   })
 })
 

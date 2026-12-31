@@ -636,6 +636,10 @@ describe('PuzzlePage — 내 실수', () => {
     drop('b4', 'd6')
 
     expect(boardMarker()).toBe('blunder:d6')
+    // 복기 보드와 같은 배지를 도착 칸(흑 시점 d6)에 붙인다
+    const badge = screen.getByTestId('move-feedback')
+    expect(badge).toHaveTextContent('??')
+    expect(badge).toHaveAttribute('data-square', 'd6')
     expect(within(panel).getByLabelText('기보')).toHaveTextContent(/28\.Be5Bd6\?\?$/)
   })
 

@@ -48,8 +48,8 @@ export function EvalGraph({ points, totalMoves, currentIndex, onSelect }: EvalGr
           <span
             key={p.moveIndex}
             data-testid="eval-graph-dot"
-            title={MOVE_SYMBOLS[p.classification!].label}
-            className={`absolute h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 ring-white/80 ${MOVE_SYMBOLS[p.classification!].badgeClassName}`}
+            title={MOVE_SYMBOLS[p.classification!].koLabel}
+            className={`absolute h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-1 ring-white/80 ${MOVE_SYMBOLS[p.classification!].lightClassName}`}
             style={{ left: `${xOf(p.moveIndex)}%`, top: `${yOf(p.whitePercent)}%` }}
           />
         ))}

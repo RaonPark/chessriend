@@ -1,4 +1,4 @@
-import { DateTile, PlayersLine, ResultBoard, TimeControlChip } from '@/features/game'
+import { DateTile, MOVE_SYMBOLS, MoveMark, PlayersLine, ResultBoard, TimeControlChip } from '@/features/game'
 import type { GameResponse } from '@/features/game'
 import { LISTED_GAMES } from '../utils/exampleGames'
 import { at } from '../utils/timing'
@@ -42,8 +42,8 @@ export function GamesExample() {
                 </span>
               </span>
               <span className="ex-fade flex gap-2.5 @[520px]:flex-col @[520px]:gap-0.5" style={at(T.counts + i * T.columnGap)}>
-                <Count mark="??" label="블런더" count={blunder} tone="text-blunder dark:text-blunder-dark" />
-                <Count mark="?" label="실수" count={mistake} tone="text-mistake dark:text-mistake-dark" />
+                <Count kind="blunder" count={blunder} />
+                <Count kind="mistake" count={mistake} />
               </span>
             </span>
           </div>
@@ -69,11 +69,13 @@ export function ExampleGameInfo({ game }: { game: GameResponse }) {
   )
 }
 
-function Count({ mark, label, count, tone }: { mark: string; label: string; count: number; tone: string }) {
+function Count({ kind, count }: { kind: 'blunder' | 'mistake'; count: number }) {
   return (
-    <span className="flex items-baseline gap-1.5">
-      <i className={`text-[13px] font-[850] leading-none tracking-[-0.04em] ${tone}`}>{mark}</i>
-      <span className="hidden text-[12px] text-stone-700 @[520px]:inline dark:text-stone-300">{label}</span>
+    <span className="flex items-center gap-1.5">
+      <span className="flex w-5 justify-center">
+        <MoveMark kind={kind} />
+      </span>
+      <span className="hidden text-[12px] text-stone-700 @[520px]:inline dark:text-stone-300">{MOVE_SYMBOLS[kind].koLabel}</span>
       <b className="text-[13px] tabular-nums @[520px]:ml-auto">{count}</b>
     </span>
   )

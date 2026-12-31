@@ -31,6 +31,19 @@ function renderSummary(analysis: GameAnalysis = ANALYSIS) {
   return render(<AnalysisSummary analysis={analysis} moves={MOVES} whiteName="alice" blackName="bob" />)
 }
 
+describe('AnalysisSummary — 수 분류', () => {
+  it('기호와 한국어 이름으로 양쪽 개수를 보여준다', () => {
+    renderSummary({ ...ANALYSIS, evaluations: [ev(0, 10), ev(1, 0), ev(2, 21), { ...ev(3, 120), classification: 'mistake' }] })
+
+    for (const [symbol, name] of [['!!', '탁월수'], ['!', '유일수'], ['??', '블런더'], ['?', '실수'], ['?!', '부정확한 수']]) {
+      expect(screen.getByText(name).parentElement).toHaveTextContent(`${symbol}${name}`)
+    }
+    const mistake = screen.getByText('실수').parentElement
+    expect(mistake?.nextElementSibling).toHaveTextContent('0') // 백
+    expect(mistake?.nextElementSibling?.nextElementSibling).toHaveTextContent('1') // 흑
+  })
+})
+
 describe('AnalysisSummary — cp loss', () => {
   it('플레이어별 평균 cp loss를 반올림해 표시한다', () => {
     renderSummary()
