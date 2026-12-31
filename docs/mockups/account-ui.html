@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chessriend — 계정 페이지 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+  @custom-variant dark (&:where(.dark, .dark *));
+  /* frontend/src/index.css 의 토큰과 같은 값 */
+  @theme {
+    --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", sans-serif;
+    --color-brand: #7a4a24; --color-brand-hover: #643b1b; --color-brand-dark: #d9a877; --color-brand-dark-hover: #e6bb8f;
+    --color-board-light: #f0d9b5; --color-board-dark: #b58863; --color-board-ink: #5b3517;
+    --color-win: #487261; --color-win-dark: #86b39d; --color-loss: #ae5142; --color-loss-dark: #e38d7b;
+    --color-page-dark: #1b1917; --color-header-dark: #211f1d; --color-surface-dark: #232120;
+  }
+</style>
+<style>button { cursor: pointer; } button:disabled { cursor: not-allowed; }</style>
+</head>
+<body class="min-h-screen bg-stone-100 font-sans text-stone-900 dark:bg-page-dark dark:text-stone-100">
+
+<!-- 검토용 컨트롤 (실제 화면 아님) -->
+<div id="rev" class="sticky top-0 z-[60] border-b-2 border-dashed border-indigo-300 bg-indigo-50/95 backdrop-blur dark:border-indigo-700 dark:bg-indigo-950/95">
+  <div class="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2 sm:px-6">
+    <span class="rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white">시안 검토용 · 계정 페이지</span>
+    <div id="variantTabs" class="flex gap-1"></div>
+    <span class="h-5 w-px bg-indigo-200 dark:bg-indigo-800"></span>
+    <div id="stateTabs" class="flex flex-wrap gap-1"></div>
+    <button id="darkToggle" type="button" class="ml-auto rounded-md border border-indigo-300 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900">다크 모드 (D)</button>
+    <button id="hideRev" type="button" class="rounded-md border border-indigo-300 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900">띠 숨기기 (H)</button>
+  </div>
+</div>
+
+<div id="stage"></div>
+
+<script>
+const VARIANTS = { A: 'A안 · 한 카드 목록 (확정)', B: 'B안 · 항목별 카드' };
+const STATES = {
+  base: '기본', menu: '계정 메뉴',
+  nick: '닉네임 바꾸기', nickbad: '닉네임 오류',
+  pw: '비밀번호 바꾸기', pwbad: '지금 비밀번호 틀림', pwdone: '바꾼 직후',
+  google: '구글로만 가입', pwmail: '비밀번호 만들기', noway: '비밀번호 없이 끊기',
+  email: '구글 연결 전', link: '연결 확인', linkdone: '연결한 직후', linkused: '이미 쓰는 구글', linkfail: '연결 실패',
+  unlink: '끊기 확인', unlinkbad: '끊기 · 비밀번호 틀림',
+  login: '로그인 페이지 새 문구',
+};
+const S = { v: 'A', st: 'base' };
+/* 비밀번호가 없는 상태 / 구글이 이어지지 않은 상태 */
+const NO_PASSWORD = ['google', 'pwmail', 'noway'];
+const NO_GOOGLE = ['email', 'link', 'linkused', 'linkfail'];
+
+const G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+const SLIDERS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg>';
+const appIcon = (size) => `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true" class="shrink-0"><rect width="100" height="100" rx="22" fill="#7a4a24"/><g transform="translate(50 50) scale(0.8) translate(-50 -47.5)"><g fill="#f0d9b5" stroke="#f0d9b5" stroke-width="2" stroke-linejoin="round"><circle cx="50" cy="14" r="4"/><path d="M50 21 C59 29 67 37 67 46 C67 53 63 58 60 61 H40 C37 58 33 53 33 46 C33 37 41 29 50 21 Z"/><rect x="35" y="66" width="30" height="3" rx="1.5"/><rect x="25" y="76" width="50" height="9" rx="2"/></g><path d="M61.5 29.5 L51 45" fill="none" stroke="#7a4a24" stroke-width="5" stroke-linecap="round"/></g></svg>`;
+
+const PRIMARY = 'bg-brand font-bold text-white hover:bg-brand-hover dark:bg-brand-dark dark:text-page-dark dark:hover:bg-brand-dark-hover';
+const SECONDARY = 'border border-stone-300 bg-white font-semibold text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-transparent dark:text-stone-200 dark:hover:bg-white/[0.06]';
+const DANGER = 'bg-red-600 font-bold text-white hover:bg-red-700';
+const WAIT = 'border border-stone-200 bg-stone-50 font-semibold text-stone-400 dark:border-stone-800 dark:bg-white/[0.03] dark:text-stone-500';
+/* 한 화면의 작은 버튼은 모두 같은 크기 */
+const btn = (go, label, look = SECONDARY, size = 'h-9 w-[92px]') => `<button type="button" ${go ? `data-go="${go}"` : 'disabled'} class="inline-flex ${size} shrink-0 items-center justify-center gap-1 rounded-md text-[13px] tabular-nums transition ${look}">${label}</button>`;
+const box = (tone, text) => tone === 'bad'
+  ? `<p role="alert" class="break-keep rounded-md bg-loss/[0.08] px-3 py-2.5 text-[13px] font-semibold text-loss dark:bg-loss-dark/[0.12] dark:text-loss-dark">${text}</p>`
+  : `<p role="status" class="break-keep rounded-md bg-win/[0.08] px-3 py-2.5 text-[13px] font-semibold text-win dark:bg-win-dark/[0.12] dark:text-win-dark">${text}</p>`;
+const field = (id, label, type, value = '', { error = '', hint = '', auto = '' } = {}) => `
+  <div><label for="${id}" class="mb-1.5 block text-[13px] font-bold text-stone-800 dark:text-stone-100">${label}</label>
+  <input id="${id}" type="${type}" value="${value}" autocomplete="${auto}" placeholder="${hint}" ${error ? 'aria-invalid="true"' : ''} class="h-11 w-full rounded-md border bg-white px-3 text-[14px] text-stone-900 outline-none placeholder:text-stone-400 focus:border-brand focus:ring-2 focus:ring-brand/20 dark:bg-page-dark dark:text-stone-100 dark:placeholder:text-stone-500 dark:focus:border-brand-dark ${error ? 'border-loss dark:border-loss-dark' : 'border-stone-300 dark:border-stone-700'}" />
+  ${error ? `<p class="mt-1.5 text-[13px] font-semibold text-loss dark:text-loss-dark">${error}</p>` : ''}</div>`;
+
+const nickField = () => S.st === 'nickbad' ? field('nick', '닉네임', 'text', '', { error: '닉네임을 입력해 주세요.' }) : field('nick', '닉네임', 'text', 'Alice Kim');
+const pwFields = () => field('now', '지금 비밀번호', 'password', S.st === 'pwbad' ? 'wrongpass' : '', { error: S.st === 'pwbad' ? '비밀번호가 맞지 않습니다.' : '', auto: 'current-password' })
+  + field('next', '새 비밀번호', 'password', S.st === 'pwbad' ? 'new-password' : '', { hint: '8자 이상', auto: 'new-password' });
+
+/* 구글을 잇다가 돌아왔을 때와 비밀번호를 바꾼 직후 */
+const NOTICE = {
+  pwdone: box('ok', '비밀번호를 바꿨습니다.'),
+  linkdone: box('ok', '구글 계정을 연결했습니다.'),
+  linkused: box('bad', '다른 계정에 연결된 구글 계정입니다.'),
+  linkfail: box('bad', '구글 연결에 실패했습니다. 다시 시도해 주세요.'),
+};
+const MAIL_SENT = box('ok', '메일을 보냈습니다. 메일의 링크에서 비밀번호를 정해 주세요.');
+
+const hasPassword = () => !NO_PASSWORD.includes(S.st);
+const hasGoogle = () => !NO_GOOGLE.includes(S.st);
+const passwordButton = () => hasPassword() ? btn('pw', '바꾸기') : S.st === 'pwmail' ? btn('', '52초', WAIT) : btn('pwmail', '만들기');
+const googleButton = () => hasGoogle() ? btn(hasPassword() ? 'unlink' : 'noway', '연결 끊기') : btn('link', '연결');
+const googleValue = () => hasGoogle() ? 'alice.kim@gmail.com' : '연결 안 됨';
+const PANEL = 'rounded-lg bg-white ring-1 ring-stone-200 dark:bg-surface-dark dark:ring-stone-800';
+const MUTED = 'text-stone-400 dark:text-stone-500';
+
+/* ── A안: 한 카드에 네 줄. 누르면 그 줄이 그 자리에서 펼쳐진다 ── */
+const row = (label, value, button = '', { muted = false, below = '' } = {}) => `<div class="px-5 py-4 sm:px-6">
+  <div class="flex min-h-9 items-center gap-3">
+    <div class="min-w-0 flex-1 sm:flex sm:items-center">
+      <p class="shrink-0 text-[13px] font-bold text-stone-800 sm:w-[120px] dark:text-stone-100">${label}</p>
+      <p class="mt-0.5 truncate text-[14px] sm:mt-0 ${muted ? MUTED : 'text-stone-700 dark:text-stone-200'}">${value}</p>
+    </div>${button}
+  </div>${below ? `<div class="mt-3">${below}</div>` : ''}</div>`;
+const editor = (fields, submit) => `<form class="space-y-4 px-5 py-5 sm:px-6">${fields}<div class="flex justify-end gap-2">${btn('base', '취소')}${btn(submit, submit === 'pwdone' ? '바꾸기' : '저장', PRIMARY)}</div></form>`;
+function listA() {
+  const googleLabel = `<span class="inline-flex items-center gap-2">${G}Google</span>`;
+  return `${NOTICE[S.st] ? `<div class="mb-4">${NOTICE[S.st]}</div>` : ''}
+  <div class="${PANEL} divide-y divide-stone-200 dark:divide-stone-800">
+    ${['nick', 'nickbad'].includes(S.st) ? editor(nickField(), 'base') : row('닉네임', 'Alice Kim', btn('nick', '바꾸기'))}
+    ${row('이메일', 'alice@example.com')}
+    ${['pw', 'pwbad'].includes(S.st) ? editor(pwFields(), 'pwdone') : row('비밀번호', hasPassword() ? '••••••••' : '없음', passwordButton(), { muted: !hasPassword(), below: S.st === 'pwmail' ? MAIL_SENT : '' })}
+    ${row(googleLabel, googleValue(), googleButton(), { muted: !hasGoogle() })}
+  </div>`;
+}
+
+/* ── B안: 항목마다 카드 한 장. 입력칸이 늘 열려 있다 ── */
+const cardB = (title, body) => `<section class="${PANEL} p-5 sm:p-6"><h2 class="mb-4 text-[16px] font-bold text-stone-900 dark:text-stone-50">${title}</h2>${body}</section>`;
+function cardsB() {
+  const profile = `<div class="space-y-4"><div class="flex items-center gap-3"><span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-board-light text-[18px] font-bold text-board-ink dark:bg-board-dark/40 dark:text-stone-50">A</span><p class="truncate text-[14px] text-stone-700 dark:text-stone-200">alice@example.com</p></div>
+    ${nickField()}<div class="flex justify-end">${btn('base', '저장', PRIMARY)}</div></div>`;
+  const password = hasPassword()
+    ? `<div class="space-y-4">${S.st === 'pwdone' ? NOTICE.pwdone : ''}${pwFields()}<div class="flex justify-end">${btn('pwdone', '바꾸기', PRIMARY)}</div></div>`
+    : `<div class="flex items-center justify-between gap-3"><p class="text-[14px] ${MUTED}">없음</p>${passwordButton()}</div>${S.st === 'pwmail' ? `<div class="mt-3">${MAIL_SENT}</div>` : ''}`;
+  const google = `${NOTICE[S.st] && S.st !== 'pwdone' ? `<div class="mb-4">${NOTICE[S.st]}</div>` : ''}<div class="flex items-center gap-3">${G}<p class="min-w-0 flex-1 truncate text-[14px] ${hasGoogle() ? 'text-stone-700 dark:text-stone-200' : MUTED}">${googleValue()}</p>${googleButton()}</div>`;
+  return `<div class="space-y-4">${cardB('프로필', profile)}${cardB('비밀번호', password)}${cardB('Google', google)}</div>`;
+}
+
+/* ── 확인 창: shared/components/ConfirmDialog 와 같은 틀 ── */
+const dialog = (title, body, cancel, ok) => `<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+  <div role="dialog" aria-modal="true" aria-label="${title}" class="w-full max-w-sm rounded-xl border border-stone-200 bg-white p-6 shadow-2xl dark:border-stone-700 dark:bg-surface-dark">
+    <div class="mb-4 flex items-center gap-2">${appIcon(22)}<h3 class="text-lg font-semibold">${title}</h3></div>${body}
+    <div class="mt-6 flex justify-end gap-2">${cancel}${ok}</div></div></div>`;
+const WIDE = 'h-9 w-[124px]';
+const DIALOGS = {
+  link: () => dialog('구글 연결', field('check', '비밀번호', 'password', '', { auto: 'current-password' }), btn('email', '취소'), btn('linkdone', '연결', PRIMARY)),
+  unlink: (error = '') => dialog('구글 연결 끊기', field('check', '비밀번호', 'password', error ? 'wrongpass' : '', { error, auto: 'current-password' }), btn('base', '취소'), btn('email', '끊기', DANGER)),
+  unlinkbad: () => DIALOGS.unlink('비밀번호가 맞지 않습니다.'),
+  noway: () => dialog('구글 연결 끊기', '<p class="text-sm text-stone-600 dark:text-stone-300">비밀번호를 먼저 만들어 주세요.</p>', btn('google', '취소', SECONDARY, WIDE), btn('pwmail', '비밀번호 만들기', PRIMARY, WIDE)),
+};
+
+function header() {
+  const signedIn = S.st !== 'login';
+  const item = 'block w-full px-4 py-2.5 text-left text-[14px] text-stone-700 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-white/[0.06]';
+  const menu = `<div role="menu" class="absolute right-0 top-10 z-10 w-56 overflow-hidden rounded-lg bg-white shadow-lg ring-1 ring-stone-200 dark:bg-surface-dark dark:ring-stone-700">
+    <div class="border-b border-stone-200 px-4 py-3 dark:border-stone-700"><p class="truncate text-[14px] font-bold">Alice Kim</p><p class="truncate text-[13px] text-stone-600 dark:text-stone-300">alice@example.com</p></div>
+    <button type="button" role="menuitem" data-go="base" class="${item}">계정</button><button type="button" role="menuitem" class="${item}">로그아웃</button></div>`;
+  return `<header class="border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-header-dark"><div class="mx-auto flex h-14 max-w-[1240px] items-center gap-5 px-4 sm:gap-9 sm:px-6">
+    <span class="flex shrink-0 items-center gap-2 text-[20px] font-extrabold tracking-tight dark:text-stone-50">${appIcon(28)}<span class="sr-only sm:not-sr-only">Chessriend</span></span>
+    <nav class="flex h-full min-w-0 gap-4 overflow-x-auto text-[14px] [scrollbar-width:none] sm:gap-6">${['내 게임', '퍼즐', '가져오기', '패치 노트'].map((n, i) => `<span class="flex h-full shrink-0 items-center border-b-2 ${S.st === 'menu' && i === 0 ? 'border-brand font-semibold text-stone-900 dark:border-brand-dark dark:text-stone-50' : 'border-transparent text-stone-500 dark:text-stone-400'}">${n}</span>`).join('')}</nav>
+    <div class="ml-auto flex shrink-0 items-center gap-2"><button type="button" aria-label="설정" class="rounded p-1.5 text-stone-500 dark:text-stone-400">${SLIDERS}</button>
+      ${signedIn ? `<div class="relative"><button type="button" aria-label="계정" data-go="menu" class="flex h-8 w-8 items-center justify-center rounded-full bg-board-light text-[13px] font-bold text-board-ink dark:bg-board-dark/40 dark:text-stone-50">A</button>${S.st === 'menu' ? menu : ''}</div>` : ''}</div></div></header>`;
+}
+const H1 = (t) => `<h1 class="text-[24px] font-extrabold tracking-tight text-stone-900 dark:text-stone-50">${t}</h1>`;
+
+function login() {
+  const full = 'h-11 w-full';
+  return `<main class="mx-auto max-w-[400px] px-4 py-10 sm:py-20"><div class="${PANEL} space-y-5 p-6 sm:p-8">${H1('로그인')}
+    ${box('bad', '이메일과 비밀번호로 로그인해 주세요.')}
+    <button type="button" class="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-md border border-[#747775] bg-white text-[14px] font-semibold text-[#1f1f1f]">${G}Google로 로그인</button>
+    <div class="flex items-center gap-3 text-[13px] text-stone-500 dark:text-stone-400"><span class="h-px flex-1 bg-stone-200 dark:bg-stone-800"></span>또는<span class="h-px flex-1 bg-stone-200 dark:bg-stone-800"></span></div>
+    ${field('email', '이메일', 'email', '', { auto: 'email' })}${field('password', '비밀번호', 'password', '', { auto: 'current-password' })}
+    ${btn('base', '로그인', PRIMARY, full)}
+    <div class="flex justify-between text-[13px] font-semibold text-brand dark:text-brand-dark"><span>회원가입</span><span>비밀번호 찾기</span></div></div></main>`;
+}
+function page() {
+  if (S.st === 'login') return header() + login();
+  if (S.st === 'menu') return `${header()}<main class="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">${H1('내 게임')}</main>`;
+  return `${header()}<main class="mx-auto max-w-[640px] px-4 py-8 sm:py-12"><div class="mb-5">${H1('계정')}</div>${S.v === 'A' ? listA() : cardsB()}</main>${DIALOGS[S.st]?.() ?? ''}`;
+}
+
+const tab = (on) => `rounded-md px-2.5 py-1 text-xs font-medium ${on ? 'bg-indigo-600 text-white' : 'text-indigo-700 hover:bg-indigo-100 dark:text-indigo-200 dark:hover:bg-indigo-900'}`;
+function render() {
+  document.getElementById('variantTabs').innerHTML = Object.entries(VARIANTS).map(([k, l]) => `<button type="button" data-v="${k}" class="${tab(S.v === k)}">${l}</button>`).join('');
+  document.getElementById('stateTabs').innerHTML = Object.entries(STATES).map(([k, l]) => `<button type="button" data-go="${k}" class="${tab(S.st === k)}">${l}</button>`).join('');
+  document.getElementById('stage').innerHTML = page();
+  document.querySelector('[aria-invalid], #check, form input')?.focus({ preventScroll: true });
+  history.replaceState(null, '', `#${S.v}-${S.st}`);
+}
+function fromHash() {
+  const [v, st] = location.hash.slice(1).split('-');
+  if (VARIANTS[v]) S.v = v;
+  if (STATES[st]) S.st = st;
+}
+const toggleRev = () => document.getElementById('rev').classList.toggle('hidden');
+const toggleDark = () => document.documentElement.classList.toggle('dark');
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-v],[data-go]');
+  if (!el) return;
+  if (el.dataset.v) S.v = el.dataset.v; else S.st = el.dataset.go;
+  render();
+});
+document.addEventListener('submit', (e) => e.preventDefault());
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('input')) return;
+  if (e.key.toLowerCase() === 'h') toggleRev();
+  if (e.key.toLowerCase() === 'd') toggleDark();
+});
+document.getElementById('hideRev').addEventListener('click', toggleRev);
+document.getElementById('darkToggle').addEventListener('click', toggleDark);
+window.addEventListener('hashchange', () => { fromHash(); render(); });
+fromHash();
+render();
+</script>
+</body>
+</html>

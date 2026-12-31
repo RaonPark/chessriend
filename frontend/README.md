@@ -27,11 +27,11 @@ pnpm test:coverage
 ```
 src/
 ├── app/                    # 앱 셸 (providers, router, Layout, queryClient)
-├── features/auth/          # 로그인·가입·비밀번호 재설정, 계정 메뉴, 접근 규칙
-│   ├── api/                # authApi, useMe(로그인 상태), 로그인·가입·재설정 뮤테이션, authKeys
-│   ├── components/         # 페이지 4개(Login·Signup·ForgotPassword·ResetPassword), 공용 폼 조각(AuthCard·AuthField·AuthNotice·CodeField·ResendButton), AccountMenu·RequireAuth·GuestOnly
-│   ├── hooks/              # useSecondsUntil(남은 초)
-│   ├── types/user.ts       # User
+├── features/auth/          # 로그인·가입·비밀번호 재설정, 계정 메뉴·계정 페이지, 접근 규칙
+│   ├── api/                # authApi·accountApi, useMe(로그인 상태)·useAccount(로그인 수단), 뮤테이션, authKeys
+│   ├── components/         # 페이지 5개(Login·Signup·ForgotPassword·ResetPassword·Account), 공용 폼 조각(AuthCard·AuthField·AuthNotice·CodeField·ResendButton), 계정 줄(AccountRow·PasswordRow·GoogleLinkDialogs), AccountMenu·RequireAuth·GuestOnly
+│   ├── hooks/              # useSecondsUntil(남은 초)·usePasswordMail(비밀번호를 정하는 메일)
+│   ├── types/              # User, Account
 │   └── utils/              # credentials(입력 규칙)·authErrors(실패 문구)·pendingSignup(코드를 기다리는 가입)·returnTo(가려던 주소)·leaveTo
 ├── features/openpage/      # 로그인 전 첫 화면
 │   ├── components/         # OpenPage·ExampleBoard·예시 화면 4개(Review·Games·Puzzle·Import)
@@ -79,7 +79,7 @@ src/
 | 경로 | 컴포넌트 | 설명 |
 |------|----------|------|
 | `/` | `OpenPage` | 로그인 전 첫 화면. 로그인했으면 가려던 화면, 없으면 `/games` |
-| `/login` | `LoginPage` | 구글·이메일 로그인. `?error=google`이면 실패 안내. 로그인했으면 `/`와 같음 |
+| `/login` | `LoginPage` | 구글·이메일 로그인. `?error=google`·`registered`면 실패 안내. 로그인했으면 `/`와 같음 |
 | `/signup` | `SignupPage` | 이메일 가입 → 메일로 받은 코드 입력. 로그인했으면 `/`와 같음 |
 | `/forgot-password` | `ForgotPasswordPage` | 비밀번호 재설정 메일 요청 |
 | `/reset-password#token=…` | `ResetPasswordPage` | 메일의 링크로 연다. 새 비밀번호를 정하면 `/login`으로 |
@@ -87,9 +87,10 @@ src/
 | `/games/:id` | `GameDetailPage` → `GameViewer` | 복기 화면 (`?move=N` 시작 수, `&line=uci,…` 저장 전 변형선) |
 | `/puzzles` | `PuzzlePage` | 퍼즐 — 「전술 \| 내 실수」 탭, 테마·종류·장면 메뉴 + 무작위 풀기 |
 | `/import` | `ImportPage` | 온라인 가져오기 / PGN 붙여넣기 + 가져온 게임 목록 |
+| `/account` | `AccountPage` | 닉네임·비밀번호 변경, 구글 연결과 끊기. `?google=`은 구글에 다녀온 결과(읽고 지운다) |
 | `/patch-notes` | `PatchNotePage` | 버전 목록 + 마크다운 본문 (화면 상태로 버전 선택) |
 
-`/games`·`/games/:id`·`/puzzles`·`/import`는 `RequireAuth` 아래에 있어 로그인하지 않으면 `/login`으로 간다. 새 화면도 로그인이 필요하면 그 아래에 넣는다.
+`/games`·`/games/:id`·`/puzzles`·`/import`·`/account`는 `RequireAuth` 아래에 있어 로그인하지 않으면 `/login`으로 간다. 새 화면도 로그인이 필요하면 그 아래에 넣는다.
 
 설정은 페이지가 아니라 헤더의 **"설정" 다이얼로그**(`SettingsDialog`)다 — 복기 중에도 보드 상태를 잃지 않고 열 수 있다.
 
@@ -103,7 +104,7 @@ src/
 - 쿼리키는 `queryKeys.ts`에 중앙화(`gameKeys`, `folderKeys`, `puzzleKeys`, `patchNoteKeys`, `authKeys`).
 - 뮤테이션 성공 시 관련 키를 무효화한다.
 - 로그인 상태는 `useMe()` 하나로 본다(`null` = 로그인 안 함, `undefined` = 확인 중). 어느 요청이든 401로 끝나면 `app/queryClient.ts`가 `null`로 바꾸고, `RequireAuth`가 로그인 페이지로 보낸다.
-- `/api/auth/**`의 401은 비밀번호가 틀렸다는 뜻이라 `apiFetch`가 재발급하지 않는다. 다시 보내면 틀린 횟수가 두 번 오른다.
+- `/api/auth/**`의 401은 비밀번호가 틀렸다는 뜻이라 `apiFetch`가 재발급하지 않는다. 다시 보내면 틀린 횟수가 두 번 오른다. 같은 까닭으로 계정 페이지에서 비밀번호가 틀리면 401이 아니라 400이 온다.
 
 ### 클라이언트 상태 — Zustand (`stores/boardStore.ts`)
 
