@@ -6,7 +6,7 @@ import kotlin.time.Duration
 /**
  * 한 (플랫폼, 닉네임)의 가져오기 상태.
  *
- * @property latestGameAt 이 닉네임으로 마지막으로 저장한 게임의 시각. 기간 없이 가져오면 이 시각 이후만 가져온다. 없으면 null
+ * @property latestGameAt 이 닉네임으로 마지막으로 저장한 게임의 시각. 없으면 null
  * @property cooldownRemaining 다시 가져올 수 있을 때까지 남은 시간. 바로 가져올 수 있으면 [Duration.ZERO]
  */
 data class ImportStatus(

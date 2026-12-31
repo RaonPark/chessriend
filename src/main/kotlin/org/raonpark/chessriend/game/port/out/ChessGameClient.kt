@@ -16,14 +16,12 @@ data class GameFetchCriteria(
     val rated: Boolean? = null,
     val color: Color? = null,
     val vs: String? = null,
-    /**
-     * true 면 오래된 게임부터 내보낸다(기본은 최신부터).
-     * 새 게임만 가져오기에서 `max` 보다 새 게임이 많아도 사이가 비지 않게, 마지막 게임 다음부터 이어 받는 데 쓴다.
-     */
-    val oldestFirst: Boolean = false,
-)
+) {
+    val hasPeriod: Boolean get() = since != null || until != null
+}
 
 interface ChessGameClient {
     val source: GameSource
+    /** 조건에 맞는 게임을 최신부터 내보낸다. [GameFetchCriteria.max]는 여기서 적용하지 않는다 */
     fun fetchGames(criteria: GameFetchCriteria): Flow<Game>
 }

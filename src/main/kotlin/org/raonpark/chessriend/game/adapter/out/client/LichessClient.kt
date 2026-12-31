@@ -65,14 +65,12 @@ class LichessClient(
                 builder.path("/api/games/user/{username}")
                     .queryParamIfPresent("since", criteria.since?.toEpochMilli())
                     .queryParamIfPresent("until", criteria.until?.toEpochMilli())
-                    // max는 서비스 계층이 중복 제거 후 take()로 적용.
+                    // max는 서비스 계층이 take()로 적용.
                     // Flow 취소가 Reactor→WebClient로 전파되어 NDJSON 스트림이 조기 종료됨.
                     .queryParamIfPresent("rated", criteria.rated)
                     .queryParamIfPresent("perfType", criteria.timeCategory?.toLichessPerfType())
                     .queryParamIfPresent("color", criteria.color?.name?.lowercase())
                     .queryParamIfPresent("vs", criteria.vs)
-                    // 기본은 최신부터(dateDesc). 새 게임만 가져오기는 오래된 순으로 이어 받는다
-                    .queryParamIfPresent("sort", "dateAsc".takeIf { criteria.oldestFirst })
                     // 응답 형식: Adapter 내부 고정값
                     .queryParam("moves", true)
                     .queryParam("clocks", true)

@@ -10,10 +10,12 @@ interface ImportState {
   importedGames: GameResponse[]
   /** 정상으로 끝났지만 새 게임이 없었다 — 오류가 아니라 안내로 보여 준다 */
   noNewGames: boolean
+  /** 최신 게임만 받아서, 전에 가져온 게임과의 사이에 빠진 게임이 있을 수 있다 */
+  mayHaveGap: boolean
   error: string | null
 }
 
-const INITIAL_STATE: ImportState = { isImporting: false, importedGames: [], noNewGames: false, error: null }
+const INITIAL_STATE: ImportState = { isImporting: false, importedGames: [], noNewGames: false, mayHaveGap: false, error: null }
 
 export function useGameImport() {
   const queryClient = useQueryClient()
@@ -22,7 +24,8 @@ export function useGameImport() {
   const generationRef = useRef(0)
   const [state, setState] = useState<ImportState>(INITIAL_STATE)
 
-  const startImport = useCallback((params: ImportParams) => {
+  /** @param latestGameAt 시작하기 전에 마지막으로 가져온 게임 시각. 끝난 뒤 사이가 빌 수 있는지 볼 때 쓴다 */
+  const startImport = useCallback((params: ImportParams, latestGameAt: string | null = null) => {
     // 이전 연결 정리 + 세대 갱신 → 이전 세션의 잔여 이벤트 무효화
     eventSourceRef.current?.close()
     eventSourceRef.current = null
@@ -30,6 +33,7 @@ export function useGameImport() {
 
     setState({ ...INITIAL_STATE, isImporting: true })
     let receivedCount = 0
+    let oldestPlayedAt = Infinity
 
     let completed = false
     const isStale = () => generationRef.current !== myGen
@@ -54,6 +58,7 @@ export function useGameImport() {
         if (isStale()) return
         const game: GameResponse = JSON.parse(event.data)
         receivedCount++
+        oldestPlayedAt = Math.min(oldestPlayedAt, Date.parse(game.playedAt))
         setState((prev) => ({
           ...prev,
           importedGames: [...prev.importedGames, game],
@@ -69,6 +74,10 @@ export function useGameImport() {
           ...prev,
           isImporting: false,
           noNewGames: receivedCount === 0,
+          // 확인한 N판이 모두 새 게임이고 마지막 게임까지 닿지 않았다. 딱 N판이 새 게임이어도 참이라 「있을 수 있다」까지만 안다
+          mayHaveGap:
+            !params.since && !params.until && latestGameAt !== null &&
+            receivedCount === params.max && oldestPlayedAt > Date.parse(latestGameAt),
         }))
         queryClient.invalidateQueries({ queryKey: gameKeys.lists() })
         // 성공하면 서버가 쿨다운을 건다 → 상태(남은 초·마지막 게임 시각)를 다시 받는다

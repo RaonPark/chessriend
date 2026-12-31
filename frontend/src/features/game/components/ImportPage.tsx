@@ -17,8 +17,6 @@ import type { GameResponse, GameSource } from '../types/game'
  */
 
 type ImportMode = 'ONLINE' | 'PGN'
-/** 서버가 보내는 순서 — 마지막 게임 다음부터 이어 받을 때만 오래된 게임부터 온다 */
-type ImportOrder = 'oldest' | 'newest'
 
 const PLATFORMS: { value: GameSource; name: string; description: string; placeholder: string; help: string }[] = [
   {
@@ -49,10 +47,6 @@ const HELP = 'text-[12px] leading-5 text-stone-500 dark:text-stone-400'
 const BTN_STOP =
   'inline-flex items-center justify-center gap-1.5 rounded-md border border-loss/50 bg-white px-5 py-2 text-[13px] font-bold text-loss transition hover:bg-loss/5 dark:border-loss-dark/50 dark:bg-transparent dark:text-loss-dark dark:hover:bg-loss-dark/10'
 
-function formatDateTime(iso: string) {
-  return new Date(iso).toLocaleString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
-
 /** 년·월 → ISO. 끝 시점이면 그 달 마지막 날 23:59:59, 월이 없으면 그 해 전체 */
 function buildDate(year: string, month: string, isEnd: boolean): string | undefined {
   if (!year) return undefined
@@ -65,7 +59,6 @@ function buildDate(year: string, month: string, isEnd: boolean): string | undefi
 export function ImportPage() {
   const [mode, setMode] = useState<ImportMode>('ONLINE')
   const [pgnGames, setPgnGames] = useState<GameResponse[]>([])
-  const [order, setOrder] = useState<ImportOrder>('newest')
   // 탭을 오가도 온라인 가져오기 결과가 남도록 화면이 가진다
   const importer = useGameImport()
 
@@ -105,12 +98,12 @@ export function ImportPage() {
           {mode === 'PGN' ? (
             <PgnImportForm onCreated={(game) => setPgnGames((prev) => [game, ...prev])} />
           ) : (
-            <OnlineImportForm importer={importer} onStarted={setOrder} />
+            <OnlineImportForm importer={importer} />
           )}
         </section>
 
         <section aria-label="가져온 게임">
-          {mode === 'PGN' ? <PgnResults games={pgnGames} /> : <OnlineResults importer={importer} order={order} />}
+          {mode === 'PGN' ? <PgnResults games={pgnGames} /> : <OnlineResults importer={importer} />}
         </section>
       </div>
     </div>
@@ -119,7 +112,7 @@ export function ImportPage() {
 
 type Importer = ReturnType<typeof useGameImport>
 
-function OnlineImportForm({ importer, onStarted }: { importer: Importer; onStarted: (order: ImportOrder) => void }) {
+function OnlineImportForm({ importer }: { importer: Importer }) {
   const [source, setSource] = useState<GameSource>('LICHESS')
   const [username, setUsername] = useState('')
   const [max, setMax] = useState(50)
@@ -131,8 +124,6 @@ function OnlineImportForm({ importer, onStarted }: { importer: Importer; onStart
 
   const { isImporting, startImport, cancelImport } = importer
   const { latestGameAt, cooldownSeconds } = useImportStatus(source, username)
-  // 기간 없이 가져오면 서버가 마지막 게임 다음부터 오래된 순으로 이어 받는다
-  const continuesFromLatest = latestGameAt != null && !sinceYear && !untilYear
   const { confirm, dialogProps } = useConfirm()
 
   const platform = PLATFORMS.find((p) => p.value === source) ?? PLATFORMS[0]
@@ -148,8 +139,7 @@ function OnlineImportForm({ importer, onStarted }: { importer: Importer; onStart
       return
     }
 
-    onStarted(continuesFromLatest ? 'oldest' : 'newest')
-    startImport({ source, username: username.trim(), max, since, until })
+    startImport({ source, username: username.trim(), max, since, until }, latestGameAt)
   }
 
   return (
@@ -200,12 +190,6 @@ function OnlineImportForm({ importer, onStarted }: { importer: Importer; onStart
             className="h-10 w-full rounded-md border border-stone-300 bg-white px-3 text-[14px] text-stone-900 outline-none placeholder:text-stone-400 focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:bg-stone-50 disabled:text-stone-500 dark:border-stone-700 dark:bg-page-dark dark:text-stone-100 dark:placeholder:text-stone-500 dark:focus:border-brand-dark dark:focus:ring-brand-dark/20"
           />
           <p className={`${HELP} mt-1.5`}>{platform.help}</p>
-          {continuesFromLatest && (
-            <p className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold text-brand dark:text-brand-dark">
-              <Icon name="clock" className="h-3.5 w-3.5 shrink-0" />
-              기간을 고르지 않으면 {formatDateTime(latestGameAt)} 이후 게임만 가져옵니다.
-            </p>
-          )}
         </div>
 
         <div>
@@ -228,11 +212,7 @@ function OnlineImportForm({ importer, onStarted }: { importer: Importer; onStart
               </button>
             ))}
           </div>
-          <p className={`${HELP} mt-1.5`}>
-            {continuesFromLatest
-              ? '마지막으로 가져온 게임 다음부터 순서대로 가져옵니다. 더 남아 있으면 다시 가져올 때 이어서 받습니다.'
-              : '최신 경기부터 가져옵니다. 이미 가져온 경기는 자동으로 건너뜁니다.'}
-          </p>
+          <p className={`${HELP} mt-1.5`}>최신 경기부터 가져옵니다. 이미 가져온 경기는 자동으로 건너뜁니다.</p>
         </div>
 
         <div>
@@ -322,8 +302,8 @@ function PeriodPicker({ label, year, month, disabled, onYear, onMonth }: {
 
 /* ── 오른쪽 칸: 가져온 게임 ───────────────────────────── */
 
-function OnlineResults({ importer, order }: { importer: Importer; order: ImportOrder }) {
-  const { isImporting, importedGames, noNewGames, error } = importer
+function OnlineResults({ importer }: { importer: Importer }) {
+  const { isImporting, importedGames, noNewGames, mayHaveGap, error } = importer
 
   if (error) {
     return (
@@ -351,7 +331,7 @@ function OnlineResults({ importer, order }: { importer: Importer; order: ImportO
               />
               <span className="font-semibold text-stone-800 dark:text-stone-100">가져오는 중...</span>
               <span className="tabular-nums text-stone-500 dark:text-stone-400">{importedGames.length}개 완료</span>
-              <span className="ml-auto text-[12px] text-stone-400">{order === 'oldest' ? '오래된 게임부터' : '최신 게임부터'}</span>
+              <span className="ml-auto text-[12px] text-stone-400">최신 게임부터</span>
             </>
           ) : (
             <>
@@ -366,6 +346,11 @@ function OnlineResults({ importer, order }: { importer: Importer; order: ImportO
             </>
           )}
         </ResultsHead>
+        {mayHaveGap && (
+          <p role="status" className="border-b border-stone-200 px-5 py-3 text-[13px] leading-5 text-stone-700 dark:border-stone-800 dark:text-stone-200">
+            마지막 가져온 게임과 최근 가져온 게임 사이에 게임이 더 있을 수도 있습니다. 그 기간 사이의 게임을 가져오길 바란다면 기간을 지정해서 게임을 가져와 주세요.
+          </p>
+        )}
         {importedGames.map((game) => (
           <ImportedGameRow key={game.id} game={game} />
         ))}
@@ -384,7 +369,6 @@ function OnlineResults({ importer, order }: { importer: Importer; order: ImportO
         <ResultsHead>
           <DoneMark />
           <span className="font-semibold text-stone-800 dark:text-stone-100">새로 가져올 게임이 없습니다.</span>
-          <span className="text-stone-500 dark:text-stone-400">이미 모두 가져온 상태입니다.</span>
         </ResultsHead>
         <p className={`px-5 py-6 ${HELP}`}>
           예전 게임을 더 가져오려면 <b className="text-stone-700 dark:text-stone-200">기간 지정</b>으로 기간을 고르세요.

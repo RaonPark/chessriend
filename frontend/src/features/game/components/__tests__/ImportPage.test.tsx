@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/mocks/server'
@@ -127,30 +127,32 @@ describe('ImportPage', () => {
       expect(screen.getByText('가져오기 시작')).toBeDisabled()
     })
 
-    it('가져온 게임이 있으면 그 시각 이후만 가져온다고 알린다', async () => {
+    it('이미 가져온 게임이 있어도 최신 경기부터 가져온다고 알린다', async () => {
+      const seen = vi.fn()
       server.use(
-        http.get('/api/games/import/status', () =>
-          HttpResponse.json({ latestGameAt: '2026-12-10T12:30:00Z', cooldownRemainingSeconds: 0 }),
-        ),
+        http.get('/api/games/import/status', () => {
+          seen()
+          return HttpResponse.json({ latestGameAt: '2026-12-10T12:30:00Z', cooldownRemainingSeconds: 0 })
+        }),
       )
       const user = userEvent.setup()
       renderWithProviders(<ImportPage />)
 
       await user.type(screen.getByPlaceholderText('lichess.org 닉네임'), 'testuser')
+      await waitFor(() => expect(seen).toHaveBeenCalled())
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 
-      expect(await screen.findByText(/이후 게임만 가져옵니다\./)).toBeInTheDocument()
-      expect(screen.getByText(/마지막으로 가져온 게임 다음부터 순서대로 가져옵니다/)).toBeInTheDocument()
-      expect(screen.getByText('가져오기 시작')).not.toBeDisabled()
+      expect(screen.getByText('최신 경기부터 가져옵니다. 이미 가져온 경기는 자동으로 건너뜁니다.')).toBeInTheDocument()
+      expect(screen.queryByText(/이후 게임만 가져옵니다/)).not.toBeInTheDocument()
     })
 
-    it('처음 가져오는 닉네임이면 안내와 쿨다운이 없다', async () => {
+    it('처음 가져오는 닉네임이면 쿨다운이 없다', async () => {
       const user = userEvent.setup()
       renderWithProviders(<ImportPage />)
 
       await user.type(screen.getByPlaceholderText('lichess.org 닉네임'), 'newbie')
       await new Promise((r) => setTimeout(r, 500))
 
-      expect(screen.queryByText(/이후 게임만 가져옵니다/)).not.toBeInTheDocument()
       expect(screen.getByText('최신 경기부터 가져옵니다. 이미 가져온 경기는 자동으로 건너뜁니다.')).toBeInTheDocument()
       expect(screen.queryByText(/초 뒤에 다시 가져올 수 있습니다/)).not.toBeInTheDocument()
       expect(screen.getByText('가져오기 시작')).not.toBeDisabled()
@@ -210,6 +212,73 @@ describe('ImportPage', () => {
       const alert = screen.getByRole('alert')
       expect(alert).toHaveTextContent('가져오는 중 오류가 발생했습니다.')
       expect(alert).toHaveTextContent('닉네임이 맞는지 확인한 뒤 다시 시도해 주세요.')
+    })
+
+    describe('사이에 빠진 게임이 있을 수 있을 때', () => {
+      const GAP_MESSAGE =
+        '마지막 가져온 게임과 최근 가져온 게임 사이에 게임이 더 있을 수도 있습니다. 그 기간 사이의 게임을 가져오길 바란다면 기간을 지정해서 게임을 가져와 주세요.'
+
+      /** 최근 10경기로 가져온다. 마지막으로 가져온 게임은 12월 10일. 받을 게임은 최신부터 하루 간격 */
+      async function importTen({ lastGameAt = '2026-12-10T12:00:00Z' as string | null, received = 10, period = false } = {}) {
+        const answered = vi.fn()
+        server.use(
+          http.get('/api/games/import/status', () => {
+            answered()
+            return HttpResponse.json({ latestGameAt: lastGameAt, cooldownRemainingSeconds: 0 })
+          }),
+        )
+        const user = userEvent.setup()
+        renderWithProviders(<ImportPage />)
+        await user.click(screen.getByText('최근 10경기'))
+        if (period) {
+          await user.click(screen.getByRole('button', { name: /기간 지정/ }))
+          await user.click(screen.getAllByRole('button', { name: '년도' })[0])
+          await user.click(screen.getByRole('button', { name: '2020년' }))
+        }
+        await user.type(screen.getByPlaceholderText('lichess.org 닉네임'), 'testuser')
+        await waitFor(() => expect(answered).toHaveBeenCalled())
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+        await user.click(screen.getByText('가져오기 시작'))
+        await waitFor(() => expect(FakeEventSource.last).not.toBeNull())
+        const es = FakeEventSource.last!
+        act(() => {
+          for (let i = 0; i < received; i++) {
+            es.send(createGameResponse({ id: `gap-${i}`, playedAt: new Date(Date.UTC(2026, 11, 30 - i, 12)).toISOString() }))
+          }
+        })
+        return { es, user }
+      }
+
+      it('고른 경기 수만큼 모두 새 게임이고 마지막 게임까지 닿지 않았으면 끝난 뒤 알린다', async () => {
+        const { es } = await importTen() // 12월 21일까지 받음
+        expect(screen.queryByText(GAP_MESSAGE)).not.toBeInTheDocument()
+
+        act(() => es.complete())
+
+        expect(screen.getByText(GAP_MESSAGE)).toBeInTheDocument()
+      })
+
+      it.each([
+        ['고른 경기 수보다 적게 들어왔으면', { received: 9 }],
+        ['처음 가져오는 닉네임이면', { lastGameAt: null }],
+        ['마지막 게임보다 오래된 게임까지 받았으면', { lastGameAt: '2026-12-25T12:00:00Z' }],
+        ['기간을 골랐으면', { period: true }],
+      ])('%s 알리지 않는다', async (_, options) => {
+        const { es } = await importTen(options)
+
+        act(() => es.complete())
+
+        expect(screen.getByText(/개 게임을 가져왔습니다\./)).toBeInTheDocument()
+        expect(screen.queryByText(GAP_MESSAGE)).not.toBeInTheDocument()
+      })
+
+      it('도중에 중단했으면 알리지 않는다', async () => {
+        const { user } = await importTen()
+
+        await user.click(screen.getByRole('button', { name: '중단' }))
+
+        expect(screen.queryByText(GAP_MESSAGE)).not.toBeInTheDocument()
+      })
     })
 
     it('PGN으로 만든 게임은 오른쪽 칸에 쌓인다', async () => {
