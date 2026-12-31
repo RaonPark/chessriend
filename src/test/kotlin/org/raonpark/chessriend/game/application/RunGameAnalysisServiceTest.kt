@@ -22,7 +22,9 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -83,6 +85,12 @@ class RunGameAnalysisServiceTest : DescribeSpec({
         importedAt = Instant.now(),
     )
 
+    /**
+     * 진행 중인 분석에 합류한 순간을 [joined] 로 알린다. 합류하면 지금까지의 진행률을 바로 받으므로 첫 이벤트가 곧 합류다.
+     * 그래서 엔진은 첫 장면(fen0)이 아니라 진행률이 하나 나온 뒤(fen1)에 멈춰 둔다.
+     */
+    fun Flow<AnalysisProgress>.signalJoined(joined: CompletableDeferred<Unit>) = onEach { joined.complete(Unit) }
+
     beforeEach {
         clearMocks(gameRepository, chessEngine, chessRules, analysisRepository, puzzleScheduler)
         coEvery { gameRepository.findById(any()) } answers { game(firstArg()) }
@@ -135,23 +143,25 @@ class RunGameAnalysisServiceTest : DescribeSpec({
             val service = service()
             val gate = CompletableDeferred<Unit>()
             val entered = CompletableDeferred<Unit>()
+            val joined = CompletableDeferred<Unit>()
             val fens = listOf("fen0", "fen1")
 
             coEvery { gameRepository.findById(2L) } returns game(2L)
             every { chessRules.reconstructFens(listOf("e4", "e5")) } returns fens
-            coEvery { chessEngine.evaluate("fen0", 18) } coAnswers {
+            coEvery { chessEngine.evaluate("fen0", 18) } returns PositionEval(EvalScore(20, null))
+            coEvery { chessEngine.evaluate("fen1", 18) } coAnswers {
                 entered.complete(Unit)
                 gate.await()
-                PositionEval(EvalScore(20, null))
+                PositionEval(EvalScore(10, null))
             }
-            coEvery { chessEngine.evaluate("fen1", 18) } returns PositionEval(EvalScore(10, null))
             every { chessRules.analyzeMove(any(), any()) } returns null
             coEvery { analysisRepository.save(eq(2L), any()) } answers { secondArg() }
 
             val (firstEvents, secondEvents) = coroutineScope {
                 val first = async { service.runAnalysis(2L, visitor).toList() }
                 entered.await()
-                val second = async { service.runAnalysis(2L, other).toList() }
+                val second = async { service.runAnalysis(2L, other).signalJoined(joined).toList() }
+                joined.await()
                 gate.complete(Unit)
                 first.await() to second.await()
             }
@@ -189,7 +199,8 @@ class RunGameAnalysisServiceTest : DescribeSpec({
             val service = service()
             val gate = CompletableDeferred<Unit>()
             val entered = CompletableDeferred<Unit>()
-            coEvery { chessEngine.evaluate("fen0", 18) } coAnswers {
+            val joined = CompletableDeferred<Unit>()
+            coEvery { chessEngine.evaluate("fen1", 18) } coAnswers {
                 entered.complete(Unit)
                 gate.await()
                 PositionEval(EvalScore(20, null))
@@ -198,9 +209,8 @@ class RunGameAnalysisServiceTest : DescribeSpec({
             val events = coroutineScope {
                 val starter = launch { service.runAnalysis(4L, visitor).collect() }
                 entered.await()
-                val joiner = async { service.runAnalysis(4L, other).toList() }
-                // 합류가 등록된 뒤에 나가야 한다: 합류한 쪽은 자리를 차지하지 않으므로 상태로는 볼 수 없어 잠깐 기다린다
-                delay(100)
+                val joiner = async { service.runAnalysis(4L, other).signalJoined(joined).toList() }
+                joined.await() // 합류가 등록된 뒤에 나가야 한다
                 starter.cancelAndJoin()
                 gate.complete(Unit)
                 withTimeout(2.seconds) { joiner.await() }
@@ -214,8 +224,9 @@ class RunGameAnalysisServiceTest : DescribeSpec({
         it("마지막 구독자가 나가면 엔진 작업을 취소하고 저장하지 않는다") {
             val service = service()
             val entered = CompletableDeferred<Unit>()
+            val joined = CompletableDeferred<Unit>()
             val cancelled = CompletableDeferred<Unit>()
-            coEvery { chessEngine.evaluate("fen0", 18) } coAnswers {
+            coEvery { chessEngine.evaluate("fen1", 18) } coAnswers {
                 entered.complete(Unit)
                 try {
                     awaitCancellation()
@@ -227,14 +238,15 @@ class RunGameAnalysisServiceTest : DescribeSpec({
             coroutineScope {
                 val first = launch { service.runAnalysis(5L, visitor).collect() }
                 entered.await()
-                val second = launch { service.runAnalysis(5L, other).collect() }
-                delay(100)
+                val second = launch { service.runAnalysis(5L, other).signalJoined(joined).collect() }
+                joined.await()
                 first.cancelAndJoin()
                 cancelled.isCompleted shouldBe false
                 second.cancelAndJoin()
                 withTimeout(2.seconds) { cancelled.await() }
             }
 
+            coVerify(exactly = 1) { chessEngine.evaluate("fen0", 18) }
             coVerify(exactly = 0) { analysisRepository.save(any(), any()) }
         }
 
@@ -255,7 +267,8 @@ class RunGameAnalysisServiceTest : DescribeSpec({
             val service = service()
             val gate = CompletableDeferred<Unit>()
             val entered = CompletableDeferred<Unit>()
-            coEvery { chessEngine.evaluate("fen0", 18) } coAnswers {
+            val joined = CompletableDeferred<Unit>()
+            coEvery { chessEngine.evaluate("fen1", 18) } coAnswers {
                 entered.complete(Unit)
                 gate.await()
                 PositionEval(EvalScore(20, null))
@@ -264,8 +277,8 @@ class RunGameAnalysisServiceTest : DescribeSpec({
             coroutineScope {
                 launch { service.runAnalysis(1L, visitor).collect() }
                 entered.await()
-                launch { service.runAnalysis(1L, other).collect() }
-                delay(100)
+                launch { service.runAnalysis(1L, other).signalJoined(joined).collect() }
+                joined.await()
                 service.getAvailability(2L, visitor).blockedBy shouldBe AnalysisBlockReason.CONCURRENT_LIMIT
                 service.getAvailability(2L, other).blockedBy.shouldBeNull()
                 gate.complete(Unit)
@@ -276,10 +289,11 @@ class RunGameAnalysisServiceTest : DescribeSpec({
             val service = service()
             // 시작 절차가 겹치도록 저장된 분석 조회를 늦춘다
             coEvery { analysisRepository.findByGameId(1L) } coAnswers { delay(50); null }
-            coEvery { chessEngine.evaluate(any(), 18) } coAnswers { delay(100); PositionEval(EvalScore(20, null)) }
+            val joined = List(3) { CompletableDeferred<Unit>() }
+            coEvery { chessEngine.evaluate("fen1", 18) } coAnswers { joined.awaitAll(); PositionEval(EvalScore(20, null)) }
 
             val results = coroutineScope {
-                List(3) { async(Dispatchers.Default) { service.runAnalysis(1L, visitor).toList() } }.awaitAll()
+                joined.map { async(Dispatchers.Default) { service.runAnalysis(1L, visitor).signalJoined(it).toList() } }.awaitAll()
             }
 
             results.forEach { it.last().shouldBeInstanceOf<AnalysisProgress.Completed>() }
