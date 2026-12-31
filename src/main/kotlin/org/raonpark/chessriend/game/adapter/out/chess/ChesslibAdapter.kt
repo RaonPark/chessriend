@@ -31,6 +31,7 @@ private val log = KotlinLogging.logger {}
  * - 수를 둔 뒤 상대가 목적지에서 교환을 시작해 양쪽이 최선으로 잡고 되잡을 때 상대가 얻는 가치를 구한다.
  * - 그 값에서 내가 이 수로 잡은 기물 가치를 뺀 순손실과, 그 기물을 처음 잡는 상대 기물로 [MoveClassifier.isSacrifice]가 판정한다.
  *   (순손실 2 이상, 또는 더 싼 기물에게 잡히며 순손실 1 이상 — 나이트를 주고 폰 두 개)
+ * - 승격한 기물이 잡혀도 내준 것은 폰이다. 승격으로 오른 가치도 이 수로 얻은 것으로 쳐서 순손실에서 뺀다.
  * - 합법 수만 쓰므로 킹에 핀된 기물이나, 지켜지는 칸으로 가는 킹은 공격자로 치지 않는다.
  * - 방어자가 있어도 더 싼 기물에게 잡혀 손해면 희생, 같은 가치끼리 교환해 본전이면 희생이 아니다.
  * - 그 칸 밖의 전술(포크·스큐어로 되찾기)은 보지 않는다. 그런 수의 좋고 나쁨은 엔진 평가(Win% 손실)가 거른다.
@@ -179,10 +180,10 @@ class ChesslibAdapter : ChessRules {
 
             val movedKind = movedPiece.pieceType.toKind()
             val capturedValue = if (capturedPiece == Piece.NONE) 0 else MoveClassifier.pieceValue(capturedPiece.pieceType.toKind())
-            // 상대 차례에서 목적지 교환으로 상대가 얻는 가치 − 내가 이 수로 얻은 가치
-            val netLoss = exchangeGain(board, move.to) - capturedValue
+            // 상대 차례에서 목적지 교환으로 상대가 얻는 가치 − 내가 이 수로 얻은 가치(잡은 기물 + 승격)
+            val netLoss = exchangeGain(board, move.to) - capturedValue - promotionGain(move)
             val firstCapturer = cheapestCapture(board, move.to)?.let { board.getPiece(it.from).pieceType.toKind() }
-            val isAtRisk = MoveClassifier.isSacrifice(board.getPiece(move.to).pieceType.toKind(), netLoss, firstCapturer)
+            val isAtRisk = MoveClassifier.isSacrifice(movedKind, netLoss, firstCapturer)
 
             MoveContext(
                 piece = movedKind,
@@ -289,13 +290,17 @@ class ChesslibAdapter : ChessRules {
     private fun exchangeGain(board: Board, square: Square): Int {
         val target = board.getPiece(square).takeIf { it != Piece.NONE } ?: return 0
         val capture = cheapestCapture(board, square) ?: return 0
-        val promotionBonus = if (capture.promotion == Piece.NONE) 0 else MoveClassifier.pieceValue(PieceKind.QUEEN) - MoveClassifier.pieceValue(PieceKind.PAWN)
-        val gain = MoveClassifier.pieceValue(target.pieceType.toKind()) + promotionBonus
+        val gain = MoveClassifier.pieceValue(target.pieceType.toKind()) + promotionGain(capture)
         board.doMove(capture)
         val recapture = exchangeGain(board, square)
         board.undoMove()
         return maxOf(0, gain - recapture)
     }
+
+    /** 승격으로 오른 가치 (승격한 기물 − 폰). 승격이 아니면 0 */
+    private fun promotionGain(move: ChesslibMove): Int =
+        if (move.promotion == Piece.NONE) 0
+        else MoveClassifier.pieceValue(move.promotion.pieceType.toKind()) - MoveClassifier.pieceValue(PieceKind.PAWN)
 
     /** 차례인 쪽이 [square]를 잡는 합법 수 중 가장 싼 기물의 수 (승격 포획은 퀸 승격만). 없으면 null */
     private fun cheapestCapture(board: Board, square: Square): ChesslibMove? =

@@ -54,7 +54,7 @@ object MoveClassifier {
     fun pieceValue(kind: PieceKind): Int = VALUES.getValue(kind)
 
     /**
-     * 희생 여부. [piece]는 수를 둔 뒤 그 칸에 선 기물(승격이면 승격한 기물),
+     * 희생 여부. [piece]는 이 수로 움직인 기물(승격이면 내준 것이 폰이므로 폰),
      * [netLoss]는 그 칸 교환의 순손실, [firstCapturer]는 교환에서 그 기물을 처음 잡는 상대 기물(없으면 null).
      */
     fun isSacrifice(piece: PieceKind, netLoss: Int, firstCapturer: PieceKind?): Boolean {
