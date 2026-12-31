@@ -46,17 +46,14 @@ class ChessComClient(
 
     override fun fetchGames(criteria: GameFetchCriteria): Flow<Game> = flow {
         // chess.com PubAPI는 archives/games 모두 오래된 순으로 반환하므로
-        // 양쪽 경계에서 newest-first로 정렬한 뒤 순차 emit (oldestFirst 면 받은 순서 그대로).
-        // max는 서비스 계층이 중복 제거 후 take()로 적용 (Flow 취소 → 상류 fetch 중단).
+        // 양쪽 경계에서 newest-first로 정렬한 뒤 순차 emit.
+        // max는 서비스 계층이 take()로 적용 (Flow 취소 → 상류 fetch 중단).
         val archiveUrls = fetchArchiveUrls(criteria.username)
-        val monthsAsc = filterArchivesByDate(archiveUrls, criteria.since, criteria.until)
-        val months = if (criteria.oldestFirst) monthsAsc else monthsAsc.reversed()
-        log.debug { "chess.com archives resolved: username=${criteria.username} months=${months.size} oldestFirst=${criteria.oldestFirst}" }
+        val months = filterArchivesByDate(archiveUrls, criteria.since, criteria.until).reversed()
+        log.debug { "chess.com archives resolved: username=${criteria.username} months=${months.size}" }
 
         for (url in months) {
-            val newestFirst = fetchMonthlyGames(url)
-            val games = if (criteria.oldestFirst) newestFirst.asReversed() else newestFirst
-            for (gameNode in games) {
+            for (gameNode in fetchMonthlyGames(url)) {
                 if (!matchesCriteria(gameNode, criteria)) continue
                 emit(parseGame(gameNode))
             }

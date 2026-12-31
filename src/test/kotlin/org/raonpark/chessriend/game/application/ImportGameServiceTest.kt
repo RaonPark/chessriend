@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import org.raonpark.chessriend.game.domain.*
@@ -121,31 +122,6 @@ class ImportGameServiceTest : DescribeSpec({
             }
         }
 
-        it("max는 중복 제거 후 적용된다 (이미 저장된 게임이 카운트를 갉아먹지 않음)") {
-            // 클라이언트는 4개 emit: [existing1, new1, existing2, new2]
-            // max=2 이면 "새 게임 2개"가 되어야 함 → new1, new2 저장
-            val existing1 = createGame("existing-1")
-            val new1 = createGame("new-1")
-            val existing2 = createGame("existing-2")
-            val new2 = createGame("new-2")
-
-            val criteriaMax2 = GameFetchCriteria(username = "testuser", max = 2)
-            io.mockk.every { lichessClient.fetchGames(criteriaMax2) } returns
-                flowOf(existing1, new1, existing2, new2)
-            coEvery { gameRepository.existsBySourceGameId("existing-1") } returns true
-            coEvery { gameRepository.existsBySourceGameId("existing-2") } returns true
-            coEvery { gameRepository.existsBySourceGameId("new-1") } returns false
-            coEvery { gameRepository.existsBySourceGameId("new-2") } returns false
-            coEvery { gameRepository.save(new1) } returns new1.copy(id = 1L)
-            coEvery { gameRepository.save(new2) } returns new2.copy(id = 2L)
-
-            val result = service.importGames(GameSource.LICHESS, criteriaMax2).toList()
-
-            result.size shouldBe 2
-            result[0].sourceGameId shouldBe "new-1"
-            result[1].sourceGameId shouldBe "new-2"
-        }
-
         it("max보다 적은 새 게임이 있으면 있는 만큼만 반환한다") {
             val existing = createGame("existing")
             val new1 = createGame("new-1")
@@ -192,66 +168,91 @@ class ImportGameServiceTest : DescribeSpec({
         }
     }
 
-    describe("새 게임만 가져오기") {
-        val latest = Instant.parse("2026-12-10T12:30:00Z")
-        var saved2 = false
-
-        it("기간을 고르지 않으면 마지막으로 저장한 게임 다음부터 오래된 순으로 이어 받는다") {
-            val since = criteria.copy(since = latest, oldestFirst = true)
-            coEvery { gameRepository.findLatestPlayedAt(GameSource.LICHESS, "testuser") } returns latest
-            io.mockk.every { lichessClient.fetchGames(since) } returns flowOf()
-
-            service.importGames(GameSource.LICHESS, criteria).toList()
-
-            io.mockk.verify(exactly = 1) { lichessClient.fetchGames(since) }
+    describe("어느 게임을 가져올지") {
+        // 플랫폼에 있는 게임. 1이 가장 최신이고, 클라이언트는 최신부터 내보낸다
+        fun platformGames(count: Int) = (1..count).map { n ->
+            createGame("g$n").copy(playedAt = Instant.parse("2026-12-31T00:00:00Z").minusSeconds(n * 3600L))
         }
 
-        it("새 게임이 max 보다 많으면 오래된 N판만 받고, 다음 가져오기는 그 뒤부터 이어 받는다 (사이가 비지 않는다)") {
-            // 마지막 저장 게임 뒤로 새 게임 3판(오래된 순으로 내려온다), max=2
-            val g1 = createGame("next-1").copy(playedAt = Instant.parse("2026-12-11T01:00:00Z"))
-            val g2 = createGame("next-2").copy(playedAt = Instant.parse("2026-12-11T02:00:00Z"))
-            val g3 = createGame("next-3").copy(playedAt = Instant.parse("2026-12-11T03:00:00Z"))
-            val first = GameFetchCriteria(username = "gapuser", max = 2, since = latest, oldestFirst = true)
-            val second = first.copy(since = g2.playedAt)
-            coEvery { gameRepository.findLatestPlayedAt(GameSource.LICHESS, "gapuser") } returnsMany listOf(latest, g2.playedAt)
-            io.mockk.every { lichessClient.fetchGames(first) } returns flowOf(g1, g2, g3)
-            io.mockk.every { lichessClient.fetchGames(second) } returns flowOf(g2, g3)
-            coEvery { gameRepository.existsBySourceGameId(any()) } answers { firstArg<String>() == "next-2" && saved2 }
-            coEvery { gameRepository.save(any()) } answers {
-                val g = firstArg<Game>()
-                if (g.sourceGameId == "next-2") saved2 = true
-                g.copy(id = 1L)
+        // 저장소 흉내 — 저장한 게임을 기억해 다음 가져오기의 중복 검사와 마지막 게임 시각에 쓴다
+        fun rememberSaves(vararg alreadySaved: Game): MutableList<Game> {
+            val saved = alreadySaved.toMutableList()
+            coEvery { gameRepository.existsBySourceGameId(any()) } answers { saved.any { it.sourceGameId == firstArg<String>() } }
+            coEvery { gameRepository.save(any()) } answers { firstArg<Game>().copy(id = 1L).also { saved += it } }
+            coEvery { gameRepository.findLatestPlayedAt(any(), any()) } answers { saved.maxOfOrNull { it.playedAt } }
+            return saved
+        }
+
+        // 플랫폼 흉내 — 받은 조건의 기간 안에서 최신부터 내보낸다
+        fun platformHas(games: List<Game>) {
+            io.mockk.every { lichessClient.fetchGames(any()) } answers {
+                val c = firstArg<GameFetchCriteria>()
+                games.filter { g -> (c.since?.let { g.playedAt >= it } ?: true) && (c.until?.let { g.playedAt <= it } ?: true) }
+                    .asFlow()
             }
-
-            val firstRun = service.importGames(GameSource.LICHESS, GameFetchCriteria(username = "gapuser", max = 2)).toList()
-            cooldown = LocalCooldown() // 쿨다운은 따로 검증 — 이 테스트에서는 바로 다시 가져온다
-            service = ImportGameService(listOf(lichessClient), gameRepository, openingClassifier, distributedLock, cooldown, importProperties)
-            val secondRun = service.importGames(GameSource.LICHESS, GameFetchCriteria(username = "gapuser", max = 2)).toList()
-
-            firstRun.map { it.sourceGameId } shouldBe listOf("next-1", "next-2")
-            secondRun.map { it.sourceGameId } shouldBe listOf("next-3")
         }
 
-        it("저장한 게임이 없으면 since 없이 가져온다") {
-            io.mockk.every { lichessClient.fetchGames(criteria) } returns flowOf()
-
-            service.importGames(GameSource.LICHESS, criteria).toList()
-
-            io.mockk.verify(exactly = 1) { lichessClient.fetchGames(criteria) }
+        // 쿨다운은 따로 검증한다 — 여기서는 바로 다시 가져올 수 있게 새 서비스로 부른다
+        suspend fun importIds(criteria: GameFetchCriteria, stopAfter: Int? = null): List<String> {
+            val fresh = ImportGameService(listOf(lichessClient), gameRepository, openingClassifier, distributedLock, LocalCooldown(), importProperties)
+            val games = fresh.importGames(GameSource.LICHESS, criteria)
+            return (stopAfter?.let { games.take(it) } ?: games).toList().map { it.sourceGameId }
         }
 
-        it("기간을 고르면(시작이든 끝이든) 마지막 게임 시각을 쓰지 않는다") {
-            val older = criteria.copy(since = Instant.parse("2024-01-01T00:00:00Z"))
-            val untilOnly = GameFetchCriteria(username = "untiluser", until = Instant.parse("2024-12-31T23:59:59Z"))
-            coEvery { gameRepository.findLatestPlayedAt(any(), any()) } returns latest
-            io.mockk.every { lichessClient.fetchGames(older) } returns flowOf()
-            io.mockk.every { lichessClient.fetchGames(untilOnly) } returns flowOf()
+        val latest2 = GameFetchCriteria(username = "testuser", max = 2)
 
-            service.importGames(GameSource.LICHESS, older).toList()
-            service.importGames(GameSource.LICHESS, untilOnly).toList()
+        it("기간이 없으면 새 게임이 max 보다 많아도 최신 N판을 가져온다") {
+            val games = platformGames(6)
+            platformHas(games)
+            rememberSaves(games[5]) // 가장 오래된 g6만 저장돼 있다 → 새 게임은 5판
 
-            io.mockk.verify(exactly = 1) { lichessClient.fetchGames(older) }
-            io.mockk.verify(exactly = 1) { lichessClient.fetchGames(untilOnly) }
+            importIds(latest2) shouldBe listOf("g1", "g2")
+        }
+
+        it("기간이 없으면 최신 N판만 확인한다 — 이미 있는 게임을 건너뛴 만큼 더 오래된 게임으로 채우지 않는다") {
+            val games = platformGames(6)
+            platformHas(games)
+            rememberSaves(games[1])
+
+            importIds(latest2) shouldBe listOf("g1")
+            importIds(latest2) shouldBe emptyList()
+        }
+
+        it("첫 가져오기를 도중에 취소해도 다시 가져오면 최신 N판의 나머지가 들어온다") {
+            platformHas(platformGames(6))
+            rememberSaves()
+            val latest4 = latest2.copy(max = 4)
+
+            importIds(latest4, stopAfter = 1) shouldBe listOf("g1")
+            importIds(latest4) shouldBe listOf("g2", "g3", "g4")
+        }
+
+        it("기간을 고르면(시작이든 끝이든) 없는 게임만 N판 센다 — 다시 가져오면 이어서 채운다") {
+            val games = platformGames(6)
+            platformHas(games)
+            rememberSaves(games[0])
+
+            val since = latest2.copy(since = games[4].playedAt) // g1~g5
+            importIds(since) shouldBe listOf("g2", "g3")
+            importIds(since) shouldBe listOf("g4", "g5")
+
+            val until = latest2.copy(until = games[4].playedAt) // g5~g6
+            importIds(until) shouldBe listOf("g6")
+        }
+
+        it("기간도 max 도 없으면 전체 기록이 아니라 최신 50판만 확인한다") {
+            platformHas(platformGames(60))
+            rememberSaves()
+
+            importIds(criteria) shouldBe (1..50).map { "g$it" }
+        }
+
+        it("기간만 고르고 max 가 없으면 그 기간의 없는 게임을 모두 가져온다") {
+            val games = platformGames(60)
+            platformHas(games)
+            rememberSaves()
+
+            importIds(criteria.copy(since = games.last().playedAt)).size shouldBe 60
         }
     }
 

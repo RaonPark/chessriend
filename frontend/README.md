@@ -138,7 +138,7 @@ src/
 |----|------|
 | `useStockfish` | 브라우저 Stockfish WASM 초기화·NNUE 로드, 맡긴 FEN을 상한(깊이·시간)까지 탐색하며 깊어질 때마다 평가 갱신 |
 | `useBatchAnalysis` | `/analysis/run` SSE 구독, 취소 시 generation으로 stale 이벤트 무시 |
-| `useGameImport` | `/import` SSE 구독, 0건 완료 시 `noNewGames` 처리·상태 쿼리 무효화 |
+| `useGameImport` | `/import` SSE 구독, 0건 완료(`noNewGames`)·사이가 빌 수 있음(`mayHaveGap`) 판단, 상태 쿼리 무효화 |
 | `useImportStatus` | 닉네임 디바운스(0.4초) 후 마지막 게임 시각·쿨다운 조회 |
 | `shared/hooks/useDebouncedValue` | 입력이 지정 시간 동안 멈춘 뒤 값 반환 |
 | `shared/hooks/useConfirm` | 네이티브 `confirm()` 대체(`Promise<boolean>`) |

@@ -190,40 +190,7 @@ class ChessComClientTest : DescribeSpec({
             mockServer.requestCount shouldBe 2
         }
 
-        it("oldestFirst 면 달도, 달 안의 게임도 오래된 순으로 내보낸다") {
-            val baseUrl = mockServer.url("/").toString().trimEnd('/')
-            val mar = sampleGame.replace("chesscom-game-001", "mar-only").replace("1712700000", "1773000000")
-            val aprEarly = sampleGame.replace("chesscom-game-001", "apr-05").replace("1712700000", "1775390400")
-            val aprLate = sampleGame.replace("chesscom-game-001", "apr-25").replace("1712700000", "1777118400")
-
-            mockServer.enqueue(
-                MockResponse.Builder()
-                    .addHeader("Content-Type", "application/json")
-                    .body(archivesResponse(baseUrl, "testuser"))
-                    .build()
-            )
-            // 오래된 달(2026/03)을 먼저 요청한다
-            mockServer.enqueue(
-                MockResponse.Builder()
-                    .addHeader("Content-Type", "application/json")
-                    .body("""{"games":[$mar]}""")
-                    .build()
-            )
-            mockServer.enqueue(
-                MockResponse.Builder()
-                    .addHeader("Content-Type", "application/json")
-                    .body("""{"games":[$aprEarly, $aprLate]}""")
-                    .build()
-            )
-
-            val games = client.fetchGames(GameFetchCriteria(username = "testuser", oldestFirst = true)).toList()
-
-            games.map { it.sourceGameId } shouldBe listOf("mar-only", "apr-05", "apr-25")
-            mockServer.takeRequest() // archives
-            mockServer.takeRequest().url?.encodedPath shouldBe "/pub/player/testuser/games/2026/03"
-        }
-
-        it("since 와 종료 시각이 같은 게임은 포함한다 (마지막으로 가져온 게임 경계)") {
+        it("since 와 종료 시각이 같은 게임은 포함한다") {
             val baseUrl = mockServer.url("/").toString().trimEnd('/')
             val boundary = sampleGame.replace("chesscom-game-001", "boundary").replace("1712700000", "1776254400")
 

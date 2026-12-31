@@ -57,22 +57,24 @@ class ImportGameService(
                 if (status.isCoolingDown) {
                     throw ImportCooldownException(source.name, criteria.username, status.cooldownRemainingSeconds)
                 }
-                val effectiveCriteria = withIncrementalSince(criteria, status)
 
-                // max는 "저장될 새 게임 N개"를 의미. 중복 제거 후 take()로 적용해
-                // 이미 임포트된 게임이 카운트를 갉아먹지 않도록 한다.
-                // Flow 취소는 상류 WebClient까지 전파되어 API 호출이 조기에 중단됨.
-                val newGames = client.fetchGames(effectiveCriteria)
-                    .filter { game -> !gameRepository.existsBySourceGameId(game.sourceGameId) }
-                    // 오프닝은 플랫폼 이름 대신 리체스 표로 판정 — 플랫폼이 달라도 같은 이름으로 묶이도록
-                    .map { game -> openingClassifier.classify(game.copy(ownerUsername = criteria.username)) }
-
-                val limited = effectiveCriteria.max?.let { newGames.take(it) } ?: newGames
+                val games = client.fetchGames(criteria)
+                // 기간이 없으면 플랫폼의 최신 N판만 확인한다 → 중복을 거르기 전에 자른다.
+                // 기간이 있으면 그 기간의 없는 게임을 N판 가져온다 → 거른 뒤에 자른다. 다시 가져오면 이어서 채운다.
+                // 어느 쪽이든 Flow 취소가 상류 WebClient까지 전파되어 API 호출이 조기에 중단된다.
+                val limited = if (criteria.hasPeriod) {
+                    val missing = games.onlyMissing()
+                    criteria.max?.let { missing.take(it) } ?: missing
+                } else {
+                    games.take(criteria.max ?: DEFAULT_LATEST_COUNT).onlyMissing()
+                }
 
                 var saved = 0
                 emitAll(
                     limited
-                        .onStart { log.info { "game import started: source=$source username=${criteria.username} max=${criteria.max} since=${effectiveCriteria.since}" } }
+                        // 오프닝은 플랫폼 이름 대신 리체스 표로 판정 — 플랫폼이 달라도 같은 이름으로 묶이도록
+                        .map { game -> openingClassifier.classify(game.copy(ownerUsername = criteria.username)) }
+                        .onStart { log.info { "game import started: source=$source username=${criteria.username} max=${criteria.max} since=${criteria.since} until=${criteria.until}" } }
                         .map { game -> gameRepository.save(game) }
                         .onEach { saved++ }
                         .onCompletion { cause ->
@@ -106,20 +108,14 @@ class ImportGameService(
         cooldownRemaining = cooldown.remaining(key),
     )
 
-    /**
-     * 기간을 하나도 고르지 않았으면 마지막으로 저장한 게임 다음부터 **오래된 순으로** 이어 받는다.
-     * 최신부터 받으면 새 게임이 `max` 보다 많을 때 최신 N판만 들어오고 마지막 게임 시각이 그 끝으로 옮겨가
-     * 사이의 게임을 다시는 받지 못한다. 오래된 순이면 다시 누를 때마다 이어서 받는다.
-     * 경계의 그 게임도 다시 받지만(경계 포함) 중복 검사에서 걸러진다. 예전 게임은 기간을 골라 가져온다.
-     */
-    private fun withIncrementalSince(criteria: GameFetchCriteria, status: ImportStatus): GameFetchCriteria {
-        if (criteria.since != null || criteria.until != null) return criteria
-        val latest = status.latestGameAt ?: return criteria
-        return criteria.copy(since = latest, oldestFirst = true)
-    }
+    private fun Flow<Game>.onlyMissing(): Flow<Game> =
+        filter { game -> !gameRepository.existsBySourceGameId(game.sourceGameId) }
 
     companion object {
         private val IMPORT_LOCK_TTL = 10.minutes
+
+        /** 기간도 경기 수도 없이 부르면 확인할 판수. 없으면 부를 때마다 전체 기록을 받는다. 가져오기 화면의 기본값과 같다 */
+        private const val DEFAULT_LATEST_COUNT = 50
 
         private fun importKey(source: GameSource, username: String) = "import:${source.name}:${username.lowercase()}"
     }

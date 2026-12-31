@@ -51,7 +51,7 @@ game/
 GET /api/games/import?source=LICHESS&username=magnus
 
 1. [GameController]       ← SSE (text/event-stream) 연결
-2. [ImportGameService]    → 락 → 쿨다운 확인(429) → 기간이 없으면 since = 마지막 저장 게임 시각 + 오래된 순
+2. [ImportGameService]    → 락 → 쿨다운 확인(429) → 기간이 없으면 최신 max판만, 있으면 그 기간의 없는 게임을 max판
                           → ChessGameClient.fetchGames(criteria)
 3. [LichessClient]        → lichess NDJSON API 호출 (application/x-ndjson)
 4.                        ← 게임 1개씩 스트리밍 수신
