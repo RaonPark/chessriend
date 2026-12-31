@@ -8,7 +8,7 @@
 
 | 파일 | 구현 UseCase | 핵심 동작 |
 | --- | --- | --- |
-| `ImportGameService.kt` | `ImportGameUseCase` | 락·쿨다운 확인 → 이어 받기 기준 계산 → 중복 제거·오프닝 판정·저장 |
+| `ImportGameService.kt` | `ImportGameUseCase` | 락·쿨다운 확인 → 가져올 게임 고르기(최신 N판 / 기간) → 오프닝 판정·저장 |
 | `CreateGameFromPgnService.kt` | `CreateGameFromPgnUseCase` | PGN 파싱 → 시간·오프닝 판정 → 게임 생성·저장 (복수/`SetUp` 거절) |
 | `GetGameService.kt` | `GetGameUseCase` | 게임 조회·검색·삭제·마지막 장면 재생·오프닝 집계·주석/메모 수정 |
 | `RunGameAnalysisService.kt` | `RunGameAnalysisUseCase` | **분석 오케스트레이션**(아래) |
@@ -72,7 +72,7 @@
 
 - **포트에만 의존**: 구현 어댑터를 직접 주입하지 않는다.
 - **취소 전파**: `CancellationException`을 삼키지 말고 rethrow, 장기 루프엔 `ensureActive()`.
-- **import `max` 시맨틱**: 제한은 **중복 제거 후 신규 저장 기준**으로 적용된다. 기간 미지정 시 `since`부터 오래된 순으로 이어 받으며, 성공 후에만 쿨다운이 시작된다.
+- **import `max` 시맨틱**: 기간이 없으면 **중복 제거 전에** 잘라 최신 N판만 확인하고, 기간이 있으면 **중복 제거 후에** 잘라 다시 가져올 때 이어서 채운다. 성공 후에만 쿨다운이 시작된다.
 - **분석 자리 반납**: `RunGameAnalysisService`는 끝(완료·실패)을 알리기 **전에** `Permit.releaseSlot()`을 부른다. 순서가 바뀌면 알림을 받고 바로 누른 다음 게임이 `CONCURRENT_LIMIT`으로 막힌다.
 - **퍼즐 생성의 엔진 호출**: `GeneratePuzzlesService`에서 분석 풀을 쓸 때는 `chessEngine`을 직접 부르지 않고 `awaitSpareEngine()`을 거치는 같은 클래스의 `evaluate`·`evaluateAmong`을 쓴다.
 - **시작 워커**: `PuzzleGenerationWorker`(`chess.puzzle.backfill-on-startup`)와 `OpeningReclassificationWorker`(`chess.opening.reclassify-on-startup`)는 테스트 프로필에서 꺼 둔다.

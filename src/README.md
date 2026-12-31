@@ -327,7 +327,7 @@ nginx·로드밸런서 뒤에서는 모든 요청이 프록시 IP로 보여, 그
 
 - **`GET /api/games` 쿼리**: `page`, `size`, `source`, `timeCategory`(복수 가능), `analyzed`(`true`면 분석을 저장한 게임만), `outcome`(소유자 관점 `WIN`/`LOSS`/`DRAW`), `ratingBand`(`UNRATED` 포함), `openingFamily`, `openingVariation`, `openingBase`, `folderId`. `openingVariation`·`openingBase`는 `openingFamily`가 필요하며 둘을 함께 보내면 400. `openingVariation`은 하위 변화까지, `openingBase=true`는 변화 이름이 없는 게임(기본형)만.
 - **`GET /api/games/openings/summary` 쿼리**: `openingFamily`(필수), `openingVariation`, `openingBase`. 목록 필터와 무관하게 그 오프닝 전체로 집계. `line`(대표 라인)은 이름이 오프닝 표에 없으면, `avgAcpl`은 분석한 게임이 없으면 `null`.
-- **`GET /api/games/import` 쿼리·제약**: `source`, `username`, `since`, `until`, `max`, `timeCategory`, `rated`, `color`, `vs`. `since`·`until`이 모두 없으면 마지막 저장 게임 다음부터 오래된 순으로 `max`개 이어 받는다. 같은 `(source, username)` 성공 후 60초 안에는 `429` + `Retry-After`.
+- **`GET /api/games/import` 쿼리·제약**: `source`, `username`, `since`, `until`, `max`, `timeCategory`, `rated`, `color`, `vs`. `since`·`until`이 모두 없으면 플랫폼의 최신 `max`판(없으면 50판)만 확인해 없는 것만 저장하고, 하나라도 있으면 그 기간의 없는 게임을 최신부터 `max`판 저장한다. 같은 `(source, username)` 성공 후 60초 안에는 `429` + `Retry-After`.
 - **`GET /api/games/import/status` 쿼리**: `source`, `username`(대소문자 무시). `EventSource`가 `429`를 읽지 못하므로 화면이 요청 전에 조회한다.
 
 ### 분석

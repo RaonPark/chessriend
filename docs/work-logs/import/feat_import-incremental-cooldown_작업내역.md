@@ -1,5 +1,7 @@
 # 가져오기 — 새 게임만 가져오기 + 가져오기 쿨다운 (`feat/import-incremental-cooldown`)
 
+> 이후 변경: 「마지막 게임 다음부터 오래된 순으로 이어 받기」는 2026-12-31에 버렸다. 기간이 없으면 최신 N판만 확인한다. 쿨다운은 그대로다. [fix_import-latest-games_작업내역.md](fix_import-latest-games_작업내역.md)
+
 - **날짜**: 2026-12-12
 - **브랜치**: `feat/import-incremental-cooldown` (from `main`, PR #42 머지 뒤)
 - **영역**: `import`
