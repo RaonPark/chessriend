@@ -4,6 +4,7 @@ import { useBoardStore, selectCurrentArrows, selectIsCurrentInteresting } from '
 import { buildMoveHintStyles, getLegalTargets } from '../utils/moveHints'
 import { arrowColorFor, bestMoveArrow, dedupeArrows } from '../utils/arrows'
 import { lastMoveSquares } from '../utils/lastMove'
+import { CHECK_STYLE, checkedKingSquare } from '../utils/check'
 import type { BoardArrow } from '../types/game'
 import { BoardBadge } from './BoardBadge'
 import { PromotionPicker } from './PromotionPicker'
@@ -64,13 +65,15 @@ export function GameBoard({ orientation = 'white', bestMove = null, showMoveFeed
     () => (selectedSquare ? getLegalTargets(currentFen, selectedSquare) : []),
     [currentFen, selectedSquare],
   )
-  const squareStyles = useMemo(
-    () => ({
+  const checkedKing = useMemo(() => checkedKingSquare(currentFen), [currentFen])
+  const squareStyles = useMemo(() => {
+    const styles: Record<string, CSSProperties> = {
       ...(lastMove ? { [lastMove.from]: LAST_MOVE_STYLE, [lastMove.to]: LAST_MOVE_STYLE } : {}),
       ...buildMoveHintStyles(selectedSquare, targets),
-    }),
-    [lastMove, selectedSquare, targets],
-  )
+    }
+    if (checkedKing) styles[checkedKing] = { ...styles[checkedKing], ...CHECK_STYLE }
+    return styles
+  }, [lastMove, selectedSquare, targets, checkedKing])
 
   const arrows = useMemo(() => {
     const list: BoardArrow[] = []

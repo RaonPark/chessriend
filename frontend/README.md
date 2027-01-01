@@ -166,7 +166,7 @@ src/
 | `GameViewer` | 복기 핵심 컨테이너 — 한 화면 레이아웃(`.review-layout`), 분석 SSE, 엔진 최선수 조립 |
 | `PlayerBar` | 복기 패널 상단 대국자 두 줄 — 결과·시계·잡은 기물·분류 개수·평균 cp loss |
 | `EvalGraph` | 수별 백 승률 그래프 — 블런더·실수 점 표시, 클릭 시 해당 수로 이동 |
-| `GameBoard` | react-chessboard 래퍼 — 이동 힌트·화살표·방금 둔 수·수 피드백 배지 |
+| `GameBoard` | react-chessboard 래퍼 — 이동 힌트·화살표·방금 둔 수·체크·수 피드백 배지 |
 | `BoardBadge` | 도착 칸 모서리에 걸치는 분류·정답 배지. 복기·퍼즐·오픈페이지 보드 공용(`@/features/game` export) |
 | `MoveMark` / `MoveChip` | 줄 안의 분류 기호 딱지 / 현재 수의 분류 칩(`@/features/game` export) |
 | `PromotionPicker` | 프로모션 기물 고르기 — 보드 위에 겹쳐 띄움. 복기·퍼즐 보드 공용(`@/features/game` export) |
@@ -196,7 +196,7 @@ src/
 | `hooks/usePuzzleEngine` | 퍼즐 수순 장면을 차례로 평가해 FEN별로 캐싱(탐색 중첩 방지) |
 | `components/PuzzleMoveList` | 게임 수순 + 상대 실수 + 풀이 수 2열 기보 (풀이 완료 후 클릭 이동) |
 | `components/ThemeTag` | 테마 태그 버튼 + 화면 경계를 피하는 설명 툴팁 |
-| `components/PuzzleBoard` | react-chessboard 래퍼 — 힌트·직전/틀린 수·✓/✗ 배지 표시 |
+| `components/PuzzleBoard` | react-chessboard 래퍼 — 힌트·직전/틀린 수·체크·✓/✗ 배지 표시 |
 | `components/PuzzleIcons` | 퍼즐 화면 공용 선 아이콘 모음 |
 | `utils/puzzleSession` | 풀이 상태 머신(`useReducer`) — 정답·오답·괜찮은 수 되돌리기·힌트·`outcomeOf` 판정 |
 | `utils/puzzleTimeline` | 게임 수순 SAN과 풀이 수를 재생해 기보 타임라인 생성 |
@@ -231,7 +231,7 @@ src/
 - **타입**: `features/game/types/game.ts`, 공용 `shared/types/api.ts`(`PagedResponse<T>`).
 - **`utils/classification.ts`**: `computeClassifications`는 현재 미사용이다. 희생 판정(`extractMoveContext`)이 **옛 규칙**이므로 백엔드(`ChesslibAdapter`/`MoveClassifier`)와 다르다.
 - **`utils/cpLoss.ts` / `analysisStats.ts`**: 수별 cp loss(±1000 제한, `mate 0` 처리)와 진영별 통계 — 백엔드 `GameAnalysisSummary`와 같은 규칙.
-- **기타 유틸**: `moveSymbols.ts`(기호·색), `outcome.ts`(소유자 기준 승무패), `arrows.ts`(화살표), `moveHints.ts`(이동 가능 칸), `moveNumber.ts`, `gameFilters.ts`, `timeCategory.ts`, `evalGraph.ts`(평가 그래프 좌표), `lastMove.ts`(방금 둔 칸), `material.ts`(잡은 기물).
+- **기타 유틸**: `moveSymbols.ts`(기호·색), `outcome.ts`(소유자 기준 승무패), `arrows.ts`(화살표), `moveHints.ts`(이동 가능 칸), `moveNumber.ts`, `gameFilters.ts`, `timeCategory.ts`, `evalGraph.ts`(평가 그래프 좌표), `lastMove.ts`(방금 둔 칸), `check.ts`(체크당한 킹), `material.ts`(잡은 기물).
 
 ---
 

@@ -54,6 +54,7 @@
 | 분석·내가 둔 변형선 (퍼즐 분석의 "내 수" 포함) | indigo |
 | 저장된 변형선 | emerald |
 | 방금 둔 수의 출발·도착 칸 | amber 35% 겹침 (`GameBoard.tsx` `LAST_MOVE_STYLE`) |
+| 체크당한 킹 | 킹 뒤에서 번지는 빨강 (`utils/check.ts` `CHECK_STYLE`). 벽돌색(`loss`)은 어두운 칸에 묻혀 쓰지 않는다 |
 
 ### 수 분류 표시
 

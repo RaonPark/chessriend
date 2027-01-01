@@ -148,6 +148,50 @@ describe('GameBoard — 방금 둔 수 강조', () => {
   })
 })
 
+describe('GameBoard — 체크 표시', () => {
+  const load = (...sans: string[]) => {
+    useBoardStore.getState().loadMoves(
+      sans.map((san, i) => ({ number: Math.floor(i / 2) + 1, color: i % 2 === 0 ? ('WHITE' as const) : ('BLACK' as const), san })),
+    )
+    useBoardStore.getState().goToMove(sans.length - 1)
+  }
+
+  it('체크인 장면이면 체크당한 킹의 칸도 강조한다', () => {
+    load('e4', 'f5', 'Qh5+')
+    render(<GameBoard />)
+
+    expect(screen.getByTestId('chessboard')).toHaveAttribute('data-highlighted', 'd1,e8,h5')
+  })
+
+  it('체크를 막으면 강조가 사라진다', () => {
+    load('e4', 'f5', 'Qh5+', 'g6')
+    render(<GameBoard />)
+
+    expect(screen.getByTestId('chessboard')).toHaveAttribute('data-highlighted', 'g6,g7')
+  })
+
+  it('변형선에서 둔 체크에도 표시한다', () => {
+    load('e4', 'f5')
+    useBoardStore.getState().setAnalysis({ evaluations: [], depth: 18, analyzedAt: '' })
+    render(<GameBoard />)
+
+    drop('d1', 'h5', 'wQ')
+
+    expect(useBoardStore.getState().isInVariation).toBe(true)
+    expect(screen.getByTestId('chessboard')).toHaveAttribute('data-highlighted', 'd1,e8,h5')
+  })
+
+  it('체크당한 킹을 골라도 체크 표시가 선택 표시와 함께 남는다', () => {
+    load('e4', 'e5', 'Bc4', 'Nc6', 'Bxf7+')
+    render(<GameBoard />)
+
+    clickSquare('e8')
+
+    expect(board.options?.squareStyles).toHaveProperty('e8.backgroundColor')
+    expect(board.options?.squareStyles).toHaveProperty('e8.backgroundImage')
+  })
+})
+
 describe('GameBoard — 프로모션', () => {
   // 백 폰이 b7 까지 와서 a8 룩을 잡으며 프로모션할 수 있는 자리. 실전에서는 나이트로 프로모션했다
   const PROMOTION_MOVES = ['a4', 'b5', 'axb5', 'a6', 'bxa6', 'Bb7', 'axb7', 'h6', 'bxa8=N'].map((san, i) => ({

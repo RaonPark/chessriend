@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { Chessboard } from 'react-chessboard'
+import { CHECK_STYLE, checkedKingSquare } from '@/features/game/utils/check'
 import { buildMoveHintStyles, getLegalTargets } from '@/features/game/utils/moveHints'
 import { BoardBadge, PromotionPicker, type BoardArrow, type BoardBadgeKind } from '@/features/game'
 import type { SquarePair } from '../utils/puzzleSession'
@@ -57,6 +58,8 @@ export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove
     [fen, selectedSquare],
   )
 
+  const checkedKing = useMemo(() => checkedKingSquare(fen), [fen])
+
   const squareStyles = useMemo(() => {
     const styles: Record<string, CSSProperties> = {}
     const highlight = wrongMove ?? lastMove
@@ -70,8 +73,9 @@ export function PuzzleBoard({ fen, orientation, interactive, lastMove, wrongMove
     for (const [square, style] of Object.entries(buildMoveHintStyles(selectedSquare, targets))) {
       styles[square] = { ...styles[square], ...style }
     }
+    if (checkedKing) styles[checkedKing] = { ...styles[checkedKing], ...CHECK_STYLE }
     return styles
-  }, [lastMove, wrongMove, hintSquare, selectedSquare, targets])
+  }, [lastMove, wrongMove, hintSquare, selectedSquare, targets, checkedKing])
 
   const selectSquare = useCallback(
     (square: string | null) => setSelection(square ? { fen, square } : null),
